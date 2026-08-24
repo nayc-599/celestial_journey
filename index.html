@@ -343,6 +343,11 @@ class Component {
   EMAIL = 'naychimh1221@gmail.com';
   ACTS = ['ORIGIN','OBSERVER','CLUSTER','TRAIL','SIGNALS','WAYSTATION','RINGED WORLD'];
   LAST = 6;
+  // Whether a loaded GLB clip plays. Defaults on. The console log in loadAstronautModel() is
+  // the source of truth for what's actually in the file: this export ("Walking astronaut")
+  // carries four clips - floating, idle, wave, moon_walk - and clip 0 ("floating") suits zero
+  // gravity, so playback stays on. Flip to false if a future export puts a walk cycle first.
+  astroAnimEnabled = true;
 
   bindRefs() {
     const byId = id => ({ current: document.getElementById(id) });
@@ -915,26 +920,29 @@ class Component {
     return new T.Points(g, m);
   }
 
-  // Loaded asynchronously from a hosted GLB; the procedural build below stays visible until it
-  // arrives and stays permanently if it never does.
+  // Loaded asynchronously from the local GLB; the procedural build stays visible from frame one
+  // and stays permanently if the load never resolves or the model fails to normalise.
   loadAstronautModel() {
     const T = window.THREE;
     if (this.modelTried || !T.GLTFLoader) return;
     this.modelTried = true;
-    const MODEL_ANIM = !this.mobile;          // clip may be a walk cycle; flip off to keep the rest pose
-    const url = 'https://cdn.jsdelivr.net/gh/nayc-599/celestial_journey@main/assets/astronaut.glb';
+    // relative path: resolves the same way served locally or from GitHub Pages
+    const url = 'assets/astronaut.glb';
     let loader;
-    try { loader = new T.GLTFLoader(); } catch (e) { return; }
+    try { loader = new T.GLTFLoader(); } catch (e) { console.error('[astronaut] GLTFLoader unavailable, keeping procedural fallback:', e); return; }
     loader.load(url, gltf => {
       try {
         const m = gltf.scene;
-        // normalise: never trust the export's scale or pivot
+        // normalise: never trust the export's scale or pivot. Logged unconditionally so an
+        // enormous, tiny or invisible model has an immediate cause to check.
         const box = new T.Box3().setFromObject(m);
         const size = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3());
-        if (!(size.y > 0.0001)) return;
+        console.log('[astronaut] source bounding box (pre-normalisation): ' +
+          size.x.toFixed(3) + ' x ' + size.y.toFixed(3) + ' x ' + size.z.toFixed(3));
+        if (!(size.y > 0.0001)) { console.error('[astronaut] degenerate bounding box, keeping procedural fallback'); return; }
         const s = this.astroHeight / size.y;
         const holder = new T.Group();
-        m.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);   // recentre on the procedural origin
+        m.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);   // recentre on the procedural pivot (tumble's own origin)
         m.scale.setScalar(s);
         holder.add(m);
         holder.rotation.y = Math.PI;                          // face +Z, as the procedural build does
@@ -944,18 +952,27 @@ class Component {
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           mats.forEach(mt => {
             if (!mt) return;
-            if ('envMapIntensity' in mt) mt.envMapIntensity = 0.18;   // keep it in step with the scene
+            // PBR materials pick up the scene's key light and ambient automatically; only the
+            // relative intensity needs taming so the model doesn't read brighter than the rig.
+            if ('envMapIntensity' in mt) mt.envMapIntensity = 0.18;
           });
         });
         this.astroTumble.add(holder);
         this.astroModel = holder;
         this.astroProcedural.forEach(o => { o.visible = false; });
-        if (MODEL_ANIM && gltf.animations && gltf.animations.length) {
-          this.astroMixer = new T.AnimationMixer(m);
-          this.astroMixer.clipAction(gltf.animations[0]).setLoop(T.LoopRepeat).play();
+        if (gltf.animations && gltf.animations.length) {
+          console.log('[astronaut] clips found: ' + gltf.animations.map(c =>
+            (c.name || '(unnamed)') + ' (' + c.duration.toFixed(2) + 's)').join(', '));
+          // mobile also gets the rest pose: one less mixer to evaluate every frame on weaker hardware
+          if (this.astroAnimEnabled && !this.mobile) {
+            this.astroMixer = new T.AnimationMixer(m);
+            this.astroMixer.clipAction(gltf.animations[0]).setLoop(T.LoopRepeat).play();
+          }
+        } else {
+          console.log('[astronaut] no animation clips in GLB, rest pose only');
         }
-      } catch (e) { /* fallback stays */ }
-    }, undefined, () => { /* load failed: procedural astronaut remains */ });
+      } catch (e) { console.error('[astronaut] failed to normalise loaded model, keeping procedural fallback:', e); }
+    }, undefined, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); });
   }
 
   buildAstronaut() {
