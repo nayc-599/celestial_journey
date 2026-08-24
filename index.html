@@ -6,8 +6,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&amp;family=Inter:wght@300;400;500&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="./vendor/three.min.js"></script>
+<script src="./vendor/GLTFLoader.js"></script>
 <style>
 html, body { margin:0; padding:0; background:#04050a; color:#f2f1ee; }
 body { overflow:hidden; height:100%; overscroll-behavior:none; }
@@ -719,7 +719,7 @@ class Component {
 
   waitForThree() {
     if (window.THREE) { this.initScene(); return; }
-    if ((this._tries = (this._tries || 0) + 1) > 200) { this.introActive = false; this.locked = false; if (this.fallbackRef.current) this.fallbackRef.current.style.display = 'block'; return; }
+    if ((this._tries = (this._tries || 0) + 1) > 200) { console.error('THREE failed to load after ' + this._tries + ' tries'); this.introActive = false; this.locked = false; if (this.fallbackRef.current) this.fallbackRef.current.style.display = 'block'; return; }
     setTimeout(() => this.waitForThree(), 60);
   }
 
@@ -1009,7 +1009,7 @@ class Component {
     while (host.firstChild) host.removeChild(host.firstChild);
     let renderer;
     try { renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); }
-    catch (e) { this.introActive = false; this.locked = false; if (this.fallbackRef.current) this.fallbackRef.current.style.display = 'block'; return; }
+    catch (e) { console.error(e); this.introActive = false; this.locked = false; if (this.fallbackRef.current) this.fallbackRef.current.style.display = 'block'; return; }
     if (!renderer || !renderer.getContext()) { this.introActive = false; this.locked = false; if (this.fallbackRef.current) this.fallbackRef.current.style.display = 'block'; return; }
     // every canvas texture built below samples at the hardware's best anisotropy
     try { this.maxAniso = renderer.capabilities.getMaxAnisotropy() || 1; } catch (e) { this.maxAniso = 1; }
