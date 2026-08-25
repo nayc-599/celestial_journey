@@ -367,6 +367,27 @@ class Component {
   // baseline instead of each act guessing its own fix.
   ASTRO_FRONT_YAW = 0;
 
+  // Sign calibration for the semantic pose axes named in the per-pose comments below ("swing",
+  // "bend", "lower", "twist"), plus "leg" — multiplied into a bone's offset at the moment
+  // applyRigPose / applyLaunchSkeletonPose actually apply it (see poseAxisFor()), never at the
+  // point a pose is declared, so flipping one entry here corrects every act/pose at once instead
+  // of hand-editing hundreds of numbers. All five start at 1: POSES itself was authored directly
+  // against this rig's own measured per-bone convention (see the axis-convention note above
+  // POSES), so with no correction applied the numbers should already express that convention as
+  // written — nothing here overwrites them automatically at load time any more (see
+  // detectFrontAxis() / calibratePoseAxisDiagnostic(), and window.__calibrate(), for why). The
+  // way to change one of these is window.__flipAxis(key), which also persists the result to
+  // sessionStorage so a combination found through manual A/B testing survives a page refresh —
+  // read back here on construction if present.
+  POSE_AXIS = (() => {
+    const base = { swing: 1, bend: 1, lower: 1, twist: 1, leg: 1 };
+    try {
+      const saved = sessionStorage.getItem('cj-pose-axis');
+      if (saved) Object.assign(base, JSON.parse(saved));
+    } catch (e) {}
+    return base;
+  })();
+
   // Per-act bone pose offsets, in radians, applied on top of each bone's bind-pose quaternion
   // (restQ) rather than as absolutes — see buildAstroRig(). Axis convention for limb bones,
   // measured directly off this rig (see the diagnostics that produced these numbers — an
@@ -1118,6 +1139,11 @@ class Component {
         // buildAstroRig() logs bones/parents, SkinnedMesh presence and clip names/durations
         // unconditionally as its own verification pass before it attempts any slot matching.
         this.rig = this.buildAstroRig(m, gltf.animations);
+        // Only the forward-axis detection runs automatically — astroLookAtFront depends on
+        // _astroFrontSign for every act. The rest of the axis calibration (swing/lower/bend/leg)
+        // does NOT run automatically any more: see detectFrontAxis() and
+        // calibratePoseAxisDiagnostic() below for why.
+        if (this.rig) this.detectFrontAxis();
         if (gltf.animations && gltf.animations.length) {
           // mobile also gets the rest pose: one less mixer to evaluate every frame on weaker hardware
           if (this.astroAnimEnabled && !this.mobile) {
@@ -1239,6 +1265,167 @@ class Component {
       return null;
     }
     return rig;
+  }
+
+  // Which POSE_AXIS constant governs each Euler component of a given bone slot. Proximal limb
+  // bones (shoulder-to-elbow, hip-to-knee) carry the main raise/lower axis on Z and the swing/
+  // abduct axis on Y, per the axis-convention note above POSES; distal limb bones (elbow-to-
+  // wrist, knee-to-ankle) carry the bend axis on Z. Hands, feet and the spine/hips/chest/neck/
+  // head chain are left at 1. The hip/knee entries carry an extra POSE_AXIS.leg factor on top of
+  // the shoulder/elbow constant: calibratePoseAxisDiagnostic() — run manually via
+  // window.__calibrate(), not automatically — found this rig's hip may need a different sign
+  // from its shoulder on the raise axis, contradicting the "same sign both sides" assumption in
+  // the rig's own doc comment above POSES. .leg exists to carry just that possible arm-vs-leg
+  // structural difference so .lower/.bend/.swing can keep meaning exactly what their names say
+  // for the limb they were authored against (the arm), without the leg silently inheriting a
+  // sign no one actually verified for it. All five constants default to 1 (see POSE_AXIS above)
+  // and are only ever changed by window.__flipAxis(), by hand, after visual confirmation.
+  poseAxisFor(slot) {
+    const A = this.POSE_AXIS;
+    if (slot === 'upperArmL' || slot === 'upperArmR') return { x: A.twist, y: A.swing, z: A.lower };
+    if (slot === 'thighL' || slot === 'thighR') return { x: A.twist, y: A.swing * A.leg, z: A.lower * A.leg };
+    if (slot === 'foreArmL' || slot === 'foreArmR') return { x: A.twist, y: A.twist, z: A.bend };
+    if (slot === 'shinL' || slot === 'shinR') return { x: A.twist, y: A.twist, z: A.bend * A.leg };
+    return { x: 1, y: 1, z: 1 };
+  }
+
+  // Determines, from the live rig's own geometry, which world-ish direction is actually "front"
+  // for this export — a toe bone always extends toward the front of a standing rig, even in a
+  // T-pose (only the arms leave neutral), unlike a hand (out to the side) or a level foot
+  // (near-zero Z offset from the hip), so it's the one static landmark that reliably answers
+  // "which way does this rig face" without needing to rotate anything first. This is the ONLY
+  // piece of axis calibration that still runs automatically (called once from
+  // loadAstronautModel(), right after the rig resolves) — astroLookAtFront needs
+  // _astroFrontSign for every act, root-level facing included, so it can't be left to a manual
+  // step the way the rest of the calibration now is. See calibratePoseAxisDiagnostic() for that.
+  detectFrontAxis() {
+    const T = window.THREE;
+    const holder = this.astroModel;
+    if (!holder || !this.rig) return;
+    this.scene.updateMatrixWorld(true);
+    const ankle = this.rig.footL || this.rig.footR;
+    let toe = null;
+    if (ankle) ankle.children.forEach(c => { if (!toe && /toe/i.test(c.name)) toe = c; });
+    let frontSign = 1;
+    if (toe && ankle) {
+      const toeLocal = holder.worldToLocal(toe.getWorldPosition(new T.Vector3()));
+      const ankleLocal = holder.worldToLocal(ankle.getWorldPosition(new T.Vector3()));
+      frontSign = (toeLocal.z - ankleLocal.z) >= 0 ? 1 : -1;
+    }
+    console.log('[astronaut] detected rig forward axis: local ' + (frontSign > 0 ? '+Z' : '-Z') +
+      (toe ? ' (from toe-vs-ankle offset)' : ' (no toe bone found on this export, defaulting to +Z)'));
+    this._astroFrontSign = frontSign;
+  }
+
+  // DIAGNOSTIC ONLY — not called automatically any more (see detectFrontAxis() above and the
+  // comment in loadAstronautModel()). Earlier versions of this method assigned straight into
+  // this.POSE_AXIS at load time, which meant any correction found through window.__flipAxis()
+  // testing got silently discarded the next time the page loaded and this ran again — the
+  // measurements it produces here are not reliable enough to trust as an automatic, silent
+  // overwrite of hand-verified constants. Kept, and exposed as window.__calibrate(), purely so
+  // its measurements can still be inspected on demand: every line below that used to be an
+  // assignment is now a console.log of what it WOULD have set, and POSE_AXIS itself is never
+  // touched by this function.
+  calibratePoseAxisDiagnostic() {
+    const T = window.THREE;
+    const holder = this.astroModel;
+    if (!holder || !this.rig) { console.warn('[astronaut] __calibrate: no rig resolved, nothing to measure'); return; }
+    this.scene.updateMatrixWorld(true);
+    const frontSign = this._astroFrontSign || 1;
+    console.log('[astronaut][diagnostic] using previously detected forward axis: local ' + (frontSign > 0 ? '+Z' : '-Z'));
+
+    // Every probe: force the joint to its bind pose (restQ) FIRST — this runs the instant the
+    // rig resolves so nothing should have posed it yet, but forcing it explicitly means this
+    // measurement stays correct even if that ever stops being true — then rotate it by a fixed
+    // angle off that same bind pose, measure how far the downstream bone moved on each axis, and
+    // put it straight back. The exact operation applyRigPose itself performs, just measured
+    // instead of rendered.
+    const probe = (joint, distal, axis, deg) => {
+      if (!joint || !distal || !joint.userData.restQ) return null;
+      joint.quaternion.copy(joint.userData.restQ);
+      this.scene.updateMatrixWorld(true);
+      const before = holder.worldToLocal(distal.getWorldPosition(new T.Vector3())).clone();
+      const e = new T.Euler(); e[axis] = deg * Math.PI / 180;
+      joint.quaternion.copy(joint.userData.restQ).multiply(new T.Quaternion().setFromEuler(e));
+      this.scene.updateMatrixWorld(true);
+      const after = holder.worldToLocal(distal.getWorldPosition(new T.Vector3())).clone();
+      joint.quaternion.copy(joint.userData.restQ);
+      this.scene.updateMatrixWorld(true);
+      return { dx: after.x - before.x, dy: after.y - before.y, dz: after.z - before.z };
+    };
+
+    // Every "would set" below is a LOCAL variable, never an assignment into this.POSE_AXIS —
+    // this function only ever reports what it measured; it never mutates live state, here or
+    // anywhere else in this method.
+
+    // swing: does a positive shoulder-Y rotation swing the hand toward the detected front?
+    const swingP = probe(this.rig.upperArmR, this.rig.handR || this.rig.foreArmR, 'y', 45) ??
+      probe(this.rig.upperArmL, this.rig.handL || this.rig.foreArmL, 'y', 45);
+    const wouldSwing = swingP && Math.abs(swingP.dz) > 1e-4 ? ((swingP.dz > 0) === (frontSign > 0) ? 1 : -1) : null;
+
+    // lower: does a positive shoulder-Z rotation raise the arm toward horizontal (away from the
+    // "hanging/lowered" state)? Authored pose values use negative-Z for "lower", so lower=1 is
+    // correct exactly when positive-Z is confirmed to be the raising direction.
+    const lowerP = probe(this.rig.upperArmR, this.rig.handR || this.rig.foreArmR, 'z', 45) ??
+      probe(this.rig.upperArmL, this.rig.handL || this.rig.foreArmL, 'z', 45);
+    const wouldLower = lowerP && Math.abs(lowerP.dy) > 1e-4 ? (lowerP.dy > 0 ? 1 : -1) : null;
+
+    // bend: at this rig's bind pose (arm straight out to the side), rotating the elbow's Z axis
+    // moves the hand almost entirely in X (toward or away from the body's own centerline) with
+    // very little front/back component — a natural elbow flexion always draws the hand IN, toward
+    // centre, whichever side it's on, so "moves toward X=0" is the reliable signal here rather
+    // than depth. sideSign reads which side the hand is currently on so this works for either arm.
+    const centerward = (p, sideSign) => -p.dx * sideSign;
+    const handRSide = this.rig.handR ? Math.sign(holder.worldToLocal(this.rig.handR.getWorldPosition(new T.Vector3())).x) || 1 : 1;
+    const handLSide = this.rig.handL ? Math.sign(holder.worldToLocal(this.rig.handL.getWorldPosition(new T.Vector3())).x) || 1 : 1;
+    const bendP = probe(this.rig.foreArmR, this.rig.handR, 'z', 45) ??
+      probe(this.rig.foreArmL, this.rig.handL, 'z', 45);
+    const bendSide = this.rig.foreArmR && this.rig.handR ? handRSide : handLSide;
+    const wouldBend = bendP && Math.abs(bendP.dx) > 1e-4 ? (centerward(bendP, bendSide) > 0 ? -1 : 1) : null;
+
+    // leg: hips and knees are measured against the SAME just-computed swing/lower/bend signs
+    // (wouldLower here, not this.POSE_AXIS.lower, since this function never reads back its own
+    // would-be values from live state either), via the SAME probe on the thigh and the shin —
+    // wouldLeg is whatever factor would make those come out consistent with the arm's, rather
+    // than assumed to already match (this rig's hip turned out to need the opposite sign from
+    // its shoulder on the raise axis, contradicting the rig's own "same sign both sides" doc
+    // comment above POSES, which is exactly the kind of thing this measurement exists to catch).
+    const thighLowerP = probe(this.rig.thighR, this.rig.footR || this.rig.shinR, 'z', 45) ??
+      probe(this.rig.thighL, this.rig.footL || this.rig.shinL, 'z', 45);
+    let wouldLeg = 1;
+    if (thighLowerP && Math.abs(thighLowerP.dz) > 1e-4) {
+      const rawWantsForward = (thighLowerP.dz > 0) === (frontSign > 0);
+      wouldLeg = rawWantsForward === ((wouldLower ?? 1) > 0) ? 1 : -1;
+    }
+
+    // Cross-check: does wouldBend*wouldLeg (as poseAxisFor would apply it to a knee) actually
+    // predict the knee's own measured behaviour, or does this specific hinge need its own
+    // correction on top? Elbow flexion reliably draws the hand toward centreline (tested above);
+    // a knee's natural fold direction isn't reliably predicted that same way, so this checks
+    // front/back instead, against whatever wouldBend*wouldLeg already computes to.
+    const shinBendP = probe(this.rig.shinR, this.rig.footR, 'z', 45) ?? probe(this.rig.shinL, this.rig.footL, 'z', 45);
+    if (shinBendP && Math.abs(shinBendP.dz) > 1e-4) {
+      const predictedSign = (wouldBend ?? 1) * wouldLeg;
+      const rawWantsForward = (shinBendP.dz > 0) === (frontSign > 0);
+      // rawWantsForward true means a POSITIVE raw rotation already goes forward — since POSES
+      // authors "bend" as a NEGATIVE value, the multiplier that makes authored-negative go
+      // forward is the opposite of rawWantsForward's own sign, not a direct copy of it.
+      const measuredSign = rawWantsForward ? -1 : 1;
+      console.log('[astronaut][diagnostic] knee cross-check: bend*leg would predict sign ' + predictedSign +
+        ', direct measurement (dz=' + shinBendP.dz.toFixed(3) + ', wants-forward=' + rawWantsForward + ') implies ' + measuredSign +
+        (predictedSign === measuredSign ? ' — AGREE' : ' — DISAGREE, poseAxisFor may need a dedicated knee factor'));
+    }
+
+    console.log('[astronaut][diagnostic] measured (NOT applied — current POSE_AXIS is unchanged): ' +
+      'swing would be ' + (wouldSwing ?? 'n/a (no shoulder+hand pair, or signal too small)') +
+      ' (positive shoulder-Y moved the hand dz=' + (swingP ? swingP.dz.toFixed(3) : 'n/a') + '); ' +
+      'lower would be ' + (wouldLower ?? 'n/a') +
+      ' (positive shoulder-Z moved the hand dy=' + (lowerP ? lowerP.dy.toFixed(3) : 'n/a') + '); ' +
+      'bend would be ' + (wouldBend ?? 'n/a') +
+      ' (positive elbow-Z moved the hand dx=' + (bendP ? bendP.dx.toFixed(3) : 'n/a') + ', toward/away from centreline); ' +
+      'leg would be ' + wouldLeg +
+      ' (positive hip-Z moved the knee dz=' + (thighLowerP ? thighLowerP.dz.toFixed(3) : 'n/a') + '). ' +
+      'Currently active POSE_AXIS = ' + JSON.stringify(this.POSE_AXIS));
   }
 
   buildAstronaut() {
@@ -2915,17 +3102,23 @@ class Component {
     return v;
   }
 
-  // Empirically verified directly (see the diagnostic that checked this): with this.astro at
-  // identity rotation, plain Object3D.lookAt(target) already turns the visor toward the target
-  // — this model's front lines up with THREE's lookAt convention with no correction needed. A
-  // previous version of this method mirrored the target through the astronaut's own position
-  // first, on the (wrong, unverified) assumption that lookAt needed compensating for a
-  // -Z-facing model; combined with the also-wrong 180 degree holder flip that used to sit in
-  // loadAstronautModel, the two mistakes happened to cancel out in some acts and not others,
-  // which is exactly the "faces away in some acts, not others" bug this pass fixes at the root
-  // (ASTRO_FRONT_YAW) and here, in one place, rather than patching each act individually.
+  // Object3D.lookAt behaves differently for a plain Group than for a Camera: three.js swaps the
+  // eye/target arguments internally for anything that isn't a camera or light, which means a
+  // Group's local +Z (not -Z) ends up pointing at the target — confirmed directly against this
+  // object (see the diagnostic that checked isolatedTest.plusZdot). Whether that +Z is this rig's
+  // front or its back depends on which way the export's own local axes point, which
+  // detectFrontAxis() measures directly off the live skeleton (a toe bone vs its ankle) rather
+  // than assuming — see _astroFrontSign. When the detected front is local +Z, plain lookAt
+  // already does the right thing. When it's local -Z, lookAt(target) would face the astronaut's
+  // BACK at the target, so aim it at the point mirrored through the astronaut's own position
+  // instead: that puts +Z (the back) away from the real target, leaving -Z (the front) pointing
+  // at it. Fixed here, once, so every act that calls this — launch, Cluster, Experience, and
+  // every astroOrientFor branch — shares the same, measured baseline instead of each guessing
+  // its own correction.
   astroLookAtFront(target) {
-    this.astro.lookAt(target);
+    if ((this._astroFrontSign || 1) >= 0) { this.astro.lookAt(target); return; }
+    const mirrored = this.astro.position.clone().multiplyScalar(2).sub(target);
+    this.astro.lookAt(mirrored);
   }
 
   // Fixed orientation per act, recomputed fresh every frame from the already-resolved position
@@ -3043,6 +3236,7 @@ class Component {
     slots.forEach((slot, i) => {
       const bone = this.rig[slot];
       const off = pose[slot];
+      const ax = this.poseAxisFor(slot);
       const isAxial = slot === 'spine' || slot === 'chest' || slot === 'neck' || slot === 'head';
       // 0.04-0.10 rad per bone (spine/head keep to the gentler end of that range so the torso
       // doesn't wobble); z carries the full amplitude and x/y are fractions of it, so z is the
@@ -3053,7 +3247,13 @@ class Component {
       const freq = 0.58 + (i % 7) * 0.095;
       const phase = i * 1.7;
       const drift = Math.sin(time * freq + phase) * amp;
-      e.set((off ? off.x : 0) + drift * 0.4, (off ? off.y : 0) + drift * 0.6, (off ? off.z : 0) + drift);
+      // POSE_AXIS is applied here, at the moment the offset actually reaches the bone — not where
+      // the pose numbers are declared — so a single calibrated constant corrects every act at once.
+      e.set(
+        (off ? off.x * ax.x : 0) + drift * 0.4,
+        (off ? off.y * ax.y : 0) + drift * 0.6,
+        (off ? off.z * ax.z : 0) + drift
+      );
       q.setFromEuler(e);
       const target = bone.userData.restQ.clone().multiply(q);
       if (pe < 1) bone.quaternion.copy(this._poseFrom[slot]).slerp(target, pe);
@@ -3134,14 +3334,54 @@ class Component {
     const qB = this._launchQB || (this._launchQB = new T.Quaternion());
     Object.keys(this.rig).forEach(slot => {
       const bone = this.rig[slot];
+      const ax = this.poseAxisFor(slot);
       const offA = poseA[slot] || { x: 0, y: 0, z: 0 };
       const offB = poseB[slot] || { x: 0, y: 0, z: 0 };
-      eA.set(offA.x || 0, offA.y || 0, offA.z || 0);
+      eA.set((offA.x || 0) * ax.x, (offA.y || 0) * ax.y, (offA.z || 0) * ax.z);
       qA.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eA));
-      eB.set(offB.x || 0, offB.y || 0, offB.z || 0);
+      eB.set((offB.x || 0) * ax.x, (offB.y || 0) * ax.y, (offB.z || 0) * ax.z);
       qB.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eB));
       bone.quaternion.copy(qA).slerp(qB, wB);
     });
+  }
+
+  // Temporary verification toggle (see window.__poseDebug below): jumps straight to a given
+  // act's pose with no 900ms blend, so all seven can be checked in a few seconds each without
+  // scrolling the whole journey. Also switches this.act itself, so astroOrientFor's root facing
+  // for that act is what's on screen too — pose and facing are exactly what's being debugged
+  // together. Camera and act HUD content are NOT navigated; this only moves the figure.
+  // closeCam (optional): when truthy, also locks the real camera to a fixed close framing of
+  // the figure every frame (see the this._debugCamOn check near the end of tick(), right after
+  // the normal camera positioning), so each act's pose can be judged without that act's own
+  // camera work — distance, angle, whatever it's currently looking at — getting in the way.
+  // Pass a falsy second argument (or omit it) to release the lock and return to the normal
+  // per-act camera.
+  poseDebug(act, closeCam) {
+    act = Math.max(0, Math.min(this.LAST, act | 0));
+    this.act = act;
+    this._poseActFor = act; this._poseT0 = performance.now() - 1000;   // pose: no blend
+    this._astroActFor = act; this._astroT0 = undefined;                // root orientation: no blend
+    this._debugCamOn = !!closeCam;
+    console.log('[astronaut] __poseDebug(' + act + (closeCam ? ', true' : '') + ') — pose + facing applied with no blend ' +
+      '(camera and HUD were not navigated' + (closeCam ? '; camera IS locked to a fixed close framing' : '') + ', only the figure).');
+  }
+
+  // Temporary verification toggle (see window.__flipAxis below): negates one POSE_AXIS entry
+  // live and re-applies the current pose (over the normal 900ms ease, so the change is visible
+  // as motion rather than a snap), so the correct swing/bend/lower/twist/leg combination can be
+  // confirmed directly in the browser instead of by repeated rebuilds. Persists to
+  // sessionStorage on every flip — see the POSE_AXIS field above, which reads this back on
+  // construction — so a combination found this way survives a page refresh; it can also be read
+  // straight off JSON.stringify(app.POSE_AXIS) at any time.
+  flipAxis(key) {
+    if (!(key in this.POSE_AXIS)) {
+      console.warn('[astronaut] __flipAxis: unknown key "' + key + '", expected one of ' + Object.keys(this.POSE_AXIS).join(', '));
+      return;
+    }
+    this.POSE_AXIS[key] *= -1;
+    this._poseActFor = null;   // forces applyRigPose to re-snapshot and ease into the flipped pose
+    try { sessionStorage.setItem('cj-pose-axis', JSON.stringify(this.POSE_AXIS)); } catch (e) {}
+    console.log('[astronaut] __flipAxis("' + key + '") -> ' + this.POSE_AXIS[key] + '; POSE_AXIS = ' + JSON.stringify(this.POSE_AXIS) + ' (persisted to sessionStorage)');
   }
 
   tick() {
@@ -3412,6 +3652,21 @@ class Component {
     // canted horizon in the nebula act, a different relationship from every other shot
     this._roll = (this._roll || 0) + ((nv > 0.001 ? 0.227 * nv : 0) - (this._roll || 0)) * 0.05;
     if (Math.abs(this._roll) > 0.0004) this.camera.rotateZ(this._roll);
+
+    // window.__poseDebug(act, true) override — recomputed fresh every frame from the astro's
+    // CURRENT (already-updated-this-frame, above) position/orientation, not a one-time snapshot,
+    // so the framing stays centred even as poseDebug jumps between acts with very different root
+    // orientations. Deliberately placed last, after every other camera system above, so it wins
+    // outright rather than blending with whatever act the figure happens to be in.
+    if (this._debugCamOn) {
+      const front = (this._astroFrontSign || 1) >= 0 ? 1 : -1;
+      const localFront = new T.Vector3(0, 0, front).applyQuaternion(this.astro.quaternion);
+      const dist = 4.2 / (this.astro.scale.x || 1);
+      const dTarget = this.astro.position.clone().add(new T.Vector3(0, 0.15, 0));
+      this.camera.position.copy(dTarget).addScaledVector(localFront, dist).add(new T.Vector3(0, 0.35, 0));
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(dTarget);
+    }
 
     // tether leash + luminous particle trail
     const packW = new T.Vector3();
@@ -6248,6 +6503,16 @@ LOGS = [
 const app = new Component();
 app.bindRefs();
 app.componentDidMount();
+
+// Temporary verification toggles for the astronaut pose/facing fix — see poseDebug()/flipAxis()/
+// calibratePoseAxisDiagnostic() on the Component class for what each does. Not part of the app's
+// normal control surface.
+window.__poseDebug = (act, closeCam) => app.poseDebug(act, closeCam);
+window.__flipAxis = key => app.flipAxis(key);
+// Read-only measurement pass — logs what each POSE_AXIS entry would be based on live probes
+// against the loaded rig, but never assigns into this.POSE_AXIS itself. See
+// calibratePoseAxisDiagnostic() for why this stopped running automatically.
+window.__calibrate = () => app.calibratePoseAxisDiagnostic();
 </script>
 </body>
 </html>
