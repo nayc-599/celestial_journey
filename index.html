@@ -343,11 +343,156 @@ class Component {
   EMAIL = 'naychimh1221@gmail.com';
   ACTS = ['ORIGIN','OBSERVER','CLUSTER','TRAIL','SIGNALS','WAYSTATION','RINGED WORLD'];
   LAST = 6;
-  // Whether a loaded GLB clip plays. Defaults on. The console log in loadAstronautModel() is
-  // the source of truth for what's actually in the file: this export ("Walking astronaut")
-  // carries four clips - floating, idle, wave, moon_walk - and clip 0 ("floating") suits zero
-  // gravity, so playback stays on. Flip to false if a future export puts a walk cycle first.
-  astroAnimEnabled = true;
+  // Whether a loaded GLB clip plays. The console log in loadAstronautModel() is the source of
+  // truth for what's actually in the file: this export ("Walking astronaut") carries four clips
+  // - floating, idle, wave, moon_walk. Every act now requires a fixed orientation (drift/sway/
+  // bob only, no rotation), and "floating" animates the skeleton's own root bone through large
+  // swings of pose that read as the figure turning — a conflict per the brief's own rule ("if
+  // the clip contains rotation that conflicts with the fixed orientation requirement, disable
+  // it"). Off by default; the per-act idle loops provide all motion instead.
+  astroAnimEnabled = false;
+  // Set once loadAstronautModel() has resolved one way or another (loaded, failed, or skipped)
+  // — runIntro() waits on this (capped at 4s) before it lets the launch sequence proceed, so the
+  // figure that launches is the real model whenever it arrives in time.
+  astroModelReady = false;
+
+  // Empirically measured once, offline (render the raw export with zero correction, screenshot
+  // it from world +Z, check whether the visor or the backpack is facing camera — see the
+  // diagnostic that produced this number): with NO yaw correction, this GLB's visor and chest
+  // panel already face world +Z. A prior version of this file applied an extra 180 degree turn
+  // here on the (wrong, unverified) assumption that the raw export faced -Z like some other
+  // rigs do; that turned the astronaut's BACK to the camera in every act, since astroLookAtFront
+  // below and every astroOrientFor branch all assume +Z-front. Applied once, at the root
+  // (holder, in loadAstronautModel), so every downstream pose and orientation shares one
+  // baseline instead of each act guessing its own fix.
+  ASTRO_FRONT_YAW = 0;
+
+  // Per-act bone pose offsets, in radians, applied on top of each bone's bind-pose quaternion
+  // (restQ) rather than as absolutes — see buildAstroRig(). Axis convention for limb bones,
+  // measured directly off this rig (see the diagnostics that produced these numbers — an
+  // isolated single-bone-at-a-time rotate + screenshot, one bone per test): local Z is the
+  // primary raise/lower or bend axis (SAME sign on both sides — negative lowers an arm from the
+  // bind T-pose toward the side, or raises a thigh up/forward from hanging, or flexes an elbow
+  // or knee; positive plantar-flexes a foot); local Y is the secondary swing/abduct axis (sign
+  // MIRRORS between L and R — for arms, negative-on-L/positive-on-R swings forward toward +Z;
+  // for thighs, positive-on-L/negative-on-R abducts the leg out to its own side). Spine-chain
+  // bones (spine/neck/head) point along local +Y instead: X is forward/back pitch (positive
+  // pitches forward/down), Y is yaw twist, Z is lateral lean/roll. There is no separate "chest"
+  // bone on this rig (buildAstroRig leaves that slot unresolved) — any chest offset from a pose
+  // brief is folded straight into "spine", which is the base of the whole upper-body chain and
+  // so already carries chest/shoulders/arms/neck/head along with it. Likewise "hips" and "spine"
+  // are sibling bones here (both children of a shared root), not a hips->spine chain, so a pose
+  // brief's cumulative "spine pitched N further than hips" is flattened into spine's own
+  // absolute offset rather than relying on inheritance that doesn't exist on this skeleton.
+  POSES = [
+    {     // Act 0 — Origin, the name-reveal beat: "Lounge". The 70 degree recline that reads as
+          // "reclining almost horizontally as if in a deck chair" comes from the root (see
+          // astroOrientFor's act 0 branch) — hips and spine inherit that shared base and only
+          // carry their OWN further increments here (spine a further 8+5, i.e. chest folded in;
+          // hips needs none further, it matches the root exactly). Both hands reach forward-left
+          // at chest height converging in front of the body; both legs stretched out nearly
+          // straight and asymmetrically raised so the silhouette reads helmet-upper-right,
+          // legs-trailing-left.
+      spine: { x: -0.2269, y: 0.1047, z: 0 }, neck: { x: 0.1745, y: 0, z: 0 }, head: { x: 0.3491, y: 0, z: 0 },
+      upperArmL: { x: 0.08, y: -0.9599, z: -1.2217 }, foreArmL: { x: 0, y: 0, z: -1.309 }, handL: { x: 0, y: 0.12, z: -0.1745 },
+      upperArmR: { x: -0.08, y: 0.9599, z: -1.2217 }, foreArmR: { x: 0, y: 0, z: -1.4835 }, handR: { x: 0, y: -0.12, z: -0.1745 },
+      hips: { x: 0, y: 0, z: 0 },
+      thighL: { x: 0, y: 0.2618, z: -1.1345 }, shinL: { x: 0, y: 0, z: -0.2618 }, footL: { x: 0, y: 0, z: 0.3491 },
+      thighR: { x: 0, y: -0.1396, z: -1.309 }, shinR: { x: 0, y: 0, z: -0.4363 }, footR: { x: 0, y: 0, z: 0.4363 }
+    },
+    {     // Act 1 — Observer / About Me: "Drift recline". Floating on their back at a slant, one
+          // arm (right) loose and low, the other (left) bent hard and crossing in front of the
+          // chest, legs folded asymmetrically as if seated in an invisible chair — left knee
+          // drawn up sharply, right leg extended down and back. Deliberately unsymmetrical: an
+          // unforced "here I am", not a salute, not braced.
+      spine: { x: -0.2618, y: 0.2269, z: 0 }, neck: { x: 0.1047, y: 0.0698, z: 0 }, head: { x: 0.1571, y: 0.1047, z: 0 },
+      upperArmL: { x: 0.08, y: -0.6981, z: -0.9599 }, foreArmL: { x: 0, y: 0, z: -1.4835 }, handL: { x: 0, y: -0.35, z: -0.15 },
+      upperArmR: { x: -0.08, y: 0.4363, z: -1.1345 }, foreArmR: { x: 0, y: 0, z: -0.4363 }, handR: { x: 0, y: 0, z: -0.2618 },
+      hips: { x: 0.349, y: 0, z: 0 },
+      thighL: { x: 0, y: 0.2618, z: -1.2217 }, shinL: { x: 0, y: 0, z: -1.4835 }, footL: { x: 0, y: 0, z: 0.3491 },
+      thighR: { x: 0, y: -0.0873, z: -0.7854 }, shinR: { x: 0, y: 0, z: -0.7854 }, footR: { x: 0, y: 0, z: 0.2618 }
+    },
+    {     // Act 2 — Cluster: streamlined into the direction of travel through the slingshot —
+          // arms swept back past the body (opposite senses, not mirrored) and legs trailing.
+      spine: { x: -0.08, y: 0.06, z: 0.04 }, chest: { x: -0.06, y: 0.04, z: 0.03 }, head: { x: -0.05, y: 0.05, z: 0.02 },
+      upperArmL: { x: 0.12, y: -0.55, z: -1.15 }, foreArmL: { x: 0, y: -0.1, z: -0.35 },
+      upperArmR: { x: -0.1, y: 0.65, z: -1.3 }, foreArmR: { x: 0, y: 0.15, z: -0.4 },
+      hips: { x: -0.05, y: 0.04, z: 0.03 },
+      thighL: { x: 0, y: -0.15, z: -0.35 }, shinL: { x: 0, y: 0, z: -0.55 },
+      thighR: { x: 0, y: 0.12, z: -0.5 }, shinR: { x: 0, y: 0, z: -0.7 }
+    },
+    {     // Act 3 — Experience/Trail: unchanged.
+      spine: { x: -0.06, y: 0.02, z: 0.03 }, chest: { x: -0.05, y: 0, z: 0.02 }, head: { x: 0.04, y: 0.05, z: -0.02 },
+      upperArmL: { x: 0.15, y: -0.25, z: -1.1 }, foreArmL: { x: 0, y: 0, z: -0.2 },
+      upperArmR: { x: 0.1, y: 0.3, z: -1.0 }, foreArmR: { x: 0, y: 0, z: -0.22 },
+      thighL: { x: 0, y: -0.12, z: -0.18 }, shinL: { x: 0, y: 0, z: -0.28 },
+      thighR: { x: 0, y: 0.1, z: -0.22 }, shinR: { x: 0, y: 0, z: -0.32 }
+    },
+    {     // Act 4 — Signals / Projects: "Reach". Upright, facing camera, the left arm raised with
+          // the elbow cocked in tight across the front, the right arm swept low and open at hip
+          // height. Right leg trailing straight and slightly out, left leg tucked back sharply
+          // at the knee, heel drawn up. Torso leaning and twisting toward the raised arm.
+      spine: { x: 0, y: 0.2793, z: 0.2094 }, neck: { x: 0, y: 0.0524, z: 0.0349 }, head: { x: 0, y: 0.0873, z: 0.0524 },
+      upperArmL: { x: 0.1, y: -0.5236, z: -0.4363 }, foreArmL: { x: 0, y: 0, z: -1.6581 }, handL: { x: 0, y: 0, z: -0.2618 },
+      upperArmR: { x: -0.08, y: 0.2618, z: -1.0472 }, foreArmR: { x: 0, y: 0, z: -0.3491 }, handR: { x: 0, y: 0, z: 0.1745 },
+      hips: { x: 0, y: 0.1396, z: 0 },
+      thighL: { x: 0, y: 0.0873, z: -0.9599 }, shinL: { x: 0, y: 0, z: -1.6581 }, footL: { x: 0, y: 0, z: 0.5236 },
+      thighR: { x: 0, y: -0.3491, z: -0.3491 }, shinR: { x: 0, y: 0, z: -0.2618 }, footR: { x: 0, y: 0, z: 0.4363 }
+    },
+    {     // Act 5 — Waystation: on a platform, arms low and relaxed, one hand slightly forward
+          // as if steadying, one knee bent more than the other, head angled up toward the skill
+          // labels. (The hop mechanic layers an extra tuck-in/extend offset on top — see
+          // applyRigPose.)
+      spine: { x: 0.04, y: 0.02, z: 0.02 }, chest: { x: 0.03, y: 0.01, z: 0.01 }, head: { x: -0.14, y: -0.06, z: 0.02 },
+      upperArmL: { x: 0.08, y: -0.1, z: -1.15 }, foreArmL: { x: 0, y: 0, z: -0.35 },
+      upperArmR: { x: 0.06, y: 0.35, z: -1.25 }, foreArmR: { x: 0, y: 0.15, z: -0.3 },
+      hips: { x: 0.02, y: 0, z: 0.01 },
+      thighL: { x: 0, y: -0.06, z: -0.22 }, shinL: { x: 0, y: 0, z: -0.3 },
+      thighR: { x: 0, y: 0.1, z: -0.45 }, shinR: { x: 0, y: 0, z: -0.65 }
+    },
+    {     // Act 6 — Ringed World: settled and still. Arms relaxed and slightly forward, hands
+          // open, legs loosely apart with a soft bend in both knees, head level and facing camera.
+      spine: { x: -0.03, y: 0.03, z: 0.03 }, chest: { x: -0.02, y: 0.02, z: 0.02 },
+      neck: { x: -0.02, y: 0, z: 0 }, head: { x: -0.02, y: 0.03, z: 0.01 },
+      upperArmL: { x: 0.08, y: 0.3, z: -1.0 }, foreArmL: { x: 0, y: 0.1, z: -0.35 }, handL: { x: 0, y: 0, z: -0.1 },
+      upperArmR: { x: -0.06, y: -0.35, z: -1.1 }, foreArmR: { x: 0, y: -0.12, z: -0.3 }, handR: { x: 0, y: 0, z: 0.1 },
+      hips: { x: 0, y: 0.02, z: 0.02 },
+      thighL: { x: 0, y: 0.06, z: -0.25 }, shinL: { x: 0, y: 0, z: -0.35 },
+      thighR: { x: 0, y: -0.08, z: -0.3 }, shinR: { x: 0, y: 0, z: -0.4 }
+    }
+  ];
+
+  // Launch-sequence keyframes, same slot/offset format as POSES. introFrame() blends through
+  // these on the skeleton (when a rig resolved) so the launch never shows the bind T-pose:
+  // standing -> crouch -> push-off/extend -> and from there directly into POSES[0] (Origin,
+  // "Lounge"), easing into the landing pose as the ascent completes.
+  LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent, hands near hips; legs
+                     // straight but not locked
+    spine: { x: 0.02, y: 0, z: 0 }, chest: { x: 0.01, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
+    upperArmL: { x: 0.05, y: 0.05, z: -1.25 }, foreArmL: { x: 0, y: 0, z: -0.35 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: -0.05, y: -0.05, z: -1.25 }, foreArmR: { x: 0, y: 0, z: -0.35 }, handR: { x: 0, y: 0, z: 0 },
+    hips: { x: 0, y: 0, z: 0 },
+    thighL: { x: 0, y: 0, z: -0.05 }, shinL: { x: 0, y: 0, z: -0.08 },
+    thighR: { x: 0, y: 0, z: -0.05 }, shinR: { x: 0, y: 0, z: -0.08 }
+  };
+  LAUNCH_CROUCH = {   // knees bent deeply, hips lowered (handled at root level), torso leaning
+                      // forward, arms drawn back and down behind the body
+    spine: { x: 0.22, y: 0, z: 0 }, chest: { x: 0.16, y: 0, z: 0 }, head: { x: 0.08, y: 0, z: 0 },
+    upperArmL: { x: 0.15, y: -0.55, z: -0.85 }, foreArmL: { x: 0, y: 0, z: -1.3 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: -0.15, y: 0.55, z: -0.85 }, foreArmR: { x: 0, y: 0, z: -1.3 }, handR: { x: 0, y: 0, z: 0 },
+    hips: { x: 0.12, y: 0, z: 0 },
+    thighL: { x: 0, y: 0, z: -1.3 }, shinL: { x: 0, y: 0, z: -1.9 },
+    thighR: { x: 0, y: 0, z: -1.3 }, shinR: { x: 0, y: 0, z: -1.9 }
+  };
+  LAUNCH_EXTEND = {   // push-off: legs extending then trailing loosely below/behind; arms
+                      // drifting outward and upward from the shoulders, elbows softly bent
+    spine: { x: 0.06, y: 0.03, z: 0.02 }, chest: { x: 0.04, y: 0.02, z: 0.02 }, head: { x: -0.02, y: -0.02, z: 0.02 },
+    upperArmL: { x: 0.08, y: 0.5, z: -0.55 }, foreArmL: { x: 0, y: 0.05, z: -0.75 }, handL: { x: 0, y: 0, z: -0.05 },
+    upperArmR: { x: -0.08, y: -0.55, z: -0.55 }, foreArmR: { x: 0, y: -0.08, z: -0.7 }, handR: { x: 0, y: 0, z: 0.05 },
+    hips: { x: 0.02, y: 0, z: 0 },
+    thighL: { x: 0, y: 0.05, z: -0.35 }, shinL: { x: 0, y: 0, z: -0.5 },
+    thighR: { x: 0, y: -0.05, z: -0.4 }, shinR: { x: 0, y: 0, z: -0.6 }
+  };
 
   bindRefs() {
     const byId = id => ({ current: document.getElementById(id) });
@@ -544,6 +689,7 @@ class Component {
     clearTimeout(this.finalTimer);
     if (this.cpTimers) this.cpTimers.forEach(clearTimeout);
     if (this.introTimers) this.introTimers.forEach(clearTimeout);
+    clearInterval(this._introPoll);
     cancelAnimationFrame(this.jumpRaf);
     cancelAnimationFrame(this._bodyRaf); clearTimeout(this._bodyNet); clearTimeout(this._scrKick);
     if (this.aSrc) { try { this.aSrc.stop(); } catch (e) {} }
@@ -920,16 +1066,23 @@ class Component {
     return new T.Points(g, m);
   }
 
-  // Loaded asynchronously from the local GLB; the procedural build stays visible from frame one
-  // and stays permanently if the load never resolves or the model fails to normalise.
+  // Loaded asynchronously from the local GLB. The procedural build is hidden from frame one (see
+  // initScene) and is only ever revealed by revealAstroFallback() below, on a DEFINITIVE failure
+  // — never just while the GLB is still in flight, so nothing procedural ever leaks into a frame
+  // where the real model is loading or already loaded.
   loadAstronautModel() {
     const T = window.THREE;
-    if (this.modelTried || !T.GLTFLoader) return;
+    const revealAstroFallback = () => { if (this.astroProcedural) this.astroProcedural.forEach(o => { o.visible = true; }); };
+    if (this.modelTried) { this.astroModelReady = true; return; }
     this.modelTried = true;
+    if (!T.GLTFLoader) { revealAstroFallback(); this.astroModelReady = true; return; }
     // relative path: resolves the same way served locally or from GitHub Pages
     const url = 'assets/astronaut.glb';
+    // Marks the load as "settled" regardless of outcome, so runIntro()'s wait ends the moment
+    // there's an answer rather than always riding out the full 4s cap.
+    const resolve = () => { this.astroModelReady = true; };
     let loader;
-    try { loader = new T.GLTFLoader(); } catch (e) { console.error('[astronaut] GLTFLoader unavailable, keeping procedural fallback:', e); return; }
+    try { loader = new T.GLTFLoader(); } catch (e) { console.error('[astronaut] GLTFLoader unavailable, keeping procedural fallback:', e); revealAstroFallback(); resolve(); return; }
     loader.load(url, gltf => {
       try {
         const m = gltf.scene;
@@ -939,13 +1092,15 @@ class Component {
         const size = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3());
         console.log('[astronaut] source bounding box (pre-normalisation): ' +
           size.x.toFixed(3) + ' x ' + size.y.toFixed(3) + ' x ' + size.z.toFixed(3));
-        if (!(size.y > 0.0001)) { console.error('[astronaut] degenerate bounding box, keeping procedural fallback'); return; }
+        if (!(size.y > 0.0001)) { console.error('[astronaut] degenerate bounding box, keeping procedural fallback'); revealAstroFallback(); resolve(); return; }
         const s = this.astroHeight / size.y;
         const holder = new T.Group();
         m.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);   // recentre on the procedural pivot (tumble's own origin)
         m.scale.setScalar(s);
         holder.add(m);
-        holder.rotation.y = Math.PI;                          // face +Z, as the procedural build does
+        holder.rotation.y = this.ASTRO_FRONT_YAW;
+        console.log('[astronaut] front-axis offset applied: holder.rotation.y = ' + this.ASTRO_FRONT_YAW +
+          ' rad (empirically verified — see ASTRO_FRONT_YAW)');
         m.traverse(o => {
           if (!o.isMesh) return;
           o.castShadow = false; o.receiveShadow = false;
@@ -960,19 +1115,130 @@ class Component {
         this.astroTumble.add(holder);
         this.astroModel = holder;
         this.astroProcedural.forEach(o => { o.visible = false; });
+        // buildAstroRig() logs bones/parents, SkinnedMesh presence and clip names/durations
+        // unconditionally as its own verification pass before it attempts any slot matching.
+        this.rig = this.buildAstroRig(m, gltf.animations);
         if (gltf.animations && gltf.animations.length) {
-          console.log('[astronaut] clips found: ' + gltf.animations.map(c =>
-            (c.name || '(unnamed)') + ' (' + c.duration.toFixed(2) + 's)').join(', '));
           // mobile also gets the rest pose: one less mixer to evaluate every frame on weaker hardware
           if (this.astroAnimEnabled && !this.mobile) {
             this.astroMixer = new T.AnimationMixer(m);
-            this.astroMixer.clipAction(gltf.animations[0]).setLoop(T.LoopRepeat).play();
+            const action = this.astroMixer.clipAction(gltf.animations[0]).setLoop(T.LoopRepeat).play();
+            // the procedural per-act poses below own the skeleton once a rig is resolved — kept
+            // as an object (not discarded) in case a future export ships a clip worth reinstating
+            if (this.rig) action.setEffectiveWeight(0);
           }
-        } else {
-          console.log('[astronaut] no animation clips in GLB, rest pose only');
         }
-      } catch (e) { console.error('[astronaut] failed to normalise loaded model, keeping procedural fallback:', e); }
-    }, undefined, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); });
+      } catch (e) { console.error('[astronaut] failed to normalise loaded model, keeping procedural fallback:', e); revealAstroFallback(); }
+      resolve();
+    }, undefined, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); revealAstroFallback(); resolve(); });
+  }
+
+  // Maps the loaded skeleton's bone names onto semantic slots by loose, case-insensitive
+  // substring matching, so the posing code below can work in terms of "left shoulder" rather
+  // than export-specific names. Handles Mixamo (mixamorig:LeftForeArm), Blender (forearm.L) and
+  // this export's own convention (L_Elbow) side by side. Order matters within each pair below:
+  // more specific patterns (forearm, upleg) are tried before generic ones (arm, leg) so a
+  // generic fallback can't steal a bone a later, more specific slot actually wants — matched
+  // bones are removed from the pool as they're claimed.
+  //
+  // Verifies the rig before doing anything with it: every Bone (name + parent), whether a
+  // SkinnedMesh is present, and the animation clips — logged unconditionally so a bad export is
+  // immediately diagnosable from the console, not just inferred from a T-pose on screen.
+  buildAstroRig(m, animations) {
+    const bones = [];
+    let skinnedMeshCount = 0;
+    m.traverse(o => {
+      if (o.isBone) bones.push(o);
+      if (o.isSkinnedMesh) skinnedMeshCount++;
+    });
+    console.log('[astronaut][rig] === rig verification ===');
+    console.log('[astronaut][rig] bones found: ' + bones.length);
+    if (bones.length) {
+      console.log('[astronaut][rig] bone list (name -> parent):\n' +
+        bones.map(b => '  ' + b.name + ' -> ' + (b.parent ? (b.parent.name || '(unnamed ' + b.parent.type + ')') : '(none)')).join('\n'));
+    }
+    console.log('[astronaut][rig] SkinnedMesh present: ' + (skinnedMeshCount > 0) + ' (count: ' + skinnedMeshCount + ')');
+    console.log('[astronaut][rig] animation clips: ' + (animations && animations.length
+      ? animations.map(c => (c.name || '(unnamed)') + ' (' + c.duration.toFixed(2) + 's)').join(', ')
+      : 'none'));
+    if (!bones.length) {
+      console.warn('[astronaut][rig] no skeleton in this export — limb posing is impossible without a rig. ' +
+        'The alternatives are re-rigging the model in Blender or restricting poses to root-level ' +
+        'position/rotation only. Falling back to the procedural rig.');
+      return null;
+    }
+
+    const isLeft = n => { const s = n.toLowerCase(); return s.includes('left') || /^l[_.]/.test(s) || /[_.]l$/.test(s); };
+    const isRight = n => { const s = n.toLowerCase(); return s.includes('right') || /^r[_.]/.test(s) || /[_.]r$/.test(s); };
+    const used = new Set();
+    // "handle" contains "hand" as a substring — without excluding it, a backpack/prop bone like
+    // L_bagPackHandle can silently steal the hand slot from the actual wrist bone. Caught by the
+    // "matched slots" log below on this exact rig, so the exclusion list stays here as the fix.
+    const EXCLUDE = ['handle'];
+    const find = (patterns, side) => {
+      for (const pat of patterns) {
+        for (const b of bones) {
+          if (used.has(b)) continue;
+          const n = b.name.toLowerCase();
+          if (!n.includes(pat)) continue;
+          if (EXCLUDE.some(x => n.includes(x))) continue;
+          if (side === 'L' && !isLeft(b.name)) continue;
+          if (side === 'R' && !isRight(b.name)) continue;
+          used.add(b);
+          return b;
+        }
+      }
+      return null;
+    };
+    const rig = {};
+    [
+      ['hand', ['wrist', 'hand', 'palm']],
+      ['foreArm', ['forearm', 'fore_arm', 'fore-arm', 'lowerarm', 'lower_arm', 'elbow']],
+      ['upperArm', ['upperarm', 'upper_arm', 'arm']],
+      ['shoulder', ['shoulder', 'clavicle', 'clevicle', 'collar']],
+      ['foot', ['foot', 'ankle']],
+      ['thigh', ['thigh', 'upleg', 'up_leg', 'upperleg', 'upper_leg', 'leg']],
+      ['shin', ['shin', 'calf', 'lowerleg', 'lower_leg', 'knee', 'leg']],
+    ].forEach(([slot, patterns]) => {
+      rig[slot + 'L'] = find(patterns, 'L');
+      rig[slot + 'R'] = find(patterns, 'R');
+    });
+    [
+      ['head', ['head']],
+      ['neck', ['neck']],
+      ['chest', ['chest', 'upperchest']],
+      ['spine', ['spine']],
+      ['hips', ['hips', 'hip', 'pelvis']],
+    ].forEach(([slot, patterns]) => { rig[slot] = find(patterns, null); });
+
+    // Limb posing specifically needs shoulders, elbows, hips and knees — check for those before
+    // anything else, and report plainly if they're missing, rather than silently degrading.
+    const haveShoulder = !!(rig.shoulderL || rig.shoulderR);
+    const haveElbow = !!(rig.foreArmL || rig.foreArmR);
+    const haveHip = !!rig.hips;
+    const haveKnee = !!(rig.shinL || rig.shinR);
+    console.log('[astronaut][rig] matched slots: ' + Object.keys(rig)
+      .map(k => k + '=' + (rig[k] ? rig[k].name : 'none')).join(', '));
+    if (!haveShoulder || !haveElbow || !haveHip || !haveKnee) {
+      console.warn('[astronaut][rig] missing required bone group(s) for limb posing: ' +
+        [!haveShoulder && 'shoulder', !haveElbow && 'elbow', !haveHip && 'hip', !haveKnee && 'knee']
+          .filter(Boolean).join(', ') +
+        '. Limb posing is impossible without these — falling back to the procedural rig.');
+      return null;
+    }
+
+    const total = Object.keys(rig).length;
+    let resolved = 0;
+    Object.keys(rig).forEach(k => {
+      if (rig[k]) { resolved++; rig[k].userData.restQ = rig[k].quaternion.clone(); }
+      else delete rig[k];
+    });
+    console.log('[astronaut][rig] pose slots resolved: ' + resolved + ' / ' + total);
+    if (resolved < 6) {
+      console.warn('[astronaut][rig] fewer than 6 slots resolved, procedural pose fallback');
+      return null;
+    }
+    return rig;
   }
 
   buildAstronaut() {
@@ -1114,9 +1380,13 @@ class Component {
     // Astronaut
     const a = this.buildAstronaut();
     this.astro = a.root; this.astroTumble = a.tumble; scene.add(this.astro);
-    // every procedural part, kept as the permanent fallback if the GLB never arrives
+    // every procedural part, kept as the fallback if the GLB never arrives or fails to load —
+    // hidden from this first frame onward; only loadAstronautModel()'s revealAstroFallback()
+    // ever makes it visible again, and only on a definitive load failure, so it can never leak
+    // into a frame where the GLB is still loading or has already loaded successfully.
     this.astroProcedural = [];
     a.tumble.traverse(o => { if (o !== a.tumble && (o.isMesh || o.isSprite)) this.astroProcedural.push(o); });
+    this.astroProcedural.forEach(o => { o.visible = false; });
     // height the GLB will be normalised to
     this.astroHeight = new T.Box3().setFromObject(a.tumble).getSize(new T.Vector3()).y || 2.1;
 
@@ -2534,8 +2804,344 @@ class Component {
       this.fitHub();
     };
     window.addEventListener('resize', this.onResize);
+    // Fires immediately, before the intro runs, rather than being deferred into the main tick
+    // loop — tick() returns early for the whole intro (introActive short-circuits it), so the
+    // deferred version never actually started downloading until the launch sequence was over.
+    this.loadAstronautModel();
     this.runIntro();
     this.raf = requestAnimationFrame(this.tick);
+  }
+
+  // Fixed world-space anchor for acts with a stationary "at rest" position (Observer, Signals,
+  // Ringed World). Cluster/Trail/Waystation keep following their existing curve/hover systems
+  // instead — see the base dispatch in tick() — since their position is explicitly unchanged.
+  astroFixedAnchor(act) {
+    const T = window.THREE;
+    if (act === 1) {
+      // Observer: this act's camera (observerView/observerLook) is a fixed rear three-quarter
+      // shot, entirely independent of the astronaut — unlike Waystation's, it never tracked
+      // this.astro.position, so the only way to land the figure at a given screen position is
+      // to solve for the world point that projects there, against that fixed camera.
+      if (this._obsAnchor) return this._obsAnchor;
+      const camPos = this.observerView, lookPt = this.observerLook;
+      const fwd = lookPt.clone().sub(camPos).normalize();
+      const right = new T.Vector3().crossVectors(fwd, new T.Vector3(0, 1, 0)).normalize();
+      const up = new T.Vector3().crossVectors(right, fwd).normalize();
+      const D = 7.5;   // close to camera, for a tight portrait
+      const tanV = Math.tan((this.camera.fov * Math.PI / 180) / 2);
+      // 72% of viewport width => NDC x = 0.44; nudge up slightly so the frame reads
+      // helmet-down-to-mid-thigh rather than centring on the waist
+      const rightOff = 0.44 * D * tanV * this.camera.aspect;
+      const upOff = 0.32 * D * tanV;
+      this._obsAnchor = camPos.clone().addScaledVector(fwd, D).addScaledVector(right, rightOff).addScaledVector(up, upOff);
+      return this._obsAnchor;
+    }
+    if (act === 4) {
+      // Signals: dead centre of the four-body composition — pathAt(0.52) already resolves here.
+      return this.hubCenter;
+    }
+    if (act === 6) {
+      if (this._ringAstroBase) return this._ringAstroBase;
+      const camDef = this.planet.position.clone().add(new T.Vector3(
+        Math.sin(this.ORB_DEF.az) * Math.cos(this.ORB_DEF.el) * 37,
+        Math.sin(this.ORB_DEF.el) * 37,
+        Math.cos(this.ORB_DEF.az) * Math.cos(this.ORB_DEF.el) * 37
+      ));
+      const fwd = this.planet.position.clone().sub(camDef).normalize();
+      const right = new T.Vector3().crossVectors(fwd, new T.Vector3(0, 1, 0)).normalize();
+      const up = new T.Vector3().crossVectors(right, fwd).normalize();
+      this._ringCamDefault = camDef;
+      // close to the (default, undragged) orbit camera position, offset toward its lower-left
+      // so the transmission/contact block at screen centre stays clear
+      this._ringAstroBase = camDef.clone()
+        .addScaledVector(fwd, 9)
+        .addScaledVector(right, -5.4)
+        .addScaledVector(up, -3.2);
+      return this._ringAstroBase;
+    }
+    return this.astro.position;
+  }
+
+  // Slow, independent sine waves layered on top of the base position — the only motion any act's
+  // astronaut has now that the continuous tumble is gone. Different, non-integer-ratio periods
+  // per axis keep the loop from ever reading as mechanical or visibly repeating.
+  astroIdleOffset(act, time, inCluster, inExp, inNeb) {
+    const T = window.THREE, TAU = Math.PI * 2;
+    const v = new T.Vector3();
+    if (inCluster) {
+      // trailing sway opposite the direction of travel, suggesting momentum through the arc
+      const w = Math.max(0.0001, Math.min(0.9999, 0.28 * this.clusU + 0.72 * Math.pow(this.clusU, 2.2)));
+      const ahead = this.slingCurve.getPointAt(Math.min(0.9999, w + 0.02));
+      const cur = this.slingCurve.getPointAt(w);
+      const trail = cur.clone().sub(ahead);
+      if (trail.lengthSq() > 1e-6) {
+        trail.normalize().multiplyScalar(0.16 * (0.4 + 0.6 * Math.abs(Math.sin(time * (TAU / 4)))));
+      }
+      return trail;
+    }
+    if (inExp) return v;   // Trail: frozen — no idle motion at all
+    if (inNeb) {
+      // Waystation: small hover + barely-perceptible lateral sway on top of the hop/rest anchor
+      v.y = Math.sin(time * (TAU / 4) + 0.4) * 0.12;
+      const wR = new T.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      v.addScaledVector(wR, Math.sin(time * (TAU / 7) + 2.2) * 0.03);
+      return v;
+    }
+    if (act === 1) {
+      // Observer: vertical float (6s) plus a much smaller horizontal drift (9s)
+      v.y = Math.sin(time * (TAU / 6)) * 0.064;
+      v.x = Math.sin(time * (TAU / 9) + 1.4) * 0.014;
+      return v;
+    }
+    if (act === 4) {
+      // Signals: wide, shallow figure-eight in the plane facing the camera (14s), plus a
+      // vertical bob (5s)
+      const wR = this.hubRight || new T.Vector3(1, 0, 0);
+      const wU = this.hubUp || new T.Vector3(0, 1, 0);
+      const t8 = time * (TAU / 14);
+      v.addScaledVector(wR, Math.sin(t8) * 1.1);
+      v.addScaledVector(wU, Math.sin(t8 * 2) * 0.5);
+      v.y += Math.sin(time * (TAU / 5) + 2.1) * 0.32;
+      return v;
+    }
+    if (act === 6) {
+      // Ringed World: the slowest, smallest of all — a vertical float on an 8s period
+      v.y = Math.sin(time * (TAU / 8) + 1.1) * 0.088;
+      return v;
+    }
+    // act 0 (Origin): unchanged — the exact idle bob the whole scene used before this pass
+    v.y = Math.sin(time * 0.5) * 0.42 + Math.sin(time * 0.27) * 0.22;
+    v.x = Math.sin(time * 0.33) * 0.2;
+    return v;
+  }
+
+  // Empirically verified directly (see the diagnostic that checked this): with this.astro at
+  // identity rotation, plain Object3D.lookAt(target) already turns the visor toward the target
+  // — this model's front lines up with THREE's lookAt convention with no correction needed. A
+  // previous version of this method mirrored the target through the astronaut's own position
+  // first, on the (wrong, unverified) assumption that lookAt needed compensating for a
+  // -Z-facing model; combined with the also-wrong 180 degree holder flip that used to sit in
+  // loadAstronautModel, the two mistakes happened to cancel out in some acts and not others,
+  // which is exactly the "faces away in some acts, not others" bug this pass fixes at the root
+  // (ASTRO_FRONT_YAW) and here, in one place, rather than patching each act individually.
+  astroLookAtFront(target) {
+    this.astro.lookAt(target);
+  }
+
+  // Fixed orientation per act, recomputed fresh every frame from the already-resolved position
+  // — never incremented, so nothing accumulates into a spin.
+  astroOrientFor(act, time, inCluster, inExp) {
+    const T = window.THREE, DEG = Math.PI / 180;
+    if (inCluster) {
+      const w = Math.max(0.0001, Math.min(0.9999, 0.28 * this.clusU + 0.72 * Math.pow(this.clusU, 2.2)));
+      const ahead = this.slingCurve.getPointAt(Math.min(0.9999, w + 0.015));
+      this.astroLookAtFront(ahead);
+      return this.astro.quaternion.clone();
+    }
+    if (inExp) {
+      const w = Math.max(0, Math.min(1, (this.expV - 0.1) / 0.9));
+      const ahead = this.cometCurve.getPointAt(Math.max(0.0001, Math.min(0.9999, w + 0.015)));
+      this.astroLookAtFront(ahead);
+      return this.astro.quaternion.clone();
+    }
+    if (act === 1) {
+      // upright, ~25 degrees off dead-on-camera so the figure sits three-quarter to camera
+      // rather than square on, plus a fixed 12 degree roll so "Drift recline" doesn't read as
+      // bolt-upright — the small sine term is idle sway layered on top, not the pose itself.
+      const toCam = this.camera.position.clone().sub(this.astro.position);
+      toCam.y = 0;
+      if (toCam.lengthSq() < 1e-6) toCam.set(0, 0, 1); else toCam.normalize();
+      const ang = -25 * DEG, ca = Math.cos(ang), sa = Math.sin(ang);
+      const rd = new T.Vector3(toCam.x * ca - toCam.z * sa, 0, toCam.x * sa + toCam.z * ca);
+      this.astroLookAtFront(this.astro.position.clone().add(rd));
+      this.astro.rotateZ(12 * DEG + Math.sin(time * (Math.PI * 2 / 11) + 0.7) * (3 * DEG));
+      return this.astro.quaternion.clone();
+    }
+    if (act === 4) {
+      // facing the camera, slightly off-axis rather than dead-on
+      this.astroLookAtFront(this.camera.position);
+      this.astro.rotateY(10 * DEG);
+      return this.astro.quaternion.clone();
+    }
+    if (act === 5) {
+      // facing the skill labels (offset to the camera's right of the mast), angled up slightly
+      const wR = new T.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      this.astroLookAtFront(this.astro.position.clone().add(wR).add(new T.Vector3(0, 0.18, 0)));
+      if (this.nebHop) {
+        const hk = Math.min(1, (performance.now() - this.nebHop.t0) / 1200);
+        const speed = Math.sin(Math.PI * hk);   // 0 at either end of the hop, peaks at the midpoint
+        this.astro.rotateX(-speed * 10 * DEG);
+      }
+      return this.astro.quaternion.clone();
+    }
+    if (act === 6) {
+      this.astroFixedAnchor(6);   // ensures _ringCamDefault is cached
+      this.astroLookAtFront(this._ringCamDefault || this.camera.position);
+      this.astro.rotateZ(Math.sin(time * (Math.PI * 2 / 13) + 0.4) * (2 * DEG));
+      return this.astro.quaternion.clone();
+    }
+    // act 0 — Origin, the name reveal: "Lounge". The main 70 degree recline is applied HERE, at
+    // the root, rather than only at the hips/spine bones below — hips and spine are sibling
+    // bones on this rig (both children of a shared root joint, not a hips->spine chain), so a
+    // recline pitched only at the bone level would swing the pelvis and the torso independently
+    // around two different pivots and fold the figure at the waist instead of reclining it as a
+    // whole. Applying the shared 70 degrees once, at the root, means every downstream bone
+    // (hips' own branch and spine's own branch alike) inherits the same baseline recline for
+    // free; POSES[0]'s hips/spine offsets then only need to carry their own small further
+    // increments on top of that shared base.
+    const toCam = this.camera.position.clone().sub(this.astro.position);
+    toCam.y = 0;
+    if (toCam.lengthSq() < 1e-6) toCam.set(0, 0, 1); else toCam.normalize();
+    const ang0 = 20 * DEG, ca0 = Math.cos(ang0), sa0 = Math.sin(ang0);
+    const rd0 = new T.Vector3(toCam.x * ca0 - toCam.z * sa0, 0, toCam.x * sa0 + toCam.z * ca0);
+    this.astroLookAtFront(this.astro.position.clone().add(rd0));
+    this.astro.rotateX(70 * DEG);
+    this.astro.rotateZ(8 * DEG + Math.sin(time * (Math.PI * 2 / 9) + 1.3) * (2 * DEG));
+    return this.astro.quaternion.clone();
+  }
+
+  // Poses the skeleton toward this.POSES[this.act], easing over ~900ms on act change (its own
+  // timer, independent of the root position/orientation one, since a bone-level snap reads very
+  // differently from a root-level one), then layers a small continuous per-bone sine drift on
+  // top so the figure is never fully still — this runs unconditionally every frame regardless of
+  // panelOpen, so the drift never stops. Falls back to the procedural rig if no skeleton resolved.
+  applyRigPose(time) {
+    const T = window.THREE;
+    if (!this.rig) { this.applyProceduralPose(time); return; }
+    let pose = this.POSES[this.act] || {};
+    // Waystation hop: arms and legs tuck in closer as the figure crosses the gap, then extend
+    // and relax back to the platform pose on arrival — a bell curve over the same 1200ms arc
+    // the hop translation itself uses, peaking exactly mid-flight.
+    if (this.act === 5 && this.nebHop) {
+      const hk = Math.min(1, (performance.now() - this.nebHop.t0) / 1200);
+      const tuck = Math.sin(Math.PI * hk);
+      if (tuck > 0.001) {
+        const merged = {};
+        Object.keys(pose).forEach(slot => { merged[slot] = Object.assign({}, pose[slot]); });
+        const addTuck = (slot, dz) => {
+          const base = merged[slot] || { x: 0, y: 0, z: 0 };
+          merged[slot] = { x: base.x || 0, y: base.y || 0, z: (base.z || 0) + dz * tuck };
+        };
+        addTuck('upperArmL', -0.45); addTuck('upperArmR', -0.45);
+        addTuck('foreArmL', -0.35); addTuck('foreArmR', -0.35);
+        addTuck('thighL', -0.45); addTuck('thighR', -0.45);
+        addTuck('shinL', -0.55); addTuck('shinR', -0.55);
+        pose = merged;
+      }
+    }
+    const slots = Object.keys(this.rig);
+    if (this._poseActFor !== this.act) {
+      this._poseActFor = this.act;
+      this._poseT0 = performance.now();
+      this._poseFrom = {};
+      slots.forEach(slot => { this._poseFrom[slot] = this.rig[slot].quaternion.clone(); });
+    }
+    const pk = Math.min(1, (performance.now() - this._poseT0) / 900);
+    const pe = pk * pk * (3 - 2 * pk);   // smoothstep ease-in-out
+    const e = this._rigEuler || (this._rigEuler = new T.Euler());
+    const q = this._rigQ || (this._rigQ = new T.Quaternion());
+    slots.forEach((slot, i) => {
+      const bone = this.rig[slot];
+      const off = pose[slot];
+      const isAxial = slot === 'spine' || slot === 'chest' || slot === 'neck' || slot === 'head';
+      // 0.04-0.10 rad per bone (spine/head keep to the gentler end of that range so the torso
+      // doesn't wobble); z carries the full amplitude and x/y are fractions of it, so z is the
+      // governing peak
+      const amp = isAxial ? 0.045 : 0.085;
+      // a distinct frequency and phase per bone (derived from its stable index) so no two limbs
+      // ever move in lockstep — frequencies span a 5-11s period (2*PI/0.571..2*PI/1.257)
+      const freq = 0.58 + (i % 7) * 0.095;
+      const phase = i * 1.7;
+      const drift = Math.sin(time * freq + phase) * amp;
+      e.set((off ? off.x : 0) + drift * 0.4, (off ? off.y : 0) + drift * 0.6, (off ? off.z : 0) + drift);
+      q.setFromEuler(e);
+      const target = bone.userData.restQ.clone().multiply(q);
+      if (pe < 1) bone.quaternion.copy(this._poseFrom[slot]).slerp(target, pe);
+      else bone.quaternion.copy(target);
+    });
+  }
+
+  // Procedural-rig equivalent of applyRigPose, used when no GLB skeleton resolved. Offsets are
+  // applied on top of each limb's own authored resting angle (captured once) rather than as
+  // absolutes, matching the same "never a literal T-pose" and "always drifting" intent.
+  applyProceduralPose(time) {
+    if (!this.legs || !this.armL || !this.armR) return;
+    if (!this._procLogged) { this._procLogged = true; console.log('[astronaut] no skeleton — posing the procedural rig instead'); }
+    const pose = this.POSES[this.act] || {};
+    const get = (slot, axis) => (pose[slot] && pose[slot][axis]) || 0;
+    if (!this._procBase) {
+      this._procBase = {
+        armLz: this.armL.rotation.z, armLx: this.armL.rotation.x,
+        armRz: this.armR.rotation.z, armRx: this.armR.rotation.x,
+        thighLz: this.legs[0].thigh.rotation.z, thighLx: this.legs[0].thigh.rotation.x,
+        thighRz: this.legs[1].thigh.rotation.z, thighRx: this.legs[1].thigh.rotation.x,
+        shinLx: this.legs[0].shin.rotation.x, shinRx: this.legs[1].shin.rotation.x
+      };
+    }
+    if (this._procActFor !== this.act) {
+      this._procActFor = this.act; this._procT0 = performance.now();
+      // snapshot where the limbs actually are right now (last frame's blended values), not the
+      // new target, so the ease genuinely starts from the current pose
+      this._procFrom = {
+        armLz: this.armL.rotation.z, armLx: this.armL.rotation.x,
+        armRz: this.armR.rotation.z, armRx: this.armR.rotation.x,
+        thighLz: this.legs[0].thigh.rotation.z, thighLx: this.legs[0].thigh.rotation.x,
+        thighRz: this.legs[1].thigh.rotation.z, thighRx: this.legs[1].thigh.rotation.x,
+        shinLx: this.legs[0].shin.rotation.x, shinRx: this.legs[1].shin.rotation.x
+      };
+    }
+    const pk = Math.min(1, (performance.now() - this._procT0) / 900);
+    const pe = pk * pk * (3 - 2 * pk);
+    const drift = (freq, phase, amp) => Math.sin(time * freq + phase) * amp;
+    const B = this._procBase;
+    // frequencies all fall within a 5-11s period (freq 0.571-1.257 rad/s); amplitudes stay
+    // under 3 degrees (0.0524 rad) per bone, matching the skeletal-rig drift in applyRigPose
+    const want = {
+      armLz: B.armLz + get('upperArmL', 'z') * 0.6 + drift(0.62, 0.4, 0.045),
+      armLx: B.armLx + get('upperArmL', 'x') + drift(0.68, 1.1, 0.035),
+      armRz: B.armRz + get('upperArmR', 'z') * 0.6 + drift(0.75, 2.0, 0.045),
+      armRx: B.armRx + get('upperArmR', 'x') + drift(0.81, 2.7, 0.035),
+      thighLz: B.thighLz + get('thighL', 'z') * 0.5 + drift(0.87, 0.7, 0.03),
+      thighLx: B.thighLx + get('thighL', 'x') * 0.3,
+      thighRz: B.thighRz + get('thighR', 'z') * 0.5 + drift(0.93, 3.1, 0.03),
+      thighRx: B.thighRx + get('thighR', 'x') * 0.3,
+      shinLx: B.shinLx + get('shinL', 'z') * 0.5 + drift(0.99, 1.6, 0.03),
+      shinRx: B.shinRx + get('shinR', 'z') * 0.5 + drift(1.05, 4.2, 0.03)
+    };
+    const k = Object.keys(want), blend = {};
+    k.forEach(key => { blend[key] = pe < 1 ? this._procFrom[key] + (want[key] - this._procFrom[key]) * pe : want[key]; });
+    this.armL.rotation.z = blend.armLz; this.armL.rotation.x = blend.armLx;
+    this.armR.rotation.z = blend.armRz; this.armR.rotation.x = blend.armRx;
+    this.legs[0].thigh.rotation.z = blend.thighLz; this.legs[0].thigh.rotation.x = blend.thighLx;
+    this.legs[1].thigh.rotation.z = blend.thighRz; this.legs[1].thigh.rotation.x = blend.thighRx;
+    this.legs[0].shin.rotation.x = blend.shinLx;
+    this.legs[1].shin.rotation.x = blend.shinRx;
+  }
+
+  // Used only during the launch sequence (introFrame), where the pose itself is a moving target
+  // (standing -> crouch -> push-off -> Observer) rather than a single per-act pose held with
+  // idle drift on top. Slerps each bone directly from poseA's offset quaternion to poseB's by
+  // wB, skipping the 900ms easing and per-bone drift that applyRigPose adds for steady acts —
+  // the launch already has its own hand-authored timing. No-ops if no skeleton resolved, since
+  // the existing procedural-rig animation in introFrame covers that fallback already.
+  applyLaunchSkeletonPose(poseA, poseB, wB) {
+    if (!this.rig) return;
+    const T = window.THREE;
+    const eA = this._launchEulerA || (this._launchEulerA = new T.Euler());
+    const eB = this._launchEulerB || (this._launchEulerB = new T.Euler());
+    const qOff = this._launchQOff || (this._launchQOff = new T.Quaternion());
+    const qA = this._launchQA || (this._launchQA = new T.Quaternion());
+    const qB = this._launchQB || (this._launchQB = new T.Quaternion());
+    Object.keys(this.rig).forEach(slot => {
+      const bone = this.rig[slot];
+      const offA = poseA[slot] || { x: 0, y: 0, z: 0 };
+      const offB = poseB[slot] || { x: 0, y: 0, z: 0 };
+      eA.set(offA.x || 0, offA.y || 0, offA.z || 0);
+      qA.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eA));
+      eB.set(offB.x || 0, offB.y || 0, offB.z || 0);
+      qB.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eB));
+      bone.quaternion.copy(qA).slerp(qB, wB);
+    });
   }
 
   tick() {
@@ -2565,7 +3171,6 @@ class Component {
     // astronaut position + idle life (calm holds the figure at checkpoint anchors)
     const calmT = (this.cpFreeze || 0) ? 1 : 0;
     this.calm = (this.calm || 0) + (calmT - (this.calm || 0)) * (calmT ? 0.05 : 0.032);
-    const live = 1; // idle bob and tumble never pause
     // Act 4 slingshot and Act 5 timeline drive the figure directly; elsewhere it rides the path.
     const uCl = Math.max(0, Math.min(1, (p - 0.2255) / 0.0595));
     const vEx = Math.max(0, Math.min(1, (p - 0.285) / 0.148));
@@ -2603,8 +3208,17 @@ class Component {
     } else if (inNeb) {
       base = this.nebAstroPos(now);
       if (this.nebHop) fast = 1;                 // track the arc tightly, keep the idle drift
+    } else if (this.act === 6) {
+      // Ringed World now holds a fixed close-to-camera position instead of riding the
+      // ring-crossing curve — its p-window (0.706-0.858) overlaps inRing's, so this check has
+      // to come first or the branch below would win at rest and this one would never run.
+      base = this.astroFixedAnchor(6).clone();
     } else if (inRing) {
       base = this.ringPass.getPointAt(Math.max(0.0001, Math.min(0.9999, ringU))).clone();
+    } else if (this.act === 1) {
+      base = this.astroFixedAnchor(1).clone();
+    } else if (this.act === 4) {
+      base = this.astroFixedAnchor(4).clone();
     } else base = this.pathAt(p);
     // act zero rests where the launch left the figure, fading out across the first traverse
     if (this.heroLift) {
@@ -2612,16 +3226,30 @@ class Component {
       if (k > 0.001) base.add(this._hl.copy(this.heroLift).multiplyScalar(k));
       else this.heroLift = null;
     }
-    const idle = live * (1 - fast * 0.72);
-    base.y += (Math.sin(time * 0.5) * 0.42 + Math.sin(time * 0.27) * 0.22) * idle;
+    // Per-act idle: slow independent sine waves only — no rotation, no accumulation. Replaces
+    // the old universal idle bob (which is preserved verbatim for act 0, see astroIdleOffset).
+    base.add(this.astroIdleOffset(this.act, time, inCluster, inExp, inNeb));
     // ease off the launch's final position over 600ms so the cut-over is invisible
     if (this.settle) {
       const sk = Math.min(1, (now - this.settle.t0) / this.settle.dur);
       if (sk >= 1) this.settle = null;
       else base.lerp(this.settle.pos, 1 - (sk * sk * (3 - 2 * sk)));
     }
-    base.x += Math.sin(time * 0.33) * 0.2 * idle;
-    this.astro.position.lerp(base, fast ? 0.42 : 0.09);
+    // 900ms ease-in-out whenever the act changes, independent of the camera's own (untouched)
+    // scroll-driven sweep timing. Act 0 keeps using the pre-existing launch settle above instead,
+    // so the two easing systems never double up on the same transition.
+    if (this._astroActFor !== this.act) {
+      this._astroActFor = this.act;
+      if (this.act !== 0) {
+        this._astroT0 = now;
+        this._astroFrom = { pos: this.astro.position.clone(), quat: this.astro.quaternion.clone() };
+      } else this._astroT0 = undefined;
+    }
+    const atk = this._astroT0 !== undefined ? Math.min(1, (now - this._astroT0) / 900) : 1;
+    const ae = atk * atk * (3 - 2 * atk);   // smoothstep ease-in-out
+    if (fast) this.astro.position.copy(base);        // curve-driven acts track their arc tightly
+    else this.astro.position.lerp(base, 0.09);        // fixed-anchor acts settle gently frame to frame
+    if (ae < 1 && this._astroFrom) this.astro.position.lerp(this._astroFrom.pos, 1 - ae);
     // the figure grows to hold the centre of the Projects composition, and to read at the cluster
     const hubScale = this.smooth(p, 0.468, 0.522) - this.smooth(p, 0.578, 0.618);
     const cluScale = this.smooth(p, 0.222, 0.245) - this.smooth(p, 0.29, 0.312);
@@ -2630,23 +3258,34 @@ class Component {
     this._as = (this._as || 1) + (want - (this._as || 1)) * 0.06;
     this.astro.scale.setScalar(this._as);
 
-    const facing = this.smooth(p, 0.87, 0.97);
-    // deferred: the opening act renders before the model download is started
-    if (!this.modelTried && (this.frameCount = (this.frameCount || 0) + 1) > 24) this.loadAstronautModel();
     if (this.astroMixer) this.astroMixer.update(dt);
-    this.astroTumble.rotation.y += 0.0038 * (1 - facing * 0.92) * live;
-    this.astroTumble.rotation.x += 0.0021 * (1 - facing * 0.92) * live;
-    this.astroTumble.rotation.z = Math.sin(time * 0.31) * 0.12 * (1 - facing);
-    if (facing > 0.01) {
-      const q = this.astroTumble.quaternion.clone();
-      this.astroTumble.rotation.set(this.astroTumble.rotation.x * (1 - facing), this.astroTumble.rotation.y * (1 - facing), this.astroTumble.rotation.z);
-    }
-    this.astro.lookAt(this.camera.position.x * facing + this.astro.position.x * (1 - facing), this.astro.position.y, this.camera.position.z * facing + (this.astro.position.z + 10) * (1 - facing));
-    // reaching arm in Act 3
+    // Fixed *base* orientation per act — no spin, no tumble in the sense of unbounded rotation.
+    // The figure only ever holds still or eases (900ms, above) into a new fixed pose on act
+    // change; astroOrientFor computes that pose fresh each frame from the (already final)
+    // position above, via Object3D.lookAt, so it never accumulates.
+    const rawQuat = this.astroOrientFor(this.act, time, inCluster, inExp);
+    if (ae < 1 && this._astroFrom) this.astro.quaternion.copy(this._astroFrom.quat).slerp(rawQuat, ae);
+    else this.astro.quaternion.copy(rawQuat);
+    // Bounded oscillation, not accumulation: the figure drifts and rolls but always swings back
+    // through its base (direction-of-travel) orientation from astroOrientFor above, rather than
+    // slowly turning its back to camera the way the old +=-every-frame tumble did. X and Y use
+    // slow, non-commensurate frequencies (prime-per-1000 constants, so the combined motion never
+    // visibly repeats) at 0.12-0.2 rad; Z keeps its pre-existing sway amplitude.
+    this.astroTumble.rotation.set(
+      Math.sin(time * 0.071 + 0.6) * 0.16,
+      Math.sin(time * 0.097 + 2.1) * 0.19,
+      Math.sin(time * 0.113 + 4.4) * 0.12
+    );
+    this.astro.position.y += Math.sin(time * 0.42 + 1.0) * 0.02;
+    // reaching arm in Act 3 (procedural fallback only — superseded by applyRigPose below when a
+    // per-act pose is in effect, since that call comes last and nothing after it overwrites it)
     const reach = this.win(p, 0.185, 0.25, 0.3, 0.3);
     this.armR.rotation.z = this.armRBase - reach * 1.5;
     this.armR.rotation.x = -reach * 0.5;
     this.armL.rotation.x = Math.sin(time * 0.4) * 0.12;
+    // Per-act skeletal pose (or procedural-rig equivalent), plus continuous per-bone drift. Runs
+    // unconditionally — including while a panel is open — so the figure is never fully static.
+    this.applyRigPose(time);
 
     // camera
     const off = this.camOffAt(p);
@@ -3025,20 +3664,22 @@ class Component {
         // name is ever occluded by the structure. Offsets are camera-relative so the column
         // stays clear from any angle as the shot drifts.
         const cRgt = new T.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-        const lx = I.size * 0.55 + 2.5;
+        // widened to clear the bigger glyphs below (names at 0.75, category at 0.85 — up from
+        // the old 0.5/0.5) so the stack still sits clear of the mast at any camera angle
+        const lx = I.size * 0.55 + 3.2;
         const top = I.grp.position.clone().add(new T.Vector3(0, I.clearY, 0));
         I.names.forEach((m, k) => {
           const st = Math.max(0, Math.min(1, (arr - m.userData.ord * 0.45) / 0.55));
           const e = st * st * (3 - 2 * st);
-          m.scale.setScalar(0.5);
-          m.position.copy(top).addScaledVector(cRgt, lx).add(new T.Vector3(0, 1.1 + k * 1.24, 0));
+          m.scale.setScalar(0.75);
+          m.position.copy(top).addScaledVector(cRgt, lx).add(new T.Vector3(0, 1.65 + k * 1.86, 0));
           m.material.opacity = vis * e * ce;
           m.visible = m.material.opacity > 0.01;
           if (m.visible) m.quaternion.copy(this.camera.quaternion);
         });
-        I.cat.scale.setScalar(0.5);
+        I.cat.scale.setScalar(0.85);
         I.cat.position.copy(top).addScaledVector(cRgt, lx)
-          .add(new T.Vector3(0, 1.1 + I.names.length * 1.24 + 0.9, 0));
+          .add(new T.Vector3(0, 1.65 + I.names.length * 1.86 + 1.53, 0));
         I.cat.material.opacity = vis * (arr > 0.05 ? 1 : 0) * ce;
         I.cat.visible = I.cat.material.opacity > 0.01;
         if (I.cat.visible) I.cat.quaternion.copy(this.camera.quaternion);
@@ -3739,14 +4380,38 @@ class Component {
     if (this.tether) this.tether.visible = false;
     this.introTimers = [];
     const at = (ms, fn) => this.introTimers.push(setTimeout(fn, ms));
+    // The boot HUD types immediately regardless — the wait below is invisible on its own, it
+    // just decides whether the figure that launches a moment later is the real model or the
+    // (now hidden-until-a-definitive-failure) procedural placeholder.
     this.typeBoot();
-    at(2100, () => this.buildPuff(this.launchAnchor));
-    at(2900, () => { if (this.introHudRef.current) this.introHudRef.current.style.opacity = '0'; });
-    at(3700, () => this.endIntro());
+    this._launchT0 = null;   // introFrame holds the figure at the standing pre-launch state until this is set
+    const launch = () => {
+      if (this._introLaunched) return;
+      this._introLaunched = true;
+      this._launchT0 = performance.now();   // starts the launch-phase clock introFrame reads from
+      at(2100, () => this.buildPuff(this.launchAnchor));
+      at(2900, () => { if (this.introHudRef.current) this.introHudRef.current.style.opacity = '0'; });
+      at(3700, () => this.endIntro());
+    };
+    if (this.astroModelReady) launch();
+    else {
+      const poll = setInterval(() => {
+        if (!this.introActive) { clearInterval(poll); return; }   // skipped while still waiting
+        if (this.astroModelReady) { clearInterval(poll); launch(); }
+      }, 100);
+      this.introTimers.push(setTimeout(() => { clearInterval(poll); if (this.introActive) launch(); }, 4000));
+      // tracked so endIntro()/unmount can clear it if skipped or torn down mid-wait
+      this._introPoll = poll;
+    }
   }
 
   introFrame(time, dt) {
-    const T = window.THREE, e = performance.now() - this.introT0, S = this.standPos;
+    // e is measured from _launchT0 (set the instant launch() actually fires — see runIntro),
+    // not from intro start: if the GLB is still loading, _launchT0 is still null and e holds at
+    // 0, which every phase below reads as "standing, pre-launch" — so the figure (now hidden
+    // until a definitive GLB failure) never starts crouching/ascending into an empty launch pad,
+    // it just holds until the model — real or, on failure, procedural — is actually there.
+    const T = window.THREE, e = this._launchT0 ? performance.now() - this._launchT0 : 0, S = this.standPos;
     // phases: 0-1600 hold · 1600-2100 crouch · 2100-2500 push-off · 2500-4000 ascent
     const c1 = Math.max(0, Math.min(1, (e - 1600) / 500));
     const c2 = Math.max(0, Math.min(1, (e - 2100) / 260));
@@ -3763,6 +4428,18 @@ class Component {
     this.armL.rotation.z = -armZ; this.armR.rotation.z = armZ;
     const armX = crouch * 0.38 - floatMix * 0.28 + Math.sin(time * 0.7) * 0.06 * floatMix;
     this.armL.rotation.x = armX; this.armR.rotation.x = armX;
+
+    // Same four phases, driven onto the GLB skeleton directly (a no-op if no rig resolved, in
+    // which case the procedural-rig animation just above is what's visible). Fixes the T-pose
+    // during launch: standing -> crouch -> push-off/extend -> eased into the landing pose
+    // (POSES[0], Origin/"Lounge" — endIntro() hands off into act 0) exactly as the ascent
+    // completes, so the main loop's applyRigPose picks up an already-posed skeleton with nothing
+    // left to blend.
+    if (e < 1600) this.applyLaunchSkeletonPose(this.LAUNCH_STAND, this.LAUNCH_STAND, 0);
+    else if (e < 2100) this.applyLaunchSkeletonPose(this.LAUNCH_STAND, this.LAUNCH_CROUCH, this.smooth(e, 1600, 2100));
+    else if (e < 2500) this.applyLaunchSkeletonPose(this.LAUNCH_CROUCH, this.LAUNCH_EXTEND, this.smooth(e, 2100, 2500));
+    else if (e < 3700) this.applyLaunchSkeletonPose(this.LAUNCH_EXTEND, this.POSES[0], this.smooth(e, 2500, 3700));
+    else this.applyLaunchSkeletonPose(this.POSES[0], this.POSES[0], 1);
 
     const rise = push * 0.5 + ascE * 1.0;
     // instantaneous rise rate, carried into the coast so the figure keeps drifting upward
@@ -3812,6 +4489,7 @@ class Component {
     if (!this.introActive) return;
     if (this.introTimers) this.introTimers.forEach(clearTimeout);
     this.introTimers = [];
+    clearInterval(this._introPoll);
     this.introActive = false;
     const el = this.introRef.current;
     if (el) { el.style.opacity = '0'; setTimeout(() => { el.style.display = 'none'; }, 400); }
