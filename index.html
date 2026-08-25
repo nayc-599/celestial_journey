@@ -367,152 +367,135 @@ class Component {
   // baseline instead of each act guessing its own fix.
   ASTRO_FRONT_YAW = 0;
 
-  // Sign calibration for the semantic pose axes named in the per-pose comments below ("swing",
-  // "bend", "lower", "twist"), plus "leg" — multiplied into a bone's offset at the moment
-  // applyRigPose / applyLaunchSkeletonPose actually apply it (see poseAxisFor()), never at the
-  // point a pose is declared, so flipping one entry here corrects every act/pose at once instead
-  // of hand-editing hundreds of numbers. All five start at 1: POSES itself was authored directly
-  // against this rig's own measured per-bone convention (see the axis-convention note above
-  // POSES), so with no correction applied the numbers should already express that convention as
-  // written — nothing here overwrites them automatically at load time any more (see
-  // detectFrontAxis() / calibratePoseAxisDiagnostic(), and window.__calibrate(), for why). The
-  // way to change one of these is window.__flipAxis(key), which also persists the result to
-  // sessionStorage so a combination found through manual A/B testing survives a page refresh —
-  // read back here on construction if present.
-  POSE_AXIS = (() => {
-    const base = { swing: 1, bend: 1, lower: 1, twist: 1, leg: 1 };
-    try {
-      const saved = sessionStorage.getItem('cj-pose-axis');
-      if (saved) Object.assign(base, JSON.parse(saved));
-    } catch (e) {}
-    return base;
-  })();
-
-  // Per-act bone pose offsets, in radians, applied on top of each bone's bind-pose quaternion
-  // (restQ) rather than as absolutes — see buildAstroRig(). Axis convention for limb bones,
-  // measured directly off this rig (see the diagnostics that produced these numbers — an
-  // isolated single-bone-at-a-time rotate + screenshot, one bone per test): local Z is the
-  // primary raise/lower or bend axis (SAME sign on both sides — negative lowers an arm from the
-  // bind T-pose toward the side, or raises a thigh up/forward from hanging, or flexes an elbow
-  // or knee; positive plantar-flexes a foot); local Y is the secondary swing/abduct axis (sign
-  // MIRRORS between L and R — for arms, negative-on-L/positive-on-R swings forward toward +Z;
-  // for thighs, positive-on-L/negative-on-R abducts the leg out to its own side). Spine-chain
-  // bones (spine/neck/head) point along local +Y instead: X is forward/back pitch (positive
-  // pitches forward/down), Y is yaw twist, Z is lateral lean/roll. There is no separate "chest"
-  // bone on this rig (buildAstroRig leaves that slot unresolved) — any chest offset from a pose
-  // brief is folded straight into "spine", which is the base of the whole upper-body chain and
-  // so already carries chest/shoulders/arms/neck/head along with it. Likewise "hips" and "spine"
-  // are sibling bones here (both children of a shared root), not a hips->spine chain, so a pose
-  // brief's cumulative "spine pitched N further than hips" is flattened into spine's own
-  // absolute offset rather than relying on inheritance that doesn't exist on this skeleton.
+  // Per-act bone pose offsets, in radians, applied directly on top of each bone's bind-pose
+  // quaternion (restQ) — see buildAstroRig(). No POSE_AXIS or per-axis multiplier sits between
+  // these numbers and the bone any more; they are the actual rotation.
+  //
+  // Axis convention below was VERIFIED BY A LIVE CAPTURE — POSES[0] was hand-posed directly
+  // against the running rig with window.__boneTool() (drag one axis of one bone at a time, watch
+  // what actually moves, read the value back), not assumed or inferred:
+  //   - upperArm: local Z lowers the arm from the bind T-pose (SAME sign both sides — negative
+  //     lowers). Local Y abducts/swings the arm (sign MIRRORS between L and R).
+  //   - foreArm (elbow): folds on local Y (sign MIRRORS between L and R — negative on the left,
+  //     positive on the right, for the same physical fold).
+  //   - thigh (hip): local Z flexes the hip forward (SAME sign both sides — always positive).
+  //     Local X abducts (sign MIRRORS between L and R).
+  //   - shin (knee): folds on local Z (SAME sign both sides — always negative). Its own axis, not
+  //     the elbow's — an earlier pass moved it onto Y on the mistaken belief it matched the
+  //     elbow; the live capture showed the knee is its own hinge.
+  //   - spine-chain bones (spine/neck/head, and hips): X is forward/back pitch (positive pitches
+  //     forward/down), Y is yaw twist, Z is lateral lean/roll.
+  // There is no separate "chest" bone on this rig (buildAstroRig leaves that slot unresolved) —
+  // any chest offset from a pose brief is folded straight into "spine". shoulderL/shoulderR
+  // resolve as their own slots and are posed directly per act below (mostly a small forward roll
+  // on shoulderR to square the chest toward camera). Any slot a given act's object leaves out
+  // simply holds at rest plus the ambient per-bone drift.
+  //
+  // POSES[0] (Act 0) is that live capture verbatim — do not modify it. Every other act below is
+  // authored against the same convention, kept within comparable magnitudes to it, with each
+  // act's own character and left/right asymmetry.
   POSES = [
-    {     // Act 0 — Origin, the name-reveal beat: "Lounge". The 70 degree recline that reads as
-          // "reclining almost horizontally as if in a deck chair" comes from the root (see
-          // astroOrientFor's act 0 branch) — hips and spine inherit that shared base and only
-          // carry their OWN further increments here (spine a further 8+5, i.e. chest folded in;
-          // hips needs none further, it matches the root exactly). Both hands reach forward-left
-          // at chest height converging in front of the body; both legs stretched out nearly
-          // straight and asymmetrically raised so the silhouette reads helmet-upper-right,
-          // legs-trailing-left.
-      spine: { x: -0.2269, y: 0.1047, z: 0 }, neck: { x: 0.1745, y: 0, z: 0 }, head: { x: 0.3491, y: 0, z: 0 },
-      upperArmL: { x: 0.08, y: -0.9599, z: -1.2217 }, foreArmL: { x: 0, y: 0, z: -1.309 }, handL: { x: 0, y: 0.12, z: -0.1745 },
-      upperArmR: { x: -0.08, y: 0.9599, z: -1.2217 }, foreArmR: { x: 0, y: 0, z: -1.4835 }, handR: { x: 0, y: -0.12, z: -0.1745 },
-      hips: { x: 0, y: 0, z: 0 },
-      thighL: { x: 0, y: 0.2618, z: -1.1345 }, shinL: { x: 0, y: 0, z: -0.2618 }, footL: { x: 0, y: 0, z: 0.3491 },
-      thighR: { x: 0, y: -0.1396, z: -1.309 }, shinR: { x: 0, y: 0, z: -0.4363 }, footR: { x: 0, y: 0, z: 0.4363 }
+    {     // Act 0 — Origin. Captured live; do not modify.
+      spine: { x: 0.0436, y: 0, z: 0 }, neck: { x: 0.1658, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
+      hips: { x: -0.384, y: -0.1745, z: 0.0349 },
+      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.2094, y: 0, z: 0 },
+      upperArmL: { x: -0.1047, y: -0.2531, z: -0.8029 }, foreArmL: { x: 0.1571, y: -1.2654, z: 0.0349 }, handL: { x: 0, y: -0.2356, z: -0.2618 },
+      upperArmR: { x: 0.2356, y: 0.3927, z: -0.9163 }, foreArmR: { x: 0.0349, y: 1.117, z: -0.1134 }, handR: { x: 0.1833, y: 0.0262, z: -0.0087 },
+      thighL: { x: -0.48, y: 0.0611, z: 0.4625 }, shinL: { x: 0, y: 0, z: -0.6283 }, footL: { x: 0, y: 0, z: 0 },
+      thighR: { x: 0.1571, y: -0.2094, z: 0.4451 }, shinR: { x: -0.0436, y: 0.2531, z: -0.192 }, footR: { x: 0, y: 0, z: 0 }
     },
-    {     // Act 1 — Observer / About Me: "Drift recline". Floating on their back at a slant, one
-          // arm (right) loose and low, the other (left) bent hard and crossing in front of the
-          // chest, legs folded asymmetrically as if seated in an invisible chair — left knee
-          // drawn up sharply, right leg extended down and back. Deliberately unsymmetrical: an
-          // unforced "here I am", not a salute, not braced.
-      spine: { x: -0.2618, y: 0.2269, z: 0 }, neck: { x: 0.1047, y: 0.0698, z: 0 }, head: { x: 0.1571, y: 0.1047, z: 0 },
-      upperArmL: { x: 0.08, y: -0.6981, z: -0.9599 }, foreArmL: { x: 0, y: 0, z: -1.4835 }, handL: { x: 0, y: -0.35, z: -0.15 },
-      upperArmR: { x: -0.08, y: 0.4363, z: -1.1345 }, foreArmR: { x: 0, y: 0, z: -0.4363 }, handR: { x: 0, y: 0, z: -0.2618 },
-      hips: { x: 0.349, y: 0, z: 0 },
-      thighL: { x: 0, y: 0.2618, z: -1.2217 }, shinL: { x: 0, y: 0, z: -1.4835 }, footL: { x: 0, y: 0, z: 0.3491 },
-      thighR: { x: 0, y: -0.0873, z: -0.7854 }, shinR: { x: 0, y: 0, z: -0.7854 }, footR: { x: 0, y: 0, z: 0.2618 }
+    {     // Act 1 — Observer. Drift recline: left arm folded across the chest, right loose and
+          // low, left knee drawn up sharply, right leg extended. The introduction pose.
+      spine: { x: -0.12, y: 0.19, z: 0.06 }, neck: { x: 0.14, y: 0.09, z: 0 }, head: { x: 0.08, y: 0.12, z: 0.04 },
+      hips: { x: -0.28, y: -0.12, z: 0.05 },
+      shoulderL: { x: 0.06, y: 0, z: 0 }, shoulderR: { x: 0.14, y: 0, z: 0 },
+      upperArmL: { x: -0.14, y: -0.46, z: -0.66 }, foreArmL: { x: 0.18, y: -1.35, z: 0.05 }, handL: { x: 0, y: -0.30, z: -0.22 },
+      upperArmR: { x: 0.20, y: 0.30, z: -1.02 }, foreArmR: { x: 0.04, y: 0.52, z: -0.10 }, handR: { x: 0.12, y: 0.04, z: -0.06 },
+      thighL: { x: -0.55, y: 0.09, z: 0.72 }, shinL: { x: 0, y: 0, z: -1.15 }, footL: { x: 0.18, y: 0, z: 0 },
+      thighR: { x: 0.22, y: -0.24, z: 0.30 }, shinR: { x: -0.05, y: 0.22, z: -0.42 }, footR: { x: 0.14, y: 0, z: 0 }
     },
-    {     // Act 2 — Cluster: streamlined into the direction of travel through the slingshot —
-          // arms swept back past the body (opposite senses, not mirrored) and legs trailing.
-      spine: { x: -0.08, y: 0.06, z: 0.04 }, chest: { x: -0.06, y: 0.04, z: 0.03 }, head: { x: -0.05, y: 0.05, z: 0.02 },
-      upperArmL: { x: 0.12, y: -0.55, z: -1.15 }, foreArmL: { x: 0, y: -0.1, z: -0.35 },
-      upperArmR: { x: -0.1, y: 0.65, z: -1.3 }, foreArmR: { x: 0, y: 0.15, z: -0.4 },
-      hips: { x: -0.05, y: 0.04, z: 0.03 },
-      thighL: { x: 0, y: -0.15, z: -0.35 }, shinL: { x: 0, y: 0, z: -0.55 },
-      thighR: { x: 0, y: 0.12, z: -0.5 }, shinR: { x: 0, y: 0, z: -0.7 }
+    {     // Act 2 — Cluster. Streamlined into the slingshot: arms swept back, legs trailing.
+      spine: { x: -0.10, y: 0.07, z: 0.05 }, neck: { x: 0.06, y: 0.05, z: 0 }, head: { x: -0.06, y: 0.06, z: 0.02 },
+      hips: { x: -0.10, y: 0.05, z: 0.04 },
+      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
+      upperArmL: { x: -0.20, y: -0.62, z: -0.74 }, foreArmL: { x: 0.10, y: -0.58, z: 0.04 }, handL: { x: 0, y: -0.14, z: -0.10 },
+      upperArmR: { x: 0.26, y: 0.70, z: -0.80 }, foreArmR: { x: 0.06, y: 0.46, z: -0.08 }, handR: { x: 0.10, y: 0.06, z: -0.04 },
+      thighL: { x: -0.30, y: 0.06, z: 0.18 }, shinL: { x: 0, y: 0, z: -0.52 }, footL: { x: 0.22, y: 0, z: 0 },
+      thighR: { x: 0.18, y: -0.10, z: 0.26 }, shinR: { x: -0.04, y: 0.18, z: -0.66 }, footR: { x: 0.26, y: 0, z: 0 }
     },
-    {     // Act 3 — Experience/Trail: unchanged.
-      spine: { x: -0.06, y: 0.02, z: 0.03 }, chest: { x: -0.05, y: 0, z: 0.02 }, head: { x: 0.04, y: 0.05, z: -0.02 },
-      upperArmL: { x: 0.15, y: -0.25, z: -1.1 }, foreArmL: { x: 0, y: 0, z: -0.2 },
-      upperArmR: { x: 0.1, y: 0.3, z: -1.0 }, foreArmR: { x: 0, y: 0, z: -0.22 },
-      thighL: { x: 0, y: -0.12, z: -0.18 }, shinL: { x: 0, y: 0, z: -0.28 },
-      thighR: { x: 0, y: 0.1, z: -0.22 }, shinR: { x: 0, y: 0, z: -0.32 }
+    {     // Act 3 — Trail. Drifting forward, limbs swept slightly back, relaxed.
+      spine: { x: -0.07, y: 0.03, z: 0.04 }, neck: { x: 0.05, y: 0.04, z: 0 }, head: { x: 0.04, y: 0.06, z: -0.02 },
+      hips: { x: -0.08, y: 0.03, z: 0.03 },
+      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
+      upperArmL: { x: -0.12, y: -0.34, z: -0.86 }, foreArmL: { x: 0.12, y: -0.72, z: 0.03 }, handL: { x: 0, y: -0.16, z: -0.12 },
+      upperArmR: { x: 0.18, y: 0.40, z: -0.92 }, foreArmR: { x: 0.05, y: 0.60, z: -0.09 }, handR: { x: 0.10, y: 0.03, z: -0.05 },
+      thighL: { x: -0.34, y: 0.07, z: 0.22 }, shinL: { x: 0, y: 0, z: -0.44 }, footL: { x: 0.20, y: 0, z: 0 },
+      thighR: { x: 0.14, y: -0.14, z: 0.30 }, shinR: { x: -0.04, y: 0.20, z: -0.58 }, footR: { x: 0.24, y: 0, z: 0 }
     },
-    {     // Act 4 — Signals / Projects: "Reach". Upright, facing camera, the left arm raised with
-          // the elbow cocked in tight across the front, the right arm swept low and open at hip
-          // height. Right leg trailing straight and slightly out, left leg tucked back sharply
-          // at the knee, heel drawn up. Torso leaning and twisting toward the raised arm.
-      spine: { x: 0, y: 0.2793, z: 0.2094 }, neck: { x: 0, y: 0.0524, z: 0.0349 }, head: { x: 0, y: 0.0873, z: 0.0524 },
-      upperArmL: { x: 0.1, y: -0.5236, z: -0.4363 }, foreArmL: { x: 0, y: 0, z: -1.6581 }, handL: { x: 0, y: 0, z: -0.2618 },
-      upperArmR: { x: -0.08, y: 0.2618, z: -1.0472 }, foreArmR: { x: 0, y: 0, z: -0.3491 }, handR: { x: 0, y: 0, z: 0.1745 },
-      hips: { x: 0, y: 0.1396, z: 0 },
-      thighL: { x: 0, y: 0.0873, z: -0.9599 }, shinL: { x: 0, y: 0, z: -1.6581 }, footL: { x: 0, y: 0, z: 0.5236 },
-      thighR: { x: 0, y: -0.3491, z: -0.3491 }, shinR: { x: 0, y: 0, z: -0.2618 }, footR: { x: 0, y: 0, z: 0.4363 }
+    {     // Act 4 — Signals / Projects. Reach: left arm raised with the elbow cocked in tight,
+          // right arm swept low and open. Left knee tucked, right leg trailing.
+      spine: { x: -0.06, y: 0.26, z: 0.16 }, neck: { x: 0.08, y: 0.06, z: 0.03 }, head: { x: 0.02, y: 0.10, z: 0.05 },
+      hips: { x: -0.22, y: 0.12, z: 0.04 },
+      shoulderL: { x: 0.10, y: 0, z: 0 }, shoulderR: { x: 0.16, y: 0, z: 0 },
+      upperArmL: { x: -0.18, y: -0.52, z: -0.34 }, foreArmL: { x: 0.20, y: -1.42, z: 0.06 }, handL: { x: 0, y: -0.26, z: -0.20 },
+      upperArmR: { x: 0.22, y: 0.28, z: -0.96 }, foreArmR: { x: 0.04, y: 0.44, z: -0.10 }, handR: { x: 0.14, y: 0.05, z: 0.06 },
+      thighL: { x: -0.42, y: 0.10, z: 0.58 }, shinL: { x: 0, y: 0, z: -1.20 }, footL: { x: 0.26, y: 0, z: 0 },
+      thighR: { x: 0.26, y: -0.30, z: 0.20 }, shinR: { x: -0.05, y: 0.24, z: -0.30 }, footR: { x: 0.22, y: 0, z: 0 }
     },
-    {     // Act 5 — Waystation: on a platform, arms low and relaxed, one hand slightly forward
-          // as if steadying, one knee bent more than the other, head angled up toward the skill
-          // labels. (The hop mechanic layers an extra tuck-in/extend offset on top — see
-          // applyRigPose.)
-      spine: { x: 0.04, y: 0.02, z: 0.02 }, chest: { x: 0.03, y: 0.01, z: 0.01 }, head: { x: -0.14, y: -0.06, z: 0.02 },
-      upperArmL: { x: 0.08, y: -0.1, z: -1.15 }, foreArmL: { x: 0, y: 0, z: -0.35 },
-      upperArmR: { x: 0.06, y: 0.35, z: -1.25 }, foreArmR: { x: 0, y: 0.15, z: -0.3 },
-      hips: { x: 0.02, y: 0, z: 0.01 },
-      thighL: { x: 0, y: -0.06, z: -0.22 }, shinL: { x: 0, y: 0, z: -0.3 },
-      thighR: { x: 0, y: 0.1, z: -0.45 }, shinR: { x: 0, y: 0, z: -0.65 }
+    {     // Act 5 — Waystation. Braced on a deck: arms low and steadying, one knee bent more,
+          // head angled up toward the skill labels.
+      spine: { x: 0.05, y: 0.04, z: 0.03 }, neck: { x: -0.12, y: -0.05, z: 0 }, head: { x: -0.14, y: -0.07, z: 0.02 },
+      hips: { x: -0.06, y: 0.02, z: 0.02 },
+      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
+      upperArmL: { x: -0.08, y: -0.22, z: -0.90 }, foreArmL: { x: 0.10, y: -0.62, z: 0.03 }, handL: { x: 0, y: -0.12, z: -0.10 },
+      upperArmR: { x: 0.16, y: 0.34, z: -0.98 }, foreArmR: { x: 0.05, y: 0.50, z: -0.08 }, handR: { x: 0.10, y: 0.04, z: -0.04 },
+      thighL: { x: -0.26, y: 0.05, z: 0.24 }, shinL: { x: 0, y: 0, z: -0.38 }, footL: { x: 0.12, y: 0, z: 0 },
+      thighR: { x: 0.20, y: -0.16, z: 0.40 }, shinR: { x: -0.04, y: 0.18, z: -0.70 }, footR: { x: 0.16, y: 0, z: 0 }
     },
-    {     // Act 6 — Ringed World: settled and still. Arms relaxed and slightly forward, hands
-          // open, legs loosely apart with a soft bend in both knees, head level and facing camera.
-      spine: { x: -0.03, y: 0.03, z: 0.03 }, chest: { x: -0.02, y: 0.02, z: 0.02 },
-      neck: { x: -0.02, y: 0, z: 0 }, head: { x: -0.02, y: 0.03, z: 0.01 },
-      upperArmL: { x: 0.08, y: 0.3, z: -1.0 }, foreArmL: { x: 0, y: 0.1, z: -0.35 }, handL: { x: 0, y: 0, z: -0.1 },
-      upperArmR: { x: -0.06, y: -0.35, z: -1.1 }, foreArmR: { x: 0, y: -0.12, z: -0.3 }, handR: { x: 0, y: 0, z: 0.1 },
-      hips: { x: 0, y: 0.02, z: 0.02 },
-      thighL: { x: 0, y: 0.06, z: -0.25 }, shinL: { x: 0, y: 0, z: -0.35 },
-      thighR: { x: 0, y: -0.08, z: -0.3 }, shinR: { x: 0, y: 0, z: -0.4 }
+    {     // Act 6 — Ringed World. Settled and open: arms relaxed and slightly forward, hands
+          // open, legs loosely apart, head level toward camera.
+      spine: { x: -0.04, y: 0.05, z: 0.04 }, neck: { x: -0.03, y: 0.02, z: 0 }, head: { x: -0.04, y: 0.05, z: 0.02 },
+      hips: { x: -0.14, y: 0.04, z: 0.03 },
+      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
+      upperArmL: { x: -0.10, y: -0.30, z: -0.78 }, foreArmL: { x: 0.14, y: -0.80, z: 0.04 }, handL: { x: 0, y: -0.18, z: -0.14 },
+      upperArmR: { x: 0.20, y: 0.38, z: -0.84 }, foreArmR: { x: 0.05, y: 0.66, z: -0.09 }, handR: { x: 0.12, y: 0.04, z: -0.06 },
+      thighL: { x: -0.32, y: 0.08, z: 0.34 }, shinL: { x: 0, y: 0, z: -0.50 }, footL: { x: 0.18, y: 0, z: 0 },
+      thighR: { x: 0.16, y: -0.18, z: 0.28 }, shinR: { x: -0.05, y: 0.20, z: -0.62 }, footR: { x: 0.20, y: 0, z: 0 }
     }
   ];
 
-  // Launch-sequence keyframes, same slot/offset format as POSES. introFrame() blends through
-  // these on the skeleton (when a rig resolved) so the launch never shows the bind T-pose:
-  // standing -> crouch -> push-off/extend -> and from there directly into POSES[0] (Origin,
-  // "Lounge"), easing into the landing pose as the ascent completes.
-  LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent, hands near hips; legs
-                     // straight but not locked
-    spine: { x: 0.02, y: 0, z: 0 }, chest: { x: 0.01, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
-    upperArmL: { x: 0.05, y: 0.05, z: -1.25 }, foreArmL: { x: 0, y: 0, z: -0.35 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: -0.05, y: -0.05, z: -1.25 }, foreArmR: { x: 0, y: 0, z: -0.35 }, handR: { x: 0, y: 0, z: 0 },
+  // Launch-sequence keyframes, same slot/offset format and convention as POSES. introFrame()
+  // blends through these on the skeleton (when a rig resolved) so the launch never shows the
+  // bind T-pose: standing -> crouch -> push-off/extend -> and from there directly into POSES[0]
+  // (Origin), easing into the landing pose as the ascent completes.
+  LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent; legs near-neutral
+    spine: { x: 0.02, y: 0, z: 0 }, neck: { x: 0.04, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
     hips: { x: 0, y: 0, z: 0 },
-    thighL: { x: 0, y: 0, z: -0.05 }, shinL: { x: 0, y: 0, z: -0.08 },
-    thighR: { x: 0, y: 0, z: -0.05 }, shinR: { x: 0, y: 0, z: -0.08 }
+    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.08, y: 0, z: 0 },
+    upperArmL: { x: -0.06, y: -0.10, z: -1.18 }, foreArmL: { x: 0.08, y: -0.34, z: 0.02 }, handL: { x: 0, y: -0.08, z: -0.06 },
+    upperArmR: { x: 0.10, y: 0.12, z: -1.20 }, foreArmR: { x: 0.03, y: 0.30, z: -0.04 }, handR: { x: 0.06, y: 0.02, z: -0.03 },
+    thighL: { x: -0.04, y: 0.02, z: 0.06 }, shinL: { x: 0, y: 0, z: -0.12 }, footL: { x: 0, y: 0, z: 0 },
+    thighR: { x: 0.04, y: -0.02, z: 0.05 }, shinR: { x: 0, y: 0, z: -0.10 }, footR: { x: 0, y: 0, z: 0 }
   };
   LAUNCH_CROUCH = {   // knees bent deeply, hips lowered (handled at root level), torso leaning
                       // forward, arms drawn back and down behind the body
-    spine: { x: 0.22, y: 0, z: 0 }, chest: { x: 0.16, y: 0, z: 0 }, head: { x: 0.08, y: 0, z: 0 },
-    upperArmL: { x: 0.15, y: -0.55, z: -0.85 }, foreArmL: { x: 0, y: 0, z: -1.3 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: -0.15, y: 0.55, z: -0.85 }, foreArmR: { x: 0, y: 0, z: -1.3 }, handR: { x: 0, y: 0, z: 0 },
-    hips: { x: 0.12, y: 0, z: 0 },
-    thighL: { x: 0, y: 0, z: -1.3 }, shinL: { x: 0, y: 0, z: -1.9 },
-    thighR: { x: 0, y: 0, z: -1.3 }, shinR: { x: 0, y: 0, z: -1.9 }
+    spine: { x: 0.24, y: 0, z: 0 }, neck: { x: 0.10, y: 0, z: 0 }, head: { x: 0.06, y: 0, z: 0 },
+    hips: { x: 0.14, y: 0, z: 0 },
+    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
+    upperArmL: { x: -0.16, y: -0.58, z: -0.82 }, foreArmL: { x: 0.14, y: -1.10, z: 0.04 }, handL: { x: 0, y: -0.12, z: -0.08 },
+    upperArmR: { x: 0.20, y: 0.62, z: -0.86 }, foreArmR: { x: 0.05, y: 0.98, z: -0.08 }, handR: { x: 0.08, y: 0.03, z: -0.04 },
+    thighL: { x: -0.10, y: 0.04, z: 0.56 }, shinL: { x: 0, y: 0, z: -1.48 }, footL: { x: 0.10, y: 0, z: 0 },
+    thighR: { x: 0.10, y: -0.04, z: 0.54 }, shinR: { x: 0, y: 0, z: -1.52 }, footR: { x: 0.12, y: 0, z: 0 }
   };
   LAUNCH_EXTEND = {   // push-off: legs extending then trailing loosely below/behind; arms
                       // drifting outward and upward from the shoulders, elbows softly bent
-    spine: { x: 0.06, y: 0.03, z: 0.02 }, chest: { x: 0.04, y: 0.02, z: 0.02 }, head: { x: -0.02, y: -0.02, z: 0.02 },
-    upperArmL: { x: 0.08, y: 0.5, z: -0.55 }, foreArmL: { x: 0, y: 0.05, z: -0.75 }, handL: { x: 0, y: 0, z: -0.05 },
-    upperArmR: { x: -0.08, y: -0.55, z: -0.55 }, foreArmR: { x: 0, y: -0.08, z: -0.7 }, handR: { x: 0, y: 0, z: 0.05 },
-    hips: { x: 0.02, y: 0, z: 0 },
-    thighL: { x: 0, y: 0.05, z: -0.35 }, shinL: { x: 0, y: 0, z: -0.5 },
-    thighR: { x: 0, y: -0.05, z: -0.4 }, shinR: { x: 0, y: 0, z: -0.6 }
+    spine: { x: 0.06, y: 0.03, z: 0.02 }, neck: { x: 0.02, y: 0.02, z: 0 }, head: { x: -0.04, y: -0.02, z: 0.02 },
+    hips: { x: -0.04, y: 0.02, z: 0 },
+    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
+    upperArmL: { x: -0.10, y: -0.44, z: -0.50 }, foreArmL: { x: 0.10, y: -0.62, z: 0.03 }, handL: { x: 0, y: -0.10, z: -0.06 },
+    upperArmR: { x: 0.16, y: 0.50, z: -0.54 }, foreArmR: { x: 0.04, y: 0.56, z: -0.06 }, handR: { x: 0.08, y: 0.03, z: -0.04 },
+    thighL: { x: -0.08, y: 0.04, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.28 }, footL: { x: 0.16, y: 0, z: 0 },
+    thighR: { x: 0.10, y: -0.05, z: 0.10 }, shinR: { x: 0, y: 0, z: -0.34 }, footR: { x: 0.18, y: 0, z: 0 }
   };
 
   bindRefs() {
@@ -1267,28 +1250,6 @@ class Component {
     return rig;
   }
 
-  // Which POSE_AXIS constant governs each Euler component of a given bone slot. Proximal limb
-  // bones (shoulder-to-elbow, hip-to-knee) carry the main raise/lower axis on Z and the swing/
-  // abduct axis on Y, per the axis-convention note above POSES; distal limb bones (elbow-to-
-  // wrist, knee-to-ankle) carry the bend axis on Z. Hands, feet and the spine/hips/chest/neck/
-  // head chain are left at 1. The hip/knee entries carry an extra POSE_AXIS.leg factor on top of
-  // the shoulder/elbow constant: calibratePoseAxisDiagnostic() — run manually via
-  // window.__calibrate(), not automatically — found this rig's hip may need a different sign
-  // from its shoulder on the raise axis, contradicting the "same sign both sides" assumption in
-  // the rig's own doc comment above POSES. .leg exists to carry just that possible arm-vs-leg
-  // structural difference so .lower/.bend/.swing can keep meaning exactly what their names say
-  // for the limb they were authored against (the arm), without the leg silently inheriting a
-  // sign no one actually verified for it. All five constants default to 1 (see POSE_AXIS above)
-  // and are only ever changed by window.__flipAxis(), by hand, after visual confirmation.
-  poseAxisFor(slot) {
-    const A = this.POSE_AXIS;
-    if (slot === 'upperArmL' || slot === 'upperArmR') return { x: A.twist, y: A.swing, z: A.lower };
-    if (slot === 'thighL' || slot === 'thighR') return { x: A.twist, y: A.swing * A.leg, z: A.lower * A.leg };
-    if (slot === 'foreArmL' || slot === 'foreArmR') return { x: A.twist, y: A.twist, z: A.bend };
-    if (slot === 'shinL' || slot === 'shinR') return { x: A.twist, y: A.twist, z: A.bend * A.leg };
-    return { x: 1, y: 1, z: 1 };
-  }
-
   // Determines, from the live rig's own geometry, which world-ish direction is actually "front"
   // for this export — a toe bone always extends toward the front of a standing rig, even in a
   // T-pose (only the arms leave neutral), unlike a hand (out to the side) or a level foot
@@ -1318,14 +1279,16 @@ class Component {
   }
 
   // DIAGNOSTIC ONLY — not called automatically any more (see detectFrontAxis() above and the
-  // comment in loadAstronautModel()). Earlier versions of this method assigned straight into
-  // this.POSE_AXIS at load time, which meant any correction found through window.__flipAxis()
-  // testing got silently discarded the next time the page loaded and this ran again — the
-  // measurements it produces here are not reliable enough to trust as an automatic, silent
-  // overwrite of hand-verified constants. Kept, and exposed as window.__calibrate(), purely so
-  // its measurements can still be inspected on demand: every line below that used to be an
-  // assignment is now a console.log of what it WOULD have set, and POSE_AXIS itself is never
-  // touched by this function.
+  // comment in loadAstronautModel()). This used to feed a POSE_AXIS multiplier system that has
+  // since been removed entirely: the ground truth for this rig's axes turned out to need direct,
+  // by-hand verification (see window.__boneTool() and the axis-convention note above POSES), not
+  // an automatic probe-and-assign pass. Kept purely as a read-only measurement tool, exposed as
+  // window.__calibrate() — every line below is a console.log of what a probe measured, nothing
+  // here assigns into anything live.
+  //
+  // NOTE: this function's "bend" probe still measures the elbow's Z axis, from before the
+  // confirmed-by-__boneTool() finding that the elbow actually folds on Y — its bend/leg output
+  // is stale and should not be trusted over the axis-convention note above POSES.
   calibratePoseAxisDiagnostic() {
     const T = window.THREE;
     const holder = this.astroModel;
@@ -1398,10 +1361,10 @@ class Component {
       wouldLeg = rawWantsForward === ((wouldLower ?? 1) > 0) ? 1 : -1;
     }
 
-    // Cross-check: does wouldBend*wouldLeg (as poseAxisFor would apply it to a knee) actually
-    // predict the knee's own measured behaviour, or does this specific hinge need its own
-    // correction on top? Elbow flexion reliably draws the hand toward centreline (tested above);
-    // a knee's natural fold direction isn't reliably predicted that same way, so this checks
+    // Cross-check: does wouldBend*wouldLeg (the product these two probes independently measured)
+    // actually predict the knee's own measured behaviour, or does this specific hinge move
+    // differently? Elbow flexion reliably draws the hand toward centreline (tested above); a
+    // knee's natural fold direction isn't reliably predicted that same way, so this checks
     // front/back instead, against whatever wouldBend*wouldLeg already computes to.
     const shinBendP = probe(this.rig.shinR, this.rig.footR, 'z', 45) ?? probe(this.rig.shinL, this.rig.footL, 'z', 45);
     if (shinBendP && Math.abs(shinBendP.dz) > 1e-4) {
@@ -1413,19 +1376,18 @@ class Component {
       const measuredSign = rawWantsForward ? -1 : 1;
       console.log('[astronaut][diagnostic] knee cross-check: bend*leg would predict sign ' + predictedSign +
         ', direct measurement (dz=' + shinBendP.dz.toFixed(3) + ', wants-forward=' + rawWantsForward + ') implies ' + measuredSign +
-        (predictedSign === measuredSign ? ' — AGREE' : ' — DISAGREE, poseAxisFor may need a dedicated knee factor'));
+        (predictedSign === measuredSign ? ' — AGREE' : ' — DISAGREE'));
     }
 
-    console.log('[astronaut][diagnostic] measured (NOT applied — current POSE_AXIS is unchanged): ' +
+    console.log('[astronaut][diagnostic] measured (read-only — nothing here is applied anywhere): ' +
       'swing would be ' + (wouldSwing ?? 'n/a (no shoulder+hand pair, or signal too small)') +
       ' (positive shoulder-Y moved the hand dz=' + (swingP ? swingP.dz.toFixed(3) : 'n/a') + '); ' +
       'lower would be ' + (wouldLower ?? 'n/a') +
       ' (positive shoulder-Z moved the hand dy=' + (lowerP ? lowerP.dy.toFixed(3) : 'n/a') + '); ' +
       'bend would be ' + (wouldBend ?? 'n/a') +
-      ' (positive elbow-Z moved the hand dx=' + (bendP ? bendP.dx.toFixed(3) : 'n/a') + ', toward/away from centreline); ' +
+      ' (positive elbow-Z moved the hand dx=' + (bendP ? bendP.dx.toFixed(3) : 'n/a') + ', toward/away from centreline — see the stale-bend note above) ; ' +
       'leg would be ' + wouldLeg +
-      ' (positive hip-Z moved the knee dz=' + (thighLowerP ? thighLowerP.dz.toFixed(3) : 'n/a') + '). ' +
-      'Currently active POSE_AXIS = ' + JSON.stringify(this.POSE_AXIS));
+      ' (positive hip-Z moved the knee dz=' + (thighLowerP ? thighLowerP.dz.toFixed(3) : 'n/a') + ').');
   }
 
   buildAstronaut() {
@@ -3199,6 +3161,11 @@ class Component {
   // top so the figure is never fully still — this runs unconditionally every frame regardless of
   // panelOpen, so the drift never stops. Falls back to the procedural rig if no skeleton resolved.
   applyRigPose(time) {
+    // window.__boneTool() sets this while its panel is open, so the sliders' direct
+    // restQ-times-Euler writes to bone.quaternion are not immediately overwritten by the
+    // per-act pose and drift this function would otherwise apply every frame. Suspends the
+    // WHOLE function, including the procedural-rig fallback below, not just the skeletal path.
+    if (this._boneToolFreeze) return;
     const T = window.THREE;
     if (!this.rig) { this.applyProceduralPose(time); return; }
     let pose = this.POSES[this.act] || {};
@@ -3236,7 +3203,6 @@ class Component {
     slots.forEach((slot, i) => {
       const bone = this.rig[slot];
       const off = pose[slot];
-      const ax = this.poseAxisFor(slot);
       const isAxial = slot === 'spine' || slot === 'chest' || slot === 'neck' || slot === 'head';
       // 0.04-0.10 rad per bone (spine/head keep to the gentler end of that range so the torso
       // doesn't wobble); z carries the full amplitude and x/y are fractions of it, so z is the
@@ -3247,12 +3213,11 @@ class Component {
       const freq = 0.58 + (i % 7) * 0.095;
       const phase = i * 1.7;
       const drift = Math.sin(time * freq + phase) * amp;
-      // POSE_AXIS is applied here, at the moment the offset actually reaches the bone — not where
-      // the pose numbers are declared — so a single calibrated constant corrects every act at once.
+      // Offsets apply directly — no per-axis multiplier between POSES and the bone any more.
       e.set(
-        (off ? off.x * ax.x : 0) + drift * 0.4,
-        (off ? off.y * ax.y : 0) + drift * 0.6,
-        (off ? off.z * ax.z : 0) + drift
+        (off ? off.x : 0) + drift * 0.4,
+        (off ? off.y : 0) + drift * 0.6,
+        (off ? off.z : 0) + drift
       );
       q.setFromEuler(e);
       const target = bone.userData.restQ.clone().multiply(q);
@@ -3334,12 +3299,11 @@ class Component {
     const qB = this._launchQB || (this._launchQB = new T.Quaternion());
     Object.keys(this.rig).forEach(slot => {
       const bone = this.rig[slot];
-      const ax = this.poseAxisFor(slot);
       const offA = poseA[slot] || { x: 0, y: 0, z: 0 };
       const offB = poseB[slot] || { x: 0, y: 0, z: 0 };
-      eA.set((offA.x || 0) * ax.x, (offA.y || 0) * ax.y, (offA.z || 0) * ax.z);
+      eA.set(offA.x || 0, offA.y || 0, offA.z || 0);
       qA.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eA));
-      eB.set((offB.x || 0) * ax.x, (offB.y || 0) * ax.y, (offB.z || 0) * ax.z);
+      eB.set(offB.x || 0, offB.y || 0, offB.z || 0);
       qB.copy(bone.userData.restQ).multiply(qOff.setFromEuler(eB));
       bone.quaternion.copy(qA).slerp(qB, wB);
     });
@@ -3366,22 +3330,195 @@ class Component {
       '(camera and HUD were not navigated' + (closeCam ? '; camera IS locked to a fixed close framing' : '') + ', only the figure).');
   }
 
-  // Temporary verification toggle (see window.__flipAxis below): negates one POSE_AXIS entry
-  // live and re-applies the current pose (over the normal 900ms ease, so the change is visible
-  // as motion rather than a snap), so the correct swing/bend/lower/twist/leg combination can be
-  // confirmed directly in the browser instead of by repeated rebuilds. Persists to
-  // sessionStorage on every flip — see the POSE_AXIS field above, which reads this back on
-  // construction — so a combination found this way survives a page refresh; it can also be read
-  // straight off JSON.stringify(app.POSE_AXIS) at any time.
-  flipAxis(key) {
-    if (!(key in this.POSE_AXIS)) {
-      console.warn('[astronaut] __flipAxis: unknown key "' + key + '", expected one of ' + Object.keys(this.POSE_AXIS).join(', '));
+  // ── Bone inspector (window.__boneTool()) ──────────────────────────────────────────────────
+  // Diagnostic-only, same family as calibratePoseAxisDiagnostic()/poseDebug() above: lets the
+  // rig's real per-bone rotation convention be read directly off the live skeleton, by hand, one
+  // axis at a time, rather than inferred from a probe or assumed from POSES. Never reads or
+  // writes POSES — it drives bone.quaternion directly, the same restQ-times-Euler composition
+  // applyRigPose itself uses, so what's seen here is exactly what a pose author would need to
+  // write.
+  //
+  // Toggle: calling window.__boneTool() again while the panel is open closes it.
+  openBoneTool() {
+    if (this._boneToolHost) { this.closeBoneTool(); return; }
+    if (!this.rig) {
+      console.warn('[astronaut] __boneTool: no rig resolved on this export — nothing to inspect.');
       return;
     }
-    this.POSE_AXIS[key] *= -1;
-    this._poseActFor = null;   // forces applyRigPose to re-snapshot and ease into the flipped pose
-    try { sessionStorage.setItem('cj-pose-axis', JSON.stringify(this.POSE_AXIS)); } catch (e) {}
-    console.log('[astronaut] __flipAxis("' + key + '") -> ' + this.POSE_AXIS[key] + '; POSE_AXIS = ' + JSON.stringify(this.POSE_AXIS) + ' (persisted to sessionStorage)');
+    const T = window.THREE;
+    const slots = Object.keys(this.rig);
+    this._boneToolValues = this._boneToolValues || {};      // slot -> {x,y,z} in radians
+    this._boneToolTouched = this._boneToolTouched || new Set();
+    this._boneToolFreeze = true;      // default ON: applyRigPose() stops fighting the sliders
+    this._debugCamOn = true;          // reuse the existing close-framing camera lock
+
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed; z-index:99999; right:20px; top:20px; width:300px; ' +
+      'max-height:88vh; overflow-y:auto; background:rgba(6,7,12,0.94); border:1px solid rgba(255,179,71,0.5); ' +
+      "font-family:'Space Grotesk', monospace; font-size:11px; color:#f2f1ee; padding:16px; " +
+      'box-shadow:0 0 30px rgba(0,0,0,0.6);';
+    document.body.appendChild(host);
+    this._boneToolHost = host;
+
+    const section = (label, el) => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'margin-bottom:12px;';
+      if (label) {
+        const l = document.createElement('div');
+        l.textContent = label;
+        l.style.cssText = 'font-size:9px; letter-spacing:0.18em; color:rgba(242,241,238,0.5); margin-bottom:5px;';
+        wrap.appendChild(l);
+      }
+      wrap.appendChild(el);
+      host.appendChild(wrap);
+      return wrap;
+    };
+
+    // header
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;';
+    const title = document.createElement('div');
+    title.textContent = 'BONE INSPECTOR';
+    title.style.cssText = 'font-size:11px; letter-spacing:0.24em; color:#ffb347;';
+    const closeBtn = document.createElement('div');
+    closeBtn.textContent = 'CLOSE ✕';
+    closeBtn.style.cssText = 'cursor:pointer; font-size:10px; letter-spacing:0.16em; color:#ffb347;';
+    closeBtn.addEventListener('click', () => this.closeBoneTool());
+    head.appendChild(title); head.appendChild(closeBtn);
+    host.appendChild(head);
+
+    // bone selector — semantic slot AND the actual bone name from the GLB, side by side
+    const select = document.createElement('select');
+    select.style.cssText = 'width:100%; background:#0a0b12; color:#f2f1ee; border:1px solid rgba(255,179,71,0.4); padding:7px; font-family:inherit; font-size:11px;';
+    slots.forEach(slot => {
+      const opt = document.createElement('option');
+      opt.value = slot;
+      opt.textContent = slot + '  (' + this.rig[slot].name + ')';
+      select.appendChild(opt);
+    });
+    section('SLOT (GLB BONE NAME)', select);
+
+    // three sliders, X/Y/Z, -180..180 degrees, each with a live deg+rad readout
+    const sliderRow = axis => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'margin-bottom:9px;';
+      const lab = document.createElement('div');
+      lab.style.cssText = 'display:flex; justify-content:space-between; font-size:9px; color:rgba(242,241,238,0.55); margin-bottom:3px;';
+      const labName = document.createElement('span'); labName.textContent = axis.toUpperCase();
+      const readout = document.createElement('span'); readout.textContent = '0.0° / 0.0000 rad'; readout.style.color = '#7ddce8';
+      lab.appendChild(labName); lab.appendChild(readout);
+      const input = document.createElement('input');
+      input.type = 'range'; input.min = '-180'; input.max = '180'; input.step = '0.5'; input.value = '0';
+      input.style.cssText = 'width:100%;';
+      wrap.appendChild(lab); wrap.appendChild(input);
+      host.appendChild(wrap);
+      return { input, readout };
+    };
+    const sX = sliderRow('x'), sY = sliderRow('y'), sZ = sliderRow('z');
+
+    // moving a slider immediately sets the selected bone's quaternion to restQ * currentEuler
+    // and keeps it there (applyRigPose is frozen by default, so nothing overwrites it next frame)
+    const applyCurrent = () => {
+      const slot = select.value, bone = this.rig[slot];
+      if (!bone || !bone.userData.restQ) return;
+      const toRad = deg => deg * Math.PI / 180;
+      const x = toRad(parseFloat(sX.input.value)), y = toRad(parseFloat(sY.input.value)), z = toRad(parseFloat(sZ.input.value));
+      const q = new T.Quaternion().setFromEuler(new T.Euler(x, y, z));
+      bone.quaternion.copy(bone.userData.restQ).multiply(q);
+      this._boneToolValues[slot] = { x: x, y: y, z: z };
+      this._boneToolTouched.add(slot);
+      sX.readout.textContent = parseFloat(sX.input.value).toFixed(1) + '° / ' + x.toFixed(4) + ' rad';
+      sY.readout.textContent = parseFloat(sY.input.value).toFixed(1) + '° / ' + y.toFixed(4) + ' rad';
+      sZ.readout.textContent = parseFloat(sZ.input.value).toFixed(1) + '° / ' + z.toFixed(4) + ' rad';
+    };
+    [sX, sY, sZ].forEach(s => s.input.addEventListener('input', applyCurrent));
+
+    // switching the selector loads whatever this bone's own stored values are (0 if untouched)
+    // into the sliders/readouts — it does NOT touch any bone's quaternion, since every bone not
+    // currently being dragged is already sitting at whatever this tool last set it to (or restQ)
+    const loadSlot = () => {
+      const slot = select.value;
+      const v = this._boneToolValues[slot] || { x: 0, y: 0, z: 0 };
+      const toDeg = r => r * 180 / Math.PI;
+      sX.input.value = toDeg(v.x).toFixed(2); sY.input.value = toDeg(v.y).toFixed(2); sZ.input.value = toDeg(v.z).toFixed(2);
+      sX.readout.textContent = toDeg(v.x).toFixed(1) + '° / ' + v.x.toFixed(4) + ' rad';
+      sY.readout.textContent = toDeg(v.y).toFixed(1) + '° / ' + v.y.toFixed(4) + ' rad';
+      sZ.readout.textContent = toDeg(v.z).toFixed(1) + '° / ' + v.z.toFixed(4) + ' rad';
+    };
+    select.addEventListener('change', loadSlot);
+    loadSlot();
+
+    // freeze toggle — default on; unchecking hands the skeleton back to applyRigPose(), forcing
+    // a resnapshot so the act's own pose eases back in over 900ms rather than snapping
+    const freezeWrap = document.createElement('label');
+    freezeWrap.style.cssText = 'display:flex; align-items:center; gap:8px; margin:14px 0; cursor:pointer; font-size:9.5px; letter-spacing:0.08em; color:rgba(242,241,238,0.8);';
+    const freezeBox = document.createElement('input'); freezeBox.type = 'checkbox'; freezeBox.checked = true;
+    freezeBox.addEventListener('change', () => {
+      this._boneToolFreeze = freezeBox.checked;
+      if (!this._boneToolFreeze) this._poseActFor = null;
+    });
+    const freezeLab = document.createElement('span'); freezeLab.textContent = 'FREEZE applyRigPose (per-act pose + drift)';
+    freezeWrap.appendChild(freezeBox); freezeWrap.appendChild(freezeLab);
+    host.appendChild(freezeWrap);
+
+    // copy pose / reset all
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex; gap:8px; margin-top:4px;';
+    const mkBtn = label => {
+      const b = document.createElement('div');
+      b.textContent = label;
+      b.style.cssText = 'flex:1; text-align:center; cursor:pointer; padding:9px 6px; border:1px solid rgba(255,179,71,0.5); font-size:9.5px; letter-spacing:0.1em; color:#ffb347;';
+      return b;
+    };
+    const copyBtn = mkBtn('COPY POSE'), resetBtn = mkBtn('RESET ALL');
+    copyBtn.addEventListener('click', () => this.copyBoneToolPose());
+    resetBtn.addEventListener('click', () => { this.resetBoneTool(); loadSlot(); });
+    btnRow.appendChild(copyBtn); btnRow.appendChild(resetBtn);
+    host.appendChild(btnRow);
+
+    const hint = document.createElement('div');
+    hint.textContent = 'Camera is locked to a close framing of the figure while this panel is open.';
+    hint.style.cssText = 'margin-top:12px; font-size:9px; line-height:1.5; color:rgba(242,241,238,0.35);';
+    host.appendChild(hint);
+
+    console.log('[astronaut] __boneTool() opened — ' + slots.length + ' bones available, ' +
+      'applyRigPose frozen, camera locked to a close framing. Call window.__boneTool() again to close.');
+  }
+
+  // Restores normal posing (forcing a clean 900ms resnapshot rather than a snap) and releases
+  // the camera lock. Does not revert any bone — resetBoneTool() does that, separately, on
+  // request, so a pose being inspected doesn't vanish just from closing the panel.
+  closeBoneTool() {
+    if (!this._boneToolHost) return;
+    this._boneToolHost.remove();
+    this._boneToolHost = null;
+    this._boneToolRefs = null;
+    this._boneToolFreeze = false;
+    this._debugCamOn = false;
+    this._poseActFor = null;
+    console.log('[astronaut] __boneTool() closed — normal posing and camera resumed.');
+  }
+
+  // Logs a POSES-style object literal, in radians, for every bone touched since the panel
+  // opened (or since the last reset) — ready to paste into a real pose entry.
+  copyBoneToolPose() {
+    const touched = Array.from(this._boneToolTouched || []);
+    if (!touched.length) { console.log('[astronaut] __boneTool copy pose: no bones have been touched yet.'); return; }
+    const lines = touched.map(slot => {
+      const v = this._boneToolValues[slot];
+      return '  ' + slot + ': { x: ' + v.x.toFixed(4) + ', y: ' + v.y.toFixed(4) + ', z: ' + v.z.toFixed(4) + ' }';
+    });
+    console.log('[astronaut] __boneTool copy pose:\n{\n' + lines.join(',\n') + '\n}');
+  }
+
+  // Every rig bone back to its bind pose, and clears the tool's own touched/value state — the
+  // sliders for whichever bone is currently selected are re-loaded (as all zero) by the caller.
+  resetBoneTool() {
+    if (!this.rig) return;
+    Object.keys(this.rig).forEach(slot => { this.rig[slot].quaternion.copy(this.rig[slot].userData.restQ); });
+    this._boneToolValues = {};
+    this._boneToolTouched = new Set();
+    console.log('[astronaut] __boneTool reset — every bone restored to restQ.');
   }
 
   tick() {
@@ -6504,15 +6641,16 @@ const app = new Component();
 app.bindRefs();
 app.componentDidMount();
 
-// Temporary verification toggles for the astronaut pose/facing fix — see poseDebug()/flipAxis()/
+// Temporary verification toggles for the astronaut pose/facing fix — see poseDebug()/
 // calibratePoseAxisDiagnostic() on the Component class for what each does. Not part of the app's
 // normal control surface.
 window.__poseDebug = (act, closeCam) => app.poseDebug(act, closeCam);
-window.__flipAxis = key => app.flipAxis(key);
-// Read-only measurement pass — logs what each POSE_AXIS entry would be based on live probes
-// against the loaded rig, but never assigns into this.POSE_AXIS itself. See
-// calibratePoseAxisDiagnostic() for why this stopped running automatically.
+// Read-only measurement pass — logs rotation-behaviour probes against the loaded rig for
+// reference; POSE_AXIS no longer exists, so there is nothing left for this to assign into.
 window.__calibrate = () => app.calibratePoseAxisDiagnostic();
+// Interactive per-bone rotation panel — see openBoneTool() on the Component class. Toggles: call
+// again while open to close it.
+window.__boneTool = () => app.openBoneTool();
 </script>
 </body>
 </html>
