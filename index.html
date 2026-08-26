@@ -395,35 +395,35 @@ class Component {
   // authored against the same convention, kept within comparable magnitudes to it, with each
   // act's own character and left/right asymmetry.
   POSES = [
-    {     // Act 0 — Origin. Captured live; do not modify.
-      spine: { x: 0.0436, y: 0, z: 0 }, neck: { x: 0.1658, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
-      hips: { x: -0.384, y: -0.1745, z: 0.0349 },
-      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.2094, y: 0, z: 0 },
-      upperArmL: { x: -0.1047, y: -0.2531, z: -0.8029 }, foreArmL: { x: 0.1571, y: -1.2654, z: 0.0349 }, handL: { x: 0, y: -0.2356, z: -0.2618 },
-      upperArmR: { x: 0.2356, y: 0.3927, z: -0.9163 }, foreArmR: { x: 0.0349, y: 1.117, z: -0.1134 }, handR: { x: 0.1833, y: 0.0262, z: -0.0087 },
-      thighL: { x: -0.48, y: 0.0611, z: 0.4625 }, shinL: { x: 0, y: 0, z: -0.6283 }, footL: { x: 0, y: 0, z: 0 },
-      thighR: { x: 0.1571, y: -0.2094, z: 0.4451 }, shinR: { x: -0.0436, y: 0.2531, z: -0.192 }, footR: { x: 0, y: 0, z: 0 }
+    {     // Act 0 — Origin. "Lounge". Root carries the large recline (see astroOrientFor); this
+          // is the figure's own further articulation on top of that.
+      hips: { x: -0.20, y: 0.10, z: 0.05 }, spine: { x: -0.14, y: 0.10, z: 0.06 },
+      neck: { x: 0.26, y: 0.04, z: 0 }, head: { x: 0.18, y: 0.09, z: 0.04 },
+      upperArmL: { x: -0.10, y: -0.62, z: -0.95 }, foreArmL: { x: 0.06, y: -1.30, z: 0.03 }, handL: { x: 0.10, y: -0.18, z: -0.12 },
+      upperArmR: { x: 0.12, y: 0.38, z: -0.82 }, foreArmR: { x: 0.04, y: 1.05, z: -0.06 }, handR: { x: 0.14, y: 0.12, z: -0.06 },
+      thighL: { x: -0.22, y: 0.05, z: 0.95 }, shinL: { x: 0, y: 0, z: -0.28 }, footL: { x: 0.22, y: 0, z: 0 },
+      thighR: { x: 0.34, y: -0.06, z: 0.72 }, shinR: { x: -0.03, y: 0.04, z: -0.15 }, footR: { x: 0.16, y: 0, z: 0 }
     },
-    {     // Act 1 — Observer. Drift recline: left arm folded across the chest, right loose and
-          // low, left knee drawn up sharply, right leg extended. The introduction pose.
-      spine: { x: -0.12, y: 0.19, z: 0.06 }, neck: { x: 0.14, y: 0.09, z: 0 }, head: { x: 0.08, y: 0.12, z: 0.04 },
-      hips: { x: -0.28, y: -0.12, z: 0.05 },
-      shoulderL: { x: 0.06, y: 0, z: 0 }, shoulderR: { x: 0.14, y: 0, z: 0 },
-      upperArmL: { x: -0.14, y: -0.46, z: -0.66 }, foreArmL: { x: 0.18, y: -1.35, z: 0.05 }, handL: { x: 0, y: -0.30, z: -0.22 },
-      upperArmR: { x: 0.20, y: 0.30, z: -1.02 }, foreArmR: { x: 0.04, y: 0.52, z: -0.10 }, handR: { x: 0.12, y: 0.04, z: -0.06 },
-      thighL: { x: -0.55, y: 0.09, z: 0.72 }, shinL: { x: 0, y: 0, z: -1.15 }, footL: { x: 0.18, y: 0, z: 0 },
-      thighR: { x: 0.22, y: -0.24, z: 0.30 }, shinR: { x: -0.05, y: 0.22, z: -0.42 }, footR: { x: 0.14, y: 0, z: 0 }
+    {     // Act 1 — Observer. "Drift recline": left arm is the far/loose one, right crosses the
+          // chest, right leg tucks. The 0.34 hip gap and 0.75 knee gap between the legs IS the
+          // pose — not evened out.
+      hips: { x: -0.10, y: 0.12, z: 0.05 }, spine: { x: -0.12, y: 0.14, z: 0.07 },
+      neck: { x: 0.22, y: 0.10, z: 0 }, head: { x: 0.10, y: 0.14, z: 0.05 },
+      upperArmL: { x: -0.08, y: -0.30, z: -1.10 }, foreArmL: { x: 0.04, y: -0.42, z: 0.02 }, handL: { x: 0.10, y: -0.20, z: -0.14 },
+      upperArmR: { x: 0.14, y: 0.66, z: -0.88 }, foreArmR: { x: 0.03, y: 1.38, z: -0.08 }, handR: { x: 0.12, y: 0.22, z: -0.10 },
+      thighL: { x: -0.12, y: 0.06, z: 0.58 }, shinL: { x: 0, y: 0, z: -0.55 }, footL: { x: 0.16, y: 0, z: 0 },
+      thighR: { x: 0.30, y: -0.08, z: 0.92 }, shinR: { x: -0.04, y: 0.05, z: -1.30 }, footR: { x: 0.26, y: 0, z: 0 }
     },
-    {     // Act 2 — Cluster. Streamlined into the slingshot: arms swept back, legs trailing.
-      spine: { x: -0.10, y: 0.07, z: 0.05 }, neck: { x: 0.06, y: 0.05, z: 0 }, head: { x: -0.06, y: 0.06, z: 0.02 },
-      hips: { x: -0.10, y: 0.05, z: 0.04 },
-      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
-      upperArmL: { x: -0.20, y: -0.62, z: -0.74 }, foreArmL: { x: 0.10, y: -0.58, z: 0.04 }, handL: { x: 0, y: -0.14, z: -0.10 },
-      upperArmR: { x: 0.26, y: 0.70, z: -0.80 }, foreArmR: { x: 0.06, y: 0.46, z: -0.08 }, handR: { x: 0.10, y: 0.06, z: -0.04 },
-      thighL: { x: -0.30, y: 0.06, z: 0.18 }, shinL: { x: 0, y: 0, z: -0.52 }, footL: { x: 0.22, y: 0, z: 0 },
-      thighR: { x: 0.18, y: -0.10, z: 0.26 }, shinR: { x: -0.04, y: 0.18, z: -0.66 }, footR: { x: 0.26, y: 0, z: 0 }
+    {     // Act 2 — Cluster. "Streamline": root faces direction of travel (see astroOrientFor).
+          // Arms swept back — positive y on the left, negative on the right — legs trailing.
+      hips: { x: -0.08, y: 0.10, z: 0.06 }, spine: { x: 0.10, y: 0.12, z: -0.08 },
+      neck: { x: 0.14, y: 0.08, z: 0 }, head: { x: 0.08, y: 0.10, z: 0 },
+      upperArmL: { x: -0.12, y: 0.34, z: -1.15 }, foreArmL: { x: 0.05, y: -0.55, z: 0.03 }, handL: { x: 0.08, y: -0.14, z: -0.12 },
+      upperArmR: { x: 0.10, y: -0.28, z: -0.92 }, foreArmR: { x: 0.04, y: 0.78, z: -0.05 }, handR: { x: 0.10, y: 0.12, z: -0.08 },
+      thighL: { x: -0.14, y: 0.05, z: 0.22 }, shinL: { x: 0, y: 0, z: -0.42 }, footL: { x: 0.24, y: 0, z: 0 },
+      thighR: { x: 0.20, y: -0.06, z: 0.40 }, shinR: { x: -0.03, y: 0.04, z: -0.68 }, footR: { x: 0.18, y: 0, z: 0 }
     },
-    {     // Act 3 — Trail. Drifting forward, limbs swept slightly back, relaxed.
+    {     // Act 3 — Trail / Experience. Frozen — do not change.
       spine: { x: -0.07, y: 0.03, z: 0.04 }, neck: { x: 0.05, y: 0.04, z: 0 }, head: { x: 0.04, y: 0.06, z: -0.02 },
       hips: { x: -0.08, y: 0.03, z: 0.03 },
       shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
@@ -432,35 +432,38 @@ class Component {
       thighL: { x: -0.34, y: 0.07, z: 0.22 }, shinL: { x: 0, y: 0, z: -0.44 }, footL: { x: 0.20, y: 0, z: 0 },
       thighR: { x: 0.14, y: -0.14, z: 0.30 }, shinR: { x: -0.04, y: 0.20, z: -0.58 }, footR: { x: 0.24, y: 0, z: 0 }
     },
-    {     // Act 4 — Signals / Projects. Reach: left arm raised with the elbow cocked in tight,
-          // right arm swept low and open. Left knee tucked, right leg trailing.
-      spine: { x: -0.06, y: 0.26, z: 0.16 }, neck: { x: 0.08, y: 0.06, z: 0.03 }, head: { x: 0.02, y: 0.10, z: 0.05 },
-      hips: { x: -0.22, y: 0.12, z: 0.04 },
-      shoulderL: { x: 0.10, y: 0, z: 0 }, shoulderR: { x: 0.16, y: 0, z: 0 },
-      upperArmL: { x: -0.18, y: -0.52, z: -0.34 }, foreArmL: { x: 0.20, y: -1.42, z: 0.06 }, handL: { x: 0, y: -0.26, z: -0.20 },
-      upperArmR: { x: 0.22, y: 0.28, z: -0.96 }, foreArmR: { x: 0.04, y: 0.44, z: -0.10 }, handR: { x: 0.14, y: 0.05, z: 0.06 },
-      thighL: { x: -0.42, y: 0.10, z: 0.58 }, shinL: { x: 0, y: 0, z: -1.20 }, footL: { x: 0.26, y: 0, z: 0 },
-      thighR: { x: 0.26, y: -0.30, z: 0.20 }, shinR: { x: -0.05, y: 0.24, z: -0.30 }, footR: { x: 0.22, y: 0, z: 0 }
+    {     // Act 4 — Signals / Projects. "Reach": right arm raised, left swept low. The 0.58
+          // shoulder gap (upperArmR.y 0.52 vs upperArmL.y -0.22) is what reads as reaching
+          // rather than posing.
+      hips: { x: 0.02, y: 0.14, z: 0.04 }, spine: { x: 0.04, y: 0.18, z: 0.14 },
+      neck: { x: 0.06, y: 0.14, z: -0.06 }, head: { x: 0.04, y: 0.14, z: 0.09 },
+      upperArmR: { x: 0.16, y: 0.52, z: -0.44 }, foreArmR: { x: 0.05, y: 1.45, z: -0.08 }, handR: { x: 0.18, y: 0.14, z: -0.10 },
+      upperArmL: { x: -0.20, y: -0.22, z: -1.02 }, foreArmL: { x: 0.04, y: -0.34, z: 0.03 }, handL: { x: -0.12, y: -0.16, z: -0.18 },
+      thighL: { x: -0.34, y: 0.06, z: 0.30 }, shinL: { x: 0, y: 0, z: -0.24 }, footL: { x: 0.28, y: 0, z: 0 },
+      thighR: { x: 0.14, y: -0.08, z: 0.72 }, shinR: { x: -0.04, y: 0.05, z: -1.35 }, footR: { x: 0.30, y: 0, z: 0 }
     },
-    {     // Act 5 — Waystation. Braced on a deck: arms low and steadying, one knee bent more,
-          // head angled up toward the skill labels.
-      spine: { x: 0.05, y: 0.04, z: 0.03 }, neck: { x: -0.12, y: -0.05, z: 0 }, head: { x: -0.14, y: -0.07, z: 0.02 },
-      hips: { x: -0.06, y: 0.02, z: 0.02 },
-      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
-      upperArmL: { x: -0.08, y: -0.22, z: -0.90 }, foreArmL: { x: 0.10, y: -0.62, z: 0.03 }, handL: { x: 0, y: -0.12, z: -0.10 },
-      upperArmR: { x: 0.16, y: 0.34, z: -0.98 }, foreArmR: { x: 0.05, y: 0.50, z: -0.08 }, handR: { x: 0.10, y: 0.04, z: -0.04 },
-      thighL: { x: -0.26, y: 0.05, z: 0.24 }, shinL: { x: 0, y: 0, z: -0.38 }, footL: { x: 0.12, y: 0, z: 0 },
-      thighR: { x: 0.20, y: -0.16, z: 0.40 }, shinR: { x: -0.04, y: 0.18, z: -0.70 }, footR: { x: 0.16, y: 0, z: 0 }
+    {     // Act 5 — Waystation / Skills. "Standing": genuinely upright now that the feet plant on
+          // the deck — near-neutral hips/knees (not the old floating pose's crouch), flat feet
+          // (the one act where the figure is on a surface, so pointed toes would read wrong),
+          // weight settled onto the left leg, neck pitched back so the helmet angles up toward
+          // the labels. During a hop, applyRigPose blends through the wind-up/push-off/flight/
+          // landing/recovery phases — see nebHopTo() and the nebHop branch there.
+      hips: { x: -0.02, y: 0.04, z: 0.03 }, spine: { x: -0.04, y: 0.05, z: -0.02 },
+      neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 },
+      upperArmL: { x: -0.08, y: -0.18, z: -1.20 }, foreArmL: { x: 0.03, y: -0.30, z: 0.02 }, handL: { x: 0.06, y: -0.10, z: -0.06 },
+      upperArmR: { x: 0.10, y: 0.14, z: -1.15 }, foreArmR: { x: 0.03, y: 0.55, z: -0.04 }, handR: { x: 0.14, y: 0.08, z: -0.04 },
+      thighL: { x: -0.16, y: 0.02, z: 0.04 }, shinL: { x: 0, y: 0, z: -0.08 }, footL: { x: 0, y: 0, z: 0 },
+      thighR: { x: 0.08, y: -0.02, z: 0.09 }, shinR: { x: 0, y: 0, z: -0.13 }, footR: { x: 0, y: 0, z: 0 }
     },
-    {     // Act 6 — Ringed World. Settled and open: arms relaxed and slightly forward, hands
-          // open, legs loosely apart, head level toward camera.
-      spine: { x: -0.04, y: 0.05, z: 0.04 }, neck: { x: -0.03, y: 0.02, z: 0 }, head: { x: -0.04, y: 0.05, z: 0.02 },
-      hips: { x: -0.14, y: 0.04, z: 0.03 },
-      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
-      upperArmL: { x: -0.10, y: -0.30, z: -0.78 }, foreArmL: { x: 0.14, y: -0.80, z: 0.04 }, handL: { x: 0, y: -0.18, z: -0.14 },
-      upperArmR: { x: 0.20, y: 0.38, z: -0.84 }, foreArmR: { x: 0.05, y: 0.66, z: -0.09 }, handR: { x: 0.12, y: 0.04, z: -0.06 },
-      thighL: { x: -0.32, y: 0.08, z: 0.34 }, shinL: { x: 0, y: 0, z: -0.50 }, footL: { x: 0.18, y: 0, z: 0 },
-      thighR: { x: 0.16, y: -0.18, z: 0.28 }, shinR: { x: -0.05, y: 0.20, z: -0.62 }, footR: { x: 0.20, y: 0, z: 0 }
+    {     // Act 6 — Ringed World / Contact. "Settled": the quietest pose, facing camera, arms
+          // relaxed slightly forward. applyRigPose runs its per-bone drift at ~60% amplitude here
+          // so it reads as having come to rest.
+      hips: { x: -0.04, y: 0.08, z: 0.03 }, spine: { x: -0.06, y: 0.10, z: 0.05 },
+      neck: { x: 0.08, y: 0.06, z: 0 }, head: { x: 0.04, y: 0.08, z: 0.03 },
+      upperArmL: { x: -0.10, y: -0.34, z: -1.12 }, foreArmL: { x: 0.04, y: -0.70, z: 0.02 }, handL: { x: 0.10, y: -0.18, z: -0.14 },
+      upperArmR: { x: 0.12, y: 0.28, z: -0.90 }, foreArmR: { x: 0.03, y: 0.95, z: -0.06 }, handR: { x: 0.12, y: 0.16, z: -0.08 },
+      thighL: { x: -0.16, y: 0.05, z: 0.34 }, shinL: { x: 0, y: 0, z: -0.52 }, footL: { x: 0.18, y: 0, z: 0 },
+      thighR: { x: 0.24, y: -0.06, z: 0.56 }, shinR: { x: -0.03, y: 0.04, z: -0.78 }, footR: { x: 0.24, y: 0, z: 0 }
     }
   ];
 
@@ -468,34 +471,29 @@ class Component {
   // blends through these on the skeleton (when a rig resolved) so the launch never shows the
   // bind T-pose: standing -> crouch -> push-off/extend -> and from there directly into POSES[0]
   // (Origin), easing into the landing pose as the ascent completes.
-  LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent; legs near-neutral
-    spine: { x: 0.02, y: 0, z: 0 }, neck: { x: 0.04, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
-    hips: { x: 0, y: 0, z: 0 },
-    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.08, y: 0, z: 0 },
-    upperArmL: { x: -0.06, y: -0.10, z: -1.18 }, foreArmL: { x: 0.08, y: -0.34, z: 0.02 }, handL: { x: 0, y: -0.08, z: -0.06 },
-    upperArmR: { x: 0.10, y: 0.12, z: -1.20 }, foreArmR: { x: 0.03, y: 0.30, z: -0.04 }, handR: { x: 0.06, y: 0.02, z: -0.03 },
-    thighL: { x: -0.04, y: 0.02, z: 0.06 }, shinL: { x: 0, y: 0, z: -0.12 }, footL: { x: 0, y: 0, z: 0 },
-    thighR: { x: 0.04, y: -0.02, z: 0.05 }, shinR: { x: 0, y: 0, z: -0.10 }, footR: { x: 0, y: 0, z: 0 }
+  LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent; legs near-neutral. The
+                     // only launch keyframe where feet stay flat (x: 0) rather than curled.
+    spine: { x: 0, y: 0, z: 0 }, neck: { x: 0, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 }, hips: { x: 0, y: 0, z: 0 },
+    upperArmL: { x: 0, y: -0.10, z: -1.20 }, foreArmL: { x: 0, y: -0.30, z: 0 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: 0, y: 0.08, z: -0.98 }, foreArmR: { x: 0, y: 0.22, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    thighL: { x: -0.06, y: 0, z: 0.06 }, shinL: { x: 0, y: 0, z: -0.10 }, footL: { x: 0.04, y: 0, z: 0 },
+    thighR: { x: 0.08, y: 0, z: 0.10 }, shinR: { x: 0, y: 0, z: -0.16 }, footR: { x: 0.02, y: 0, z: 0 }
   };
   LAUNCH_CROUCH = {   // knees bent deeply, hips lowered (handled at root level), torso leaning
                       // forward, arms drawn back and down behind the body
-    spine: { x: 0.24, y: 0, z: 0 }, neck: { x: 0.10, y: 0, z: 0 }, head: { x: 0.06, y: 0, z: 0 },
-    hips: { x: 0.14, y: 0, z: 0 },
-    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.10, y: 0, z: 0 },
-    upperArmL: { x: -0.16, y: -0.58, z: -0.82 }, foreArmL: { x: 0.14, y: -1.10, z: 0.04 }, handL: { x: 0, y: -0.12, z: -0.08 },
-    upperArmR: { x: 0.20, y: 0.62, z: -0.86 }, foreArmR: { x: 0.05, y: 0.98, z: -0.08 }, handR: { x: 0.08, y: 0.03, z: -0.04 },
-    thighL: { x: -0.10, y: 0.04, z: 0.56 }, shinL: { x: 0, y: 0, z: -1.48 }, footL: { x: 0.10, y: 0, z: 0 },
-    thighR: { x: 0.10, y: -0.04, z: 0.54 }, shinR: { x: 0, y: 0, z: -1.52 }, footR: { x: 0.12, y: 0, z: 0 }
+    hips: { x: 0.30, y: 0, z: 0 }, spine: { x: 0.22, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 },
+    upperArmL: { x: 0, y: 0.55, z: -1.15 }, foreArmL: { x: 0, y: -0.60, z: 0 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: 0, y: -0.48, z: -0.92 }, foreArmR: { x: 0, y: 0.48, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    thighL: { x: -0.14, y: 0, z: 0.85 }, shinL: { x: 0, y: 0, z: -1.25 }, footL: { x: 0.10, y: 0, z: 0 },
+    thighR: { x: 0.18, y: 0, z: 1.08 }, shinR: { x: 0, y: 0, z: -1.40 }, footR: { x: 0.06, y: 0, z: 0 }
   };
   LAUNCH_EXTEND = {   // push-off: legs extending then trailing loosely below/behind; arms
                       // drifting outward and upward from the shoulders, elbows softly bent
-    spine: { x: 0.06, y: 0.03, z: 0.02 }, neck: { x: 0.02, y: 0.02, z: 0 }, head: { x: -0.04, y: -0.02, z: 0.02 },
-    hips: { x: -0.04, y: 0.02, z: 0 },
-    shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
-    upperArmL: { x: -0.10, y: -0.44, z: -0.50 }, foreArmL: { x: 0.10, y: -0.62, z: 0.03 }, handL: { x: 0, y: -0.10, z: -0.06 },
-    upperArmR: { x: 0.16, y: 0.50, z: -0.54 }, foreArmR: { x: 0.04, y: 0.56, z: -0.06 }, handR: { x: 0.08, y: 0.03, z: -0.04 },
-    thighL: { x: -0.08, y: 0.04, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.28 }, footL: { x: 0.16, y: 0, z: 0 },
-    thighR: { x: 0.10, y: -0.05, z: 0.10 }, shinR: { x: 0, y: 0, z: -0.34 }, footR: { x: 0.18, y: 0, z: 0 }
+    hips: { x: -0.14, y: 0, z: 0 }, spine: { x: -0.08, y: 0, z: 0 }, neck: { x: 0.10, y: 0, z: 0 },
+    upperArmL: { x: 0, y: -0.30, z: -0.72 }, foreArmL: { x: 0, y: -0.45, z: 0 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: 0, y: 0.36, z: -0.50 }, foreArmR: { x: 0, y: 0.62, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    thighL: { x: -0.16, y: 0, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.30 }, footL: { x: 0.24, y: 0, z: 0 },
+    thighR: { x: 0.22, y: 0, z: 0.34 }, shinR: { x: 0, y: 0, z: -0.52 }, footR: { x: 0.20, y: 0, z: 0 }
   };
 
   bindRefs() {
@@ -1113,7 +1111,7 @@ class Component {
             if (!mt) return;
             // PBR materials pick up the scene's key light and ambient automatically; only the
             // relative intensity needs taming so the model doesn't read brighter than the rig.
-            if ('envMapIntensity' in mt) mt.envMapIntensity = 0.18;
+            if ('envMapIntensity' in mt) mt.envMapIntensity = 0.45;
           });
         });
         this.astroTumble.add(holder);
@@ -1127,6 +1125,15 @@ class Component {
         // does NOT run automatically any more: see detectFrontAxis() and
         // calibratePoseAxisDiagnostic() below for why.
         if (this.rig) this.detectFrontAxis();
+        // Act 1 ("About Me") needs the figure brighter than the scene ambient/key light give it
+        // — a light parented directly to the astronaut (so it always tracks without any per-
+        // frame position bookkeeping), ramped by act in tick() below so it never brightens the
+        // figure anywhere the existing lighting is already correct. Placed forward (using the
+        // just-detected front sign) and slightly above, to catch the visor and chest.
+        const astroFront = (this._astroFrontSign || 1) >= 0 ? 1 : -1;
+        this.astroLight = new T.PointLight(0xdfe6ff, 0, 6, 2);
+        this.astroLight.position.set(0, 0.35, astroFront * 0.55);
+        this.astro.add(this.astroLight);
         if (gltf.animations && gltf.animations.length) {
           // mobile also gets the rest pose: one less mixer to evaluate every frame on weaker hardware
           if (this.astroAnimEnabled && !this.mobile) {
@@ -2966,6 +2973,35 @@ class Component {
   // instead — see the base dispatch in tick() — since their position is explicitly unchanged.
   astroFixedAnchor(act) {
     const T = window.THREE;
+    if (act === 0) {
+      // Hero: unlike Observer's, this act's camera isn't a separate named shot — at rest it's
+      // wherever the scroll path sits (p = ANCHORS[0]). Snapshot that camera/look pairing once
+      // from the KEYS path data itself, never from the live astro position, so solving for a
+      // screen-space anchor here can't feed back into the position it's producing.
+      if (this._heroAnchor) return this._heroAnchor;
+      const restP = this.ANCHORS[0];
+      const camPos = this.pathAt(restP).clone().add(this.camOffAt(restP));
+      const lookPt = this.pathAt(restP).clone().lerp(this.pathAt(Math.min(1, restP + 0.05)), 0.35);
+      const fwd = lookPt.clone().sub(camPos).normalize();
+      const right = new T.Vector3().crossVectors(fwd, new T.Vector3(0, 1, 0)).normalize();
+      const up = new T.Vector3().crossVectors(right, fwd).normalize();
+      const tanV = Math.tan((this.camera.fov * Math.PI / 180) / 2);
+      // Solve distance from the figure's own live-measured height (never an assumed constant) so
+      // it fills ~45% of viewport height, then offset to land right-of-centre, roughly vertically
+      // centred, past the name block.
+      const bb = new T.Box3().setFromObject(this.astro);
+      const figH = Math.max(0.01, bb.max.y - bb.min.y);
+      const D = figH / (2 * 0.45 * tanV);
+      const rightOff = 0.15 * D * tanV * this.camera.aspect;
+      const upOff = -0.05 * D * tanV;
+      this._heroAnchor = camPos.clone().addScaledVector(fwd, D).addScaledVector(right, rightOff).addScaledVector(up, upOff);
+      // Act 0's camera otherwise tracks the astronaut (camTarget = astro.position + camOffAt(p)),
+      // which would just follow the figure to this new anchor and re-centre it, cancelling the
+      // reframe out. Cached here so tick() can lock the camera to this same fixed pairing while
+      // resting in act 0, the same way observerView/hubView already do for acts 1 and 4.
+      this._heroCamPos = camPos; this._heroLookPt = lookPt;
+      return this._heroAnchor;
+    }
     if (act === 1) {
       // Observer: this act's camera (observerView/observerLook) is a fixed rear three-quarter
       // shot, entirely independent of the astronaut — unlike Waystation's, it never tracked
@@ -2976,12 +3012,15 @@ class Component {
       const fwd = lookPt.clone().sub(camPos).normalize();
       const right = new T.Vector3().crossVectors(fwd, new T.Vector3(0, 1, 0)).normalize();
       const up = new T.Vector3().crossVectors(right, fwd).normalize();
-      const D = 7.5;   // close to camera, for a tight portrait
+      const D = 5.0;   // closer still, so the figure reads larger against the text
       const tanV = Math.tan((this.camera.fov * Math.PI / 180) / 2);
-      // 72% of viewport width => NDC x = 0.44; nudge up slightly so the frame reads
+      // ~50% of viewport width => NDC x = 0.30; nudge up slightly so the frame reads
       // helmet-down-to-mid-thigh rather than centring on the waist
-      const rightOff = 0.44 * D * tanV * this.camera.aspect;
-      const upOff = 0.32 * D * tanV;
+      const rightOff = 0.30 * D * tanV * this.camera.aspect;
+      // Dropped by roughly a third of the figure's own height (world units, not NDC) from the
+      // original nudge-up, so it lands head-to-feet in the middle-right of the frame instead of
+      // overflowing the top.
+      const upOff = 0.32 * D * tanV - (this.astroHeight || 2.1) / 3;
       this._obsAnchor = camPos.clone().addScaledVector(fwd, D).addScaledVector(right, rightOff).addScaledVector(up, upOff);
       return this._obsAnchor;
     }
@@ -3100,33 +3139,62 @@ class Component {
       return this.astro.quaternion.clone();
     }
     if (act === 1) {
-      // upright, ~25 degrees off dead-on-camera so the figure sits three-quarter to camera
-      // rather than square on, plus a fixed 12 degree roll so "Drift recline" doesn't read as
-      // bolt-upright — the small sine term is idle sway layered on top, not the pose itself.
+      // Root attitude (fixed, no idle sine — the bone-level drift in applyRigPose supplies all
+      // the remaining motion): yaw ~+40 degrees, pitch back -0.26, roll +0.21. Turned toward
+      // screen left so the body reads as a three-quarter view with the visor angled across the
+      // frame — the previous sign turned it the wrong way.
       const toCam = this.camera.position.clone().sub(this.astro.position);
       toCam.y = 0;
       if (toCam.lengthSq() < 1e-6) toCam.set(0, 0, 1); else toCam.normalize();
-      const ang = -25 * DEG, ca = Math.cos(ang), sa = Math.sin(ang);
+      const ang = 0.698, ca = Math.cos(ang), sa = Math.sin(ang);
       const rd = new T.Vector3(toCam.x * ca - toCam.z * sa, 0, toCam.x * sa + toCam.z * ca);
       this.astroLookAtFront(this.astro.position.clone().add(rd));
-      this.astro.rotateZ(12 * DEG + Math.sin(time * (Math.PI * 2 / 11) + 0.7) * (3 * DEG));
+      this.astro.rotateX(-0.26);
+      this.astro.rotateZ(0.21);
       return this.astro.quaternion.clone();
     }
     if (act === 4) {
-      // facing the camera, slightly off-axis rather than dead-on
+      // Root attitude (fixed): facing the camera, yaw +0.17, roll +0.14 — slightly off-axis
+      // rather than dead-on.
       this.astroLookAtFront(this.camera.position);
-      this.astro.rotateY(10 * DEG);
+      this.astro.rotateY(0.17);
+      this.astro.rotateZ(0.14);
       return this.astro.quaternion.clone();
     }
     if (act === 5) {
-      // facing the skill labels (offset to the camera's right of the mast), angled up slightly
+      // Upright stance: facing the skill labels (offset to the camera's right of the mast) with
+      // the look direction's Y zeroed, so the spine stays vertical instead of the old up-angled
+      // target pitching the torso backward.
       const wR = new T.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      this.astroLookAtFront(this.astro.position.clone().add(wR).add(new T.Vector3(0, 0.18, 0)));
+      wR.y = 0;
+      if (wR.lengthSq() < 1e-6) wR.set(0, 0, 1); else wR.normalize();
+      let dest = this.astro.position.clone().add(wR);
+      // Turning into the hop happens BEFORE departure now: nebHopTo() records the horizontal
+      // direction to the destination island on this.nebHop.dir and reserves a 400ms wind-up
+      // (during which nebAstroPos keeps the figure on the deck) before the flight starts. Ease
+      // the facing toward that direction across the wind-up, hold it through the whole flight,
+      // then ease back to the label-facing stance once nebHop clears — one persistent,
+      // exponentially-smoothed weight handles both edges, since it decays back toward 0 the same
+      // way once the target drops to 0 on arrival.
+      let faceTarget = 0, pitchK = 0;
       if (this.nebHop) {
-        const hk = Math.min(1, (performance.now() - this.nebHop.t0) / 1200);
-        const speed = Math.sin(Math.PI * hk);   // 0 at either end of the hop, peaks at the midpoint
-        this.astro.rotateX(-speed * 10 * DEG);
+        const H = this.nebHop, el = performance.now() - H.t0;
+        if (el < H.windup) {
+          faceTarget = Math.min(1, el / H.windup);
+        } else {
+          faceTarget = 1;
+          const fk = Math.min(1, (el - H.windup) / H.flight);
+          pitchK = Math.sin(Math.PI * fk);   // 0 at either end of the flight, peaks mid-arc
+        }
+        this._hopFaceDir = H.dir;
       }
+      if (this._hopFaceW === undefined) this._hopFaceW = 0;
+      this._hopFaceW += (faceTarget - this._hopFaceW) * 0.14;
+      if (this._hopFaceW > 0.001 && this._hopFaceDir) {
+        dest = dest.lerp(this.astro.position.clone().add(this._hopFaceDir), this._hopFaceW);
+      }
+      this.astroLookAtFront(dest);
+      if (pitchK > 0.001) this.astro.rotateX(-pitchK * 10 * DEG);
       return this.astro.quaternion.clone();
     }
     if (act === 6) {
@@ -3135,23 +3203,18 @@ class Component {
       this.astro.rotateZ(Math.sin(time * (Math.PI * 2 / 13) + 0.4) * (2 * DEG));
       return this.astro.quaternion.clone();
     }
-    // act 0 — Origin, the name reveal: "Lounge". The main 70 degree recline is applied HERE, at
-    // the root, rather than only at the hips/spine bones below — hips and spine are sibling
-    // bones on this rig (both children of a shared root joint, not a hips->spine chain), so a
-    // recline pitched only at the bone level would swing the pelvis and the torso independently
-    // around two different pivots and fold the figure at the waist instead of reclining it as a
-    // whole. Applying the shared 70 degrees once, at the root, means every downstream bone
-    // (hips' own branch and spine's own branch alike) inherits the same baseline recline for
-    // free; POSES[0]'s hips/spine offsets then only need to carry their own small further
-    // increments on top of that shared base.
+    // act 0 — Origin, the name reveal. Root attitude (fixed, no idle sine): yaw toward camera
+    // (a 0.35 rad three-quarter offset, not dead-on) plus a small Z roll, so the figure faces the
+    // viewer front-on with a slight tilt rather than square to the lens. No extra pitch here —
+    // an earlier version pitched the root back ~70 degrees to face the figure upward for a
+    // reclining read, which is exactly what the standing, front-on hero framing above removes.
     const toCam = this.camera.position.clone().sub(this.astro.position);
     toCam.y = 0;
     if (toCam.lengthSq() < 1e-6) toCam.set(0, 0, 1); else toCam.normalize();
-    const ang0 = 20 * DEG, ca0 = Math.cos(ang0), sa0 = Math.sin(ang0);
+    const ang0 = 0.35, ca0 = Math.cos(ang0), sa0 = Math.sin(ang0);
     const rd0 = new T.Vector3(toCam.x * ca0 - toCam.z * sa0, 0, toCam.x * sa0 + toCam.z * ca0);
     this.astroLookAtFront(this.astro.position.clone().add(rd0));
-    this.astro.rotateX(70 * DEG);
-    this.astro.rotateZ(8 * DEG + Math.sin(time * (Math.PI * 2 / 9) + 1.3) * (2 * DEG));
+    this.astro.rotateZ(0.14);
     return this.astro.quaternion.clone();
   }
 
@@ -3169,25 +3232,64 @@ class Component {
     const T = window.THREE;
     if (!this.rig) { this.applyProceduralPose(time); return; }
     let pose = this.POSES[this.act] || {};
-    // Waystation hop: arms and legs tuck in closer as the figure crosses the gap, then extend
-    // and relax back to the platform pose on arrival — a bell curve over the same 1200ms arc
-    // the hop translation itself uses, peaking exactly mid-flight.
-    if (this.act === 5 && this.nebHop) {
-      const hk = Math.min(1, (performance.now() - this.nebHop.t0) / 1200);
-      const tuck = Math.sin(Math.PI * hk);
-      if (tuck > 0.001) {
-        const merged = {};
-        Object.keys(pose).forEach(slot => { merged[slot] = Object.assign({}, pose[slot]); });
-        const addTuck = (slot, dz) => {
-          const base = merged[slot] || { x: 0, y: 0, z: 0 };
-          merged[slot] = { x: base.x || 0, y: base.y || 0, z: (base.z || 0) + dz * tuck };
-        };
-        addTuck('upperArmL', -0.45); addTuck('upperArmR', -0.45);
-        addTuck('foreArmL', -0.35); addTuck('foreArmR', -0.35);
-        addTuck('thighL', -0.45); addTuck('thighR', -0.45);
-        addTuck('shinL', -0.55); addTuck('shinR', -0.55);
-        pose = merged;
+    // Waystation hop: layers a physically-phased sequence on top of the standing pose — wind-up
+    // (crouch), push-off (the impulse), flight (loose tuck, toes point now that the feet have
+    // left the deck), landing (legs reach for the surface) and, after arrival, a brief recovery
+    // compression that eases back out. Each phase is a window built from this.smooth() the same
+    // way ov/hv/nv above build their camera windows, so adjacent phases hand off without a pop.
+    // Per the rig convention: thigh.z is hip flexion (positive = forward/up), shin.z is knee fold
+    // (negative = bent), upperArm.y is the mirrored abduct/swing axis, foot.x plantar-flexes.
+    if (this.act === 5 && (this.nebHop || this._nebLandT0)) {
+      const merged = {};
+      Object.keys(pose).forEach(slot => { merged[slot] = Object.assign({}, pose[slot]); });
+      let touched = false;
+      const add = (slot, dx, dy, dz, w) => {
+        if (w <= 0.0005) return;
+        touched = true;
+        const base = merged[slot] || { x: 0, y: 0, z: 0 };
+        merged[slot] = { x: (base.x || 0) + dx * w, y: (base.y || 0) + dy * w, z: (base.z || 0) + dz * w };
+      };
+      if (this.nebHop) {
+        const H = this.nebHop, el = performance.now() - H.t0, tt = el - H.windup;
+        const PUSH = 150, LAND = 200, FL = H.flight;
+        // Wind-up: crouch deepens through the 400ms hold, deepest right at the instant of launch
+        // (tt=0) — arms draw back at the same time.
+        const wu = this.smooth(tt, -H.windup, -60) - this.smooth(tt, -60, 0);
+        add('thighL', 0, 0, 0.55, wu); add('thighR', 0, 0, 0.55, wu);
+        add('shinL', 0, 0, -0.85, wu); add('shinR', 0, 0, -0.85, wu);
+        add('hips', 0.18, 0, 0, wu);
+        add('upperArmL', 0, 0.30, 0, wu); add('upperArmR', 0, -0.24, 0, wu);
+        // Push-off: the impulse — legs snap toward extension over the flight's first 150ms as
+        // the wind-up's crouch weight hands off, arms swing forward/up.
+        const po = this.smooth(tt, -60, 0) - this.smooth(tt, 0, PUSH);
+        add('thighL', 0, 0, -0.35, po); add('thighR', 0, 0, -0.35, po);
+        add('shinL', 0, 0, 0.30, po); add('shinR', 0, 0, 0.30, po);
+        add('upperArmL', 0, -0.55, 0, po); add('upperArmR', 0, 0.50, 0, po);
+        // Flight: a loose tuck, arms drift out for balance, toes point now that the feet are off
+        // the deck, and the torso leans slightly forward into the direction of travel.
+        const fl = Math.max(0, this.smooth(tt, PUSH, PUSH + 200) - this.smooth(tt, FL - LAND - 200, FL - LAND));
+        add('thighL', 0, 0, 0.30, fl); add('thighR', 0, 0, 0.30, fl);
+        add('shinL', 0, 0, -0.35, fl); add('shinR', 0, 0, -0.35, fl);
+        add('footL', 0.22, 0, 0, fl); add('footR', 0.22, 0, 0, fl);
+        add('upperArmL', 0, -0.15, 0, fl); add('upperArmR', 0, 0.15, 0, fl);
+        add('spine', 0.10, 0, 0, fl);
+        // Landing: legs extend down and forward reaching for the deck, arms come out and back.
+        const ld = this.smooth(tt, FL - LAND, FL - 20);
+        add('thighL', 0, 0, -0.10, ld); add('thighR', 0, 0, -0.10, ld);
+        add('shinL', 0, 0, 0.10, ld); add('shinR', 0, 0, 0.10, ld);
+        add('footL', -0.15, 0, 0, ld); add('footR', -0.15, 0, 0, ld);
+        add('upperArmL', 0, 0.20, 0, ld); add('upperArmR', 0, -0.18, 0, ld);
+      } else if (this._nebLandT0) {
+        // Recovery: knees absorb the landing with extra compression, right on arrival, then ease
+        // back to the standing pose over ~650ms — this is what sells the weight.
+        const rel = performance.now() - this._nebLandT0;
+        const rc = Math.max(0, 1 - rel / 650);
+        if (rc <= 0.0005) this._nebLandT0 = null;
+        add('thighL', 0, 0, 0.30, rc); add('thighR', 0, 0, 0.30, rc);
+        add('shinL', 0, 0, -0.45, rc); add('shinR', 0, 0, -0.45, rc);
+        add('hips', 0.08, 0, 0, rc);
       }
+      if (touched) pose = merged;
     }
     const slots = Object.keys(this.rig);
     if (this._poseActFor !== this.act) {
@@ -3206,8 +3308,9 @@ class Component {
       const isAxial = slot === 'spine' || slot === 'chest' || slot === 'neck' || slot === 'head';
       // 0.04-0.10 rad per bone (spine/head keep to the gentler end of that range so the torso
       // doesn't wobble); z carries the full amplitude and x/y are fractions of it, so z is the
-      // governing peak
-      const amp = isAxial ? 0.045 : 0.085;
+      // governing peak. Act 6 ("Settled" — the quietest pose) runs this at ~60% so the figure
+      // genuinely reads as having come to rest rather than still drifting at full amplitude.
+      const amp = (isAxial ? 0.045 : 0.085) * (this.act === 6 ? 0.6 : 1);
       // a distinct frequency and phase per bone (derived from its stable index) so no two limbs
       // ever move in lockstep — frequencies span a 5-11s period (2*PI/0.571..2*PI/1.257)
       const freq = 0.58 + (i % 7) * 0.095;
@@ -3596,10 +3699,16 @@ class Component {
       base = this.astroFixedAnchor(1).clone();
     } else if (this.act === 4) {
       base = this.astroFixedAnchor(4).clone();
+    } else if (this.act === 0) {
+      base = this.astroFixedAnchor(0).clone();
     } else base = this.pathAt(p);
-    // act zero rests where the launch left the figure, fading out across the first traverse
+    // The launch hands off into the reframed hero anchor: heroLift records how far above that
+    // anchor the ascent actually ended, then fades out over a fixed 1.4s regardless of scrolling
+    // — time-based, not scroll-progress-based, so the figure eases into the anchor (and the
+    // reframe actually takes effect) even if the visitor never scrolls away from act 0 at all.
     if (this.heroLift) {
-      const k = 1 - this.smooth(p, this.ANCHORS[0], this.ANCHORS[1]);
+      const hlk = Math.max(0, 1 - (now - (this._heroLiftT0 || 0)) / 1400);
+      const k = hlk * hlk * (3 - 2 * hlk);
       if (k > 0.001) base.add(this._hl.copy(this.heroLift).multiplyScalar(k));
       else this.heroLift = null;
     }
@@ -3700,6 +3809,10 @@ class Component {
     // Projects: the elevated hub view that keeps the whole ring and the figure in frame
     const hv = Math.max(0, this.smooth(p, 0.468, 0.522) - this.smooth(p, 0.578, 0.618));
     if (hv > 0.001 && this.hubView) this.camTarget.lerp(this.hubView, hv);
+    // Hero: lock to the fixed camPos/lookPt astroFixedAnchor(0) solved the reframe against —
+    // see the comment there for why this is required, not optional.
+    const hero0 = this.act === 0 ? 1 : 0;
+    if (hero0 > 0.001 && this._heroCamPos) this.camTarget.lerp(this._heroCamPos, hero0);
     // A wide shot slightly below the platforms looking up: the figure reads at roughly 8% of
     // viewport height, with the current deck, the next one and the gas backdrop all in view.
     const nv = Math.max(0, this.smooth(p, 0.60, 0.655) - this.smooth(p, 0.688, 0.722));
@@ -3754,6 +3867,7 @@ class Component {
     if (cv > 0.001) lookGoal.lerp(this.clusterLook, cv * 0.92);
     if (ov > 0.001) lookGoal.lerp(this.observerLook, ov * 0.85);
     if (hv > 0.001) lookGoal.lerp(this.hubCenter, hv * 0.9);
+    if (hero0 > 0.001 && this._heroLookPt) lookGoal.lerp(this._heroLookPt, hero0 * 0.85);
     if (nv > 0.001 && this.islands) {
       // Anchor the framing on the current island and the next one, then let the figure pull it
       // only slightly — so the figure drifts within frame instead of dragging the shot upward.
@@ -3779,7 +3893,27 @@ class Component {
       else lock = ease(nk);
     } else if (this.act === 4 && this.nav && this.nav.to > this.nav.from) lock = 1 - ease(nk);
     else if (this.act === 2 && this.nav && this.nav.to < this.nav.from) lock = 1 - ease(nk);
-    if (lock > 0.0005) {
+    // Signals <-> Waystation "departure-and-chase": the one transition that does something
+    // neither neighbouring act's own camera does. The camera holds dead still for the first 15%
+    // of the sweep — the astronaut pushes off and visibly shrinks into the distance — then
+    // accelerates hard over the next 25% to close the gap, then hands off to the normal follow
+    // for the remainder. nk runs 0->1 in wall-clock time regardless of travel direction, so this
+    // same code played on the reverse sweep (Waystation -> Signals) naturally plays backwards —
+    // no separate reverse-authored version needed. Gated on the exact anchor pair so it never
+    // fires for any other boundary, and never touches camTarget/camLook or any act's own framing
+    // logic above — only the final camera.position/lookAt output during these two sweeps.
+    const boundary45 = this.nav && ((this.nav.from === this.ANCHORS[4] && this.nav.to === this.ANCHORS[5]) ||
+                                     (this.nav.from === this.ANCHORS[5] && this.nav.to === this.ANCHORS[4]));
+    let chase = 0;
+    if (boundary45) {
+      if (nk < 0.15) chase = 1;
+      else if (nk < 0.40) chase = 1 - ease((nk - 0.15) / 0.25);
+    }
+    if (chase > 0.0005) {
+      if (this._chaseNavT0 !== this.nav.t0) { this._chaseFrom = this._free.clone(); this._chaseNavT0 = this.nav.t0; }
+      this.camera.position.copy(this._free).lerp(this._chaseFrom, chase);
+      this.camera.lookAt(this.camLook);
+    } else if (lock > 0.0005) {
       this.camera.position.copy(this._free).lerp(this.EXP_CAM, lock);
       this.camera.lookAt(this.camLook.clone().lerp(this.EXP_LOOK, lock));
     } else {
@@ -3830,6 +3964,12 @@ class Component {
     // ambient drops away in the waystation act so surfaces facing away from the key light and
     // the deck strips fall properly dark instead of reading flat
     this.ambient.intensity = (0.45 + 0.75 * arc) * rel * (1 - 0.62 * this.win(p, 0.545, 0.735, 0.075, 0.075));
+    // dedicated astronaut light (see loadAstronautModel): eased toward its act 1 target rather
+    // than switched, so it never brightens the figure the instant act 1 becomes current
+    if (this.astroLight) {
+      const astroLightTarget = this.act === 1 ? 2.4 : 0;
+      this.astroLight.intensity += (astroLightTarget - this.astroLight.intensity) * 0.06;
+    }
     this.starsNear.rotation.y = p * 0.06;
     this.starsMid.rotation.y = p * 0.035;
     this.starsFar.rotation.y = p * 0.015;
@@ -4893,13 +5033,14 @@ class Component {
     if (this.trail) this.trail.visible = true;
     if (this.tether) this.tether.visible = true;
     this.p = this.anchorFor(0, 0); this.pTarget = this.p;
-    // Continuous handoff. The ascent's final transform IS the hero pose: heroLift records how
-    // far above the path the figure actually ended up, and the act system adopts that as act
-    // zero's rest position rather than pulling it back down to a predefined spot. introFrame
-    // stops writing the transform the moment introActive clears, so only one system ever owns
-    // it — the coast below just decelerates the velocity the launch left behind.
-    this.heroLift = this.astro.position.clone().sub(this.pathAt(this.p));
+    // Continuous handoff. The ascent's final transform IS the starting point: heroLift records
+    // how far the figure actually ended up from the reframed hero anchor, then eases out over a
+    // fixed 1.4s (see the heroLift block in tick()) so it settles into that anchor shortly after
+    // landing rather than only while scrolling away. introFrame stops writing the transform the
+    // moment introActive clears, so only one system ever owns it.
+    this.heroLift = this.astro.position.clone().sub(this.astroFixedAnchor(0));
     this.heroLift.y += Math.max(0, (this._riseV || 0)) * 0.34;   // residual rise carries a little
+    this._heroLiftT0 = performance.now();
     this._hl = new (window.THREE.Vector3)();
     this._free.copy(this.camera.position);
     this.camTarget.copy(this.camera.position);
@@ -6594,34 +6735,66 @@ LOGS = [
 
   nebIslandHover(i) {
     const T = window.THREE, I = this.islands[Math.max(0, Math.min(2, i))];
-    if (!I.home) I.home = I.grp.position.clone();
-    return I.home.clone().add(new T.Vector3(-I.size * 0.42, I.size * 0.66, I.size * 0.5));
+    // Stand ON the deck, tracking its live bob/drift (I.grp.position — the islands move every
+    // frame, see the deck-bob code below) rather than the one-time I.home snapshot the camera
+    // framing elsewhere uses. Deck top = the plate's own centre (I.grp.position.y) plus half its
+    // thickness (TH, the same size*0.075 the plate mesh itself is built with); the astronaut's
+    // root sits on its own bounding-box centre (see loadAstronautModel), so standing on that
+    // surface means lifting the root by half the figure's CURRENT world height — measured live
+    // off the actual mesh (which already reflects the waystation act's nebScale inflation)
+    // rather than a hardcoded constant.
+    const TH = I.size * 0.075;
+    const deckTop = I.grp.position.y + TH / 2;
+    const bb = new T.Box3().setFromObject(this.astro);
+    const figH = Math.max(0.01, bb.max.y - bb.min.y);
+    return new T.Vector3(I.grp.position.x, deckTop + figH / 2, I.grp.position.z)
+      .add(new T.Vector3(-I.size * 0.42, 0, I.size * 0.5));
   }
 
-  // hovers above the current island; during a hop, a slow low-gravity arc across the gap
+  // Hovers above (now: stands on) the current island. During a hop: static through the wind-up
+  // (the figure stays put and turns to face the destination — see astroOrientFor), then a real
+  // ballistic arc across the gap once the flight starts.
   nebAstroPos(now) {
     if (!this.islands) return this.nebRest.clone();
     if (this.nebHop) {
-      const k = Math.min(1, (now - this.nebHop.t0) / 1200);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      const a = this.nebIslandHover(this.nebHop.from), b = this.nebIslandHover(this.nebHop.to);
-      const p = a.clone().lerp(b, e);
-      p.y += Math.sin(Math.PI * k) * (7.5 + a.distanceTo(b) * 0.06);
-      if (k >= 1) { this.nebSub = this.nebHop.to; this.nebHop = null; }
-      return p;
+      const H = this.nebHop, el = now - H.t0;
+      const a = this.nebIslandHover(H.from), b = this.nebIslandHover(H.to);
+      if (el < H.windup) return a.clone();
+      const ft = Math.min(1, (el - H.windup) / H.flight);
+      // Horizontal: linear in time — nothing accelerates a body sideways in freefall.
+      const pos = a.clone().lerp(b, ft);
+      // Vertical: a genuine v0*t - 0.5*g*t^2 arc, not an eased curve — added on top of the linear
+      // interpolation above so it still lands level with the destination even when the two decks
+      // sit at different heights. v0/g are solved from a target apex height so the arc peaks
+      // exactly at the flight's midpoint; g is kept low ("lunar") so the figure hangs visibly
+      // near the top instead of the old symmetric ease, which floated unnaturally at both ends.
+      const T = H.flight / 1000;
+      const apexH = 9 + a.distanceTo(b) * 0.08;
+      const g = 8 * apexH / (T * T), v0 = g * T / 2;
+      const tS = Math.min(T, (el - H.windup) / 1000);
+      pos.y += v0 * tS - 0.5 * g * tS * tS;
+      return pos;
     }
     return this.nebIslandHover(this.nebSub);
   }
 
   // a gesture hops to the next island; only past the third does it leave the act
   nebHopTo(next) {
-    this.nebHop = { from: this.nebSub, to: next, t0: performance.now() };
+    // Direction from the current island to the target, horizontal only — astroOrientFor's act 5
+    // branch turns the figure to face this during the wind-up, before departure.
+    const T = window.THREE;
+    const dir = this.nebIslandHover(next).sub(this.nebIslandHover(this.nebSub)).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1); else dir.normalize();
+    const WINDUP = 400, FLIGHT = 1200;
+    this.nebHop = { from: this.nebSub, to: next, t0: performance.now(), windup: WINDUP, flight: FLIGHT, dir };
     this.locked = true; this.ready = false;
     this.islands[next].arrT0 = 0;
+    // lock covers the wind-up AND the flight; recovery plays out afterward, unlocked
     this.cpTimers.push(setTimeout(() => {
       this.nebSub = next; this.nebHop = null;
+      this._nebLandT0 = performance.now();
       this.locked = false; this.armRest();
-    }, 1200));
+    }, WINDUP + FLIGHT));
   }
 
   advance(dir) {
