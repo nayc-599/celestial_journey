@@ -734,3 +734,31 @@ reports. Origin at 4x CPU is still clean (worst 27.8 ms).
 before the next act's warm-up has drained, first-use shader compiles land inside the transition
 (up to about 40 ms measured). The walking cycle is plausible, not measured data.
 
+
+## Phase 16: the look (chest light, selective bloom, grade, vignette, grain)
+
+Scope was cut down by request: the matter upgrades (realistic planets, ringed planet, platforms) were skipped, and so was the optional depth of field. Nothing about any object's geometry, texture or material changed.
+
+**What was added**
+
+- **Chest light.** No new light: the existing act light (origin star, then cluster core, then nothing) now takes a third role after the cluster. Amber `#ffa94a`, placed just in front of the chest, reach 5 × the astronaut's scale, intensity 2.6 pulsing ±28% with the beat. In transition 6 it rides the beat to the planet (reach grows to 90 units so the inner rings catch it) and returns. Light count is unchanged, so no lit shader was recompiled.
+- **Post chain** (`renderFrame()`, own passes, no library): scene into a 4× multisampled target; solid meshes drawn again depth-only at half resolution; the signal layer (layer 1) drawn on top of that depth; two blur levels (quarter and eighth resolution); one final pass that adds the bloom, grades (indigo shadows, warm highlights, blacks lifted by about 2/255), vignettes (up to 20% at the corners) and adds grain (±1.8/255, re-seeded each frame, frozen under reduced motion). WebGL1 falls back to drawing direct with no post.
+- **Signal layer:** every line object (pulse line, rings, tunnels, timeline, constellation, tether, keypoint skeletons), the thin orbit rings in Projects, the chest patch and its sprite, the beat and its wave, the gait tunnel's lines, dots and labels. The astronaut's soft trail points, glow sprites, stars and the ringed planet's bands are not on it and do not bloom. DOM labels and the HUD are outside the canvas and are untouched.
+- **Adaptive quality** now steps: grain off → bloom at quarter resolution → pixel ratio steps as before. Same rule as before: never while anything is moving.
+
+**Cost (M4 Pro, 1440×900 @2x; integrated graphics not available to test)**
+
+| | Before | After |
+|---|---|---|
+| True frame cost at rest, uncapped avg | 0.65–1.48 ms | 0.95–2.4 ms |
+| Draw calls at rest (whole frame, all passes) | 18–140 | 33–177 |
+| Worst frame at rest, capped | 19–21 ms | 19.4–20.6 ms (Origin 29.8 while acts build) |
+| Worst frame in a transition, capped | 20–21 ms | 19.5–20.4 ms |
+| Worst frame, 4× slower CPU | 25–28 ms | 26.5 ms |
+| Frames over 33 ms | 0 | 0 |
+
+Draw-call and triangle counts are now for the whole frame (the counters used to reset per pass). Triangles roughly double because solid meshes are drawn a second time, depth-only, at a quarter of the pixels.
+
+**Checks:** `transitions.mjs log 3 4 5 6` unchanged from Phase 15 (no backward step except the Phase 13 pull-back, worst frame 20.7 ms); `input.mjs` and `isolation.mjs` pass.
+
+**Shots:** `reference/look/act-N-<name>-before.png`, `-after.png` and `-side-by-side.jpg`. The "before" set was rendered from the Phase 15 commit with the same harness, because the Phase 11 shots predate the Skills re-framing and would not line up; the look of that build is the Phase 11 look.

@@ -4776,10 +4776,15 @@ class Component {
     else { Q.slow = 0; Q.fast = 0; }
     if (moving) return;
     let idx = Q.idx;
-    if (Q.slow > 2000 && idx < floorIdx) {
+    // the look gives way first: grain goes, then the bloom drops to quarter resolution, and only
+    // then the pixel ratio. (Depth of field would go before either; there is none.) Coming back
+    // it is the reverse. None of this runs while anything is moving.
+    if (Q.slow > 2000 && (Q.fx || 0) < 2) { Q.fx = (Q.fx || 0) + 1; Q.slow = 0; Q.fast = 0; }
+    else if (Q.slow > 2000 && idx < floorIdx) {
       idx++; Q.slow = 0; Q.fast = 0;
       if (now - Q.lastUp < 10000) Q.holdUntil = now + 60000;
     } else if (Q.fast > 5000 && idx > 0 && now > Q.holdUntil) { idx--; Q.fast = 0; Q.slow = 0; Q.lastUp = now; }
+    else if (Q.fast > 5000 && idx === 0 && Q.fx > 0 && now > Q.holdUntil) { Q.fx--; Q.fast = 0; Q.slow = 0; Q.lastUp = now; }
     if (idx > floorIdx) idx = floorIdx;                    // entering Projects / Experience below the floor
     if (idx !== Q.idx) {
       Q.idx = idx;
@@ -4806,7 +4811,7 @@ class Component {
     const dt = Math.min(0.05, rawMs / 1000); this.lastFrame = now; this._lastDt = rawMs / 1000;
     if (!calmShot && rawMs > 0) this.adaptQuality(rawMs, now);
     const T = window.THREE, time = (now - this.t0) / 1000;
-    if (this.introActive) { this.introFrame(time, dt); this.renderer.render(this.scene, this.camera); return; }
+    if (this.introActive) { this.introFrame(time, dt); this.renderFrame(); return; }
     this._time = time;
     // build the transition pieces while resting in Observer and draw them once, all but
     // invisible, so their shaders exist before any transition needs them
@@ -5052,6 +5057,18 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       } else {
         AL.position.set(0, 0, 0); AL.color.copy(this._lightOriginCol); AL.distance = 150;
         AL.intensity = 5.5 * ob * (1 - this.smooth(p, 0.235, 0.255));
+      }
+      // past the cluster the same light becomes the chest light: amber, at the chest, reaching
+      // about five figure-heights, pulsing with the beat. In transition 6 it rides the beat out
+      // to the planet and back, so the rings catch it when the beat arrives.
+      const CH = this.chest, cw = CH ? CH.on * this.smooth(p, 0.312, 0.326) : 0;
+      if (cw > 0.002) {
+        const sc = this._as || 1, BL = this.tr && this.tr.k === 6 ? this._beatL : null, bw = BL ? BL.w : 0;
+        CH.holder.getWorldPosition(AL.position).add(tv().set(0, 0.05 * sc, 0.5 * sc * (this._astroFrontSign || 1)).applyQuaternion(this.astro.quaternion));
+        if (bw > 0.001) AL.position.lerp(BL.pos, bw);
+        AL.color.copy(this._lightChestCol || (this._lightChestCol = new THREE.Color(0xffa94a)));
+        AL.distance = 5 * sc + (BL ? BL.reach : 0) * bw;
+        AL.intensity = (2.6 + 3.4 * bw) * cw * (0.72 + 0.28 * this.beatAt(time));
       }
     }
     {
@@ -5460,7 +5477,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     if (!this._hintsRetired) { this._hintsRetired = true; this.retireStaticHints(); }
     this.updateCursorHint();
     if (this._warmQ && !this.nav && !this.jumping && !this.tr) this.warmStep();
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     this.poseOverlay(dt);
     this.syncTick(now, dt);
     if (this.suit) this.suitAudioTick(time);
@@ -5549,7 +5566,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     if (!done) return false;
     this._buildGen[i] = null;
     if (i === 4 && !this._propsBuilt) { this._propsBuilt = true; this._buildGen[i] = (function* () {})(); this.buildProps.apply(this, this._propArgs); this.fitHub(); return false; }
-    this.built[i] = true;
+    this.built[i] = true; this._sigDirty = true;
     if (i === 4 && !this.gait && !this._gaitGen && this.rig) { this._gaitGen = this.gaitBake(); const self = this; this.addJob((function* () {
       while (self._gaitGen && !self._gaitGen.next().done) yield;
       self._gaitGen = null;
@@ -7573,11 +7590,142 @@ LOGS = [
     if (this.nextRef.current) { this.nextRef.current.style.opacity = v ? '1' : '0'; this.nextRef.current.style.pointerEvents = v ? 'auto' : 'none'; }
   }
 
+  // ── The look: one post-processing chain over the WebGL canvas ─────────────────────────────
+  // Everything drawn is matter or signal. Signal objects (lines, orbits, tunnels, the chest
+  // light's glow) are also on layer 1, and only that layer blooms: it is drawn again at half
+  // resolution behind a depth-only pass of the whole scene, blurred, and added back. Then one
+  // full-screen pass grades the frame (cooler shadows, warmer highlights, blacks lifted a
+  // touch), vignettes it and adds a very low animated grain.
+  // Marks the instrument-drawn objects under root as signal. Lines always are; so are thin
+  // additive rings. Anything else is tagged where it is made (see sig()).
+  sig(o) { if (o) o.layers.enable(1); return o; }
+  markSignal(root) {
+    if (!root) return;
+    root.traverse(o => {
+      if (o.isLine) { o.layers.enable(1); return; }
+      const g = o.geometry, m = o.material;
+      if (o.isMesh && g && g.type === 'RingGeometry' && m && m.blending === window.THREE.AdditiveBlending && g.parameters && g.parameters.outerRadius - g.parameters.innerRadius < 0.06 * g.parameters.outerRadius) o.layers.enable(1);
+    });
+  }
+  sigSweep() {
+    this._sigDirty = false;
+    this.markSignal(this.scene);
+    // layer 2: what can hide signal. Only solid meshes lay down depth for the bloom pass.
+    this.scene.traverse(o => { const m = o.material; if (o.isMesh && m && !Array.isArray(m) && !m.transparent && m.depthWrite && m.depthTest && m.colorWrite) o.layers.enable(2); });
+    const C = this.chest, G = this.gaitT;
+    [this.trBeat, this.trWave, C && C.patch, C && C.spr, G && G.objs[0], G && G.objs[1], G && G.objs[3]].forEach(o => { if (o) o.layers.enable(1); });
+    // lights are seen by both passes, so the light set (and every lit program) is the same in each
+    [this.ambient, this.keyLight, this.actLight, this.travelLight, this.derelictLight].forEach(o => { if (o) { o.layers.enable(1); o.layers.enable(2); } });
+    this._sigN = (this._sigN || 0) + 1;
+  }
+  postInit() {
+    this._sigDirty = true;
+    const T = window.THREE, r = this.renderer;
+    if (!r.capabilities.isWebGL2 || !T.WebGLMultisampleRenderTarget) { this.post = null; return; }   // no cheap anti-aliased target: draw direct
+    const opt = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, stencilBuffer: false, generateMipmaps: false };
+    const P = this.post = { w: 0, h: 0, bw: 0, div: 2, size: new T.Vector2(), black: new T.Color(0x000000), keep: new T.Color() };
+    P.main = new T.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, opt)); P.main.samples = 4;
+    P.src = new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, opt));
+    P.a1 = new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: false }, opt)); P.b1 = P.a1.clone();
+    P.a2 = P.a1.clone(); P.b2 = P.a1.clone();
+    r.info.autoReset = false;                    // a frame is several passes now: renderFrame() resets the counters once
+    P.cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    P.quad = new T.Mesh(new T.PlaneGeometry(2, 2), null); P.quad.frustumCulled = false;
+    P.scene = new T.Scene(); P.scene.add(P.quad); P.scene.autoUpdate = false;
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    P.blur = new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tD: { value: null }, uDir: { value: new T.Vector2() } }, vertexShader: vs,
+      fragmentShader: ['uniform sampler2D tD; uniform vec2 uDir; varying vec2 vUv;', 'void main(){',
+        '  vec3 c = texture2D(tD, vUv).rgb * 0.227027;',
+        '  c += (texture2D(tD, vUv + uDir * 1.384615).rgb + texture2D(tD, vUv - uDir * 1.384615).rgb) * 0.316216;',
+        '  c += (texture2D(tD, vUv + uDir * 3.230769).rgb + texture2D(tD, vUv - uDir * 3.230769).rgb) * 0.070270;',
+        '  gl_FragColor = vec4(c, 1.0); }'].join('\n') });
+    P.out = new T.ShaderMaterial({ depthTest: false, depthWrite: false,
+      uniforms: { tD: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0 }, uGrain: { value: 0.014 }, uSeed: { value: 0 }, uAsp: { value: 1 } }, vertexShader: vs,
+      fragmentShader: ['uniform sampler2D tD; uniform sampler2D tB1; uniform sampler2D tB2; uniform float uBloom; uniform float uGrain; uniform float uSeed; uniform float uAsp; varying vec2 vUv;',
+        'float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
+        'void main(){',
+        '  vec3 c = texture2D(tD, vUv).rgb;',
+        '  if (uBloom > 0.0) c += (texture2D(tB1, vUv).rgb * 0.62 + texture2D(tB2, vUv).rgb * 0.5) * uBloom;',
+        // grade: indigo into the shadows, warmth into the highlights, blacks not quite black
+        '  float l = dot(c, vec3(0.299, 0.587, 0.114));',
+        '  c *= mix(vec3(0.93, 0.965, 1.075), vec3(1.045, 1.0, 0.935), smoothstep(0.04, 0.7, l));',
+        '  c = c * 0.988 + vec3(0.0085, 0.0085, 0.0145);',
+        '  vec2 d = (vUv - 0.5) * vec2(min(uAsp, 1.9) / 1.6, 1.0);',
+        '  c *= 1.0 - 0.2 * smoothstep(0.42, 0.98, length(d));',
+        '  c += (h(gl_FragCoord.xy + uSeed) - 0.5) * uGrain;',
+        '  gl_FragColor = vec4(c, 1.0); }'].join('\n') });
+  }
+  // true while any signal object would actually be drawn (itself and every ancestor visible)
+  signalLive() {
+    const L = this._sigList;
+    if (!L || this._sigN !== this._sigStamp) {
+      const out = this._sigList = []; this._sigStamp = this._sigN;
+      this.scene.traverse(o => { if ((o.layers.mask & 2) && (o.isLine || o.isMesh || o.isPoints || o.isSprite)) out.push(o); });
+      return this.signalLive();
+    }
+    for (let i = 0; i < L.length; i++) {
+      let o = L[i], ok = true;
+      const m = o.material;
+      if (m && !m.uniforms && m.opacity !== undefined && m.opacity <= 0.004) continue;
+      while (o) { if (!o.visible) { ok = false; break; } o = o.parent; }
+      if (ok) return true;
+    }
+    return false;
+  }
+  renderFrame() {
+    const T = window.THREE, r = this.renderer, P = this.post, S = this.scene, C = this.camera;
+    if (P === undefined) { this.postInit(); return this.renderFrame(); }
+    if (!P) { r.render(S, C); return; }
+    if (this._sigDirty) this.sigSweep();
+    r.info.reset();
+    r.getDrawingBufferSize(P.size);
+    const w = P.size.x, h = P.size.y, Q = this.quality || {}, div = (Q.fx || 0) >= 2 ? 4 : 2;
+    if (w !== P.w || h !== P.h || div !== P.div) {
+      P.w = w; P.h = h; P.div = div;
+      const bw = Math.max(2, Math.round(w / div)), bh = Math.max(2, Math.round(h / div));
+      P.main.setSize(w, h); P.src.setSize(bw, bh);
+      P.a1.setSize(Math.max(2, bw >> 1), Math.max(2, bh >> 1)); P.b1.setSize(Math.max(2, bw >> 1), Math.max(2, bh >> 1));
+      P.a2.setSize(Math.max(2, bw >> 2), Math.max(2, bh >> 2)); P.b2.setSize(Math.max(2, bw >> 2), Math.max(2, bh >> 2));
+    }
+    // 1. the frame itself
+    r.setRenderTarget(P.main); r.render(S, C);
+    // 2. signal only, half resolution: the solid meshes lay down depth with colour writes
+    // locked off (so matter hides what is behind it and never glows), then layer 1 draws
+    const live = this.signalLive();
+    if (live) {
+      const cb = r.state.buffers.color, fog = S.fog, fc = fog ? P.keep.copy(fog.color) : null, ac = r.autoClear, ca = r.getClearAlpha();
+      const cc = P.keepC || (P.keepC = new T.Color()); r.getClearColor(cc);
+      r.setRenderTarget(P.src); r.setClearColor(P.black, 1); r.clear();
+      r.autoClear = false;
+      cb.setMask(false); cb.setLocked(true);
+      C.layers.set(2); r.render(S, C);
+      cb.setLocked(false); cb.setMask(true);
+      if (fog) fog.color.copy(P.black);                 // distant signal fades to nothing, not to the backdrop colour
+      C.layers.set(1); r.render(S, C); C.layers.set(0);
+      if (fog) fog.color.copy(fc);
+      r.autoClear = ac; r.setClearColor(cc, ca);
+      // 3. two blur levels
+      const pass = (mat, to) => { P.quad.material = mat; r.setRenderTarget(to); r.render(P.scene, P.cam); };
+      const B = P.blur.uniforms;
+      B.tD.value = P.src.texture; B.uDir.value.set(1 / P.src.width, 0); pass(P.blur, P.a1);
+      B.tD.value = P.a1.texture; B.uDir.value.set(0, 1 / P.a1.height); pass(P.blur, P.b1);
+      B.tD.value = P.b1.texture; B.uDir.value.set(1 / P.b1.width, 0); pass(P.blur, P.a2);
+      B.tD.value = P.a2.texture; B.uDir.value.set(0, 1 / P.a2.height); pass(P.blur, P.b2);
+    }
+    // 4. grade, vignette and grain, to the screen
+    const O = P.out.uniforms;
+    O.tD.value = P.main.texture; O.tB1.value = P.b1.texture; O.tB2.value = P.b2.texture;
+    O.uBloom.value = live ? 1.9 : 0; O.uAsp.value = w / h;
+    O.uGrain.value = (Q.fx || 0) >= 1 ? 0 : 0.014;
+    if (!this.reducedMotion) O.uSeed.value = (O.uSeed.value + 17.13) % 289;
+    P.quad.material = P.out; r.setRenderTarget(null); r.render(P.scene, P.cam);
+  }
+
   // Renders one fresh frame and returns it as a PNG data URL. Needed because the context does
   // not preserve its drawing buffer, so anything capturing the page sees an empty 3D canvas.
   snap() {
     if (!this.renderer) return null;
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     return this.renderer.domElement.toDataURL('image/png');
   }
 
@@ -7812,6 +7960,7 @@ LOGS = [
 
   // ── one-time objects: scratch maths, the chest light, the transit lines, the HUD pieces ──
   trInit() {
+    this._sigDirty = true;
     const T = window.THREE;
     const S = this._trS = { zero: new T.Vector3(), up: new T.Vector3(0, 1, 0), m: new T.Matrix4(), e: new T.Euler(0, 0, 0, 'YXZ'),
       f1: new T.Vector3(), v1: new T.Vector3(), v2: new T.Vector3(), v3: new T.Vector3(), v4: new T.Vector3(), v5: new T.Vector3(),
@@ -7936,7 +8085,7 @@ LOGS = [
     const spr = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex(1), color: 0xffc27c, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
     spr.position.z = 0.03 * (this._astroFrontSign || 1);
     holder.add(patch); holder.add(spr); holder.visible = false;
-    this.chest = { holder: holder, patch: patch, spr: spr, on: 0, size: 1 };
+    this.chest = { holder: holder, patch: patch, spr: spr, on: 0, size: 1 }; this._sigDirty = true;
   }
 
   chestUpdate(time) {
@@ -8337,6 +8486,7 @@ LOGS = [
   // (lines, keypoints, footage, labels: four draw calls for the whole tunnel). Each vertex
   // carries its frame index; the shader places it, scales it for the exit and fades it.
   gaitTunnelBuild() {
+    this._sigDirty = true;
     if (this.gaitT || !this.gait || !this.trGroup) return;
     const T = window.THREE, G = this.gait, N = this.GAIT_N, W = 19, H = 11.5, SH = 8.4, SW = SH * 240 / 320;
     const sx0 = -W / 2 + (W / 3 - SW) / 2, sy0 = -H / 2 + 0.85;
@@ -8670,6 +8820,7 @@ LOGS = [
       const bo = s(q, 0.24, 0.26) * (1 - s(q, 0.575, 0.6));
       this.trBeat.visible = bo > 0.004;
       if (this.trBeat.visible) { this.trBeat.position.copy(bp); this.trBeat.material.opacity = bo; this.trBeat.scale.setScalar(1.1 + 0.02 * bp.distanceTo(C.position)); }
+      { const BL = this._beatL || (this._beatL = { pos: new T.Vector3(), w: 0, reach: 0 }); BL.pos.copy(bp); BL.w = s(q, 0.24, 0.3) * (1 - s(q, 0.7, 0.9)); BL.reach = 30 + 60 * s(q, 0.5, 0.7); }
       const lf = s(q, 0.24, 0.27) * (1 - s(q, 0.62, 0.86));
       const n = 60; lineN = n;
       this.lineSet(L, n, (i, o) => o.copy(tr.chest0).lerp(bp, i / (n - 1)), lf);
