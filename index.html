@@ -180,15 +180,15 @@ a:hover { color:#ffd39b; }
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">CW-02</div>
       <div style="margin-top:6px; font-family:Sora, sans-serif; font-size:17px; letter-spacing:-0.02em; color:#f7f6f3;">Data Visualisation</div>
     </div>
-    <div data-bias="up" data-bias-x="left" data-anchor="edu3" data-range="0.258,0.302" data-align="center" style="position:absolute; text-align:center;">
+    <div data-bias="up" data-bias-x="-84" data-anchor="edu3" data-range="0.258,0.302" data-align="center" style="position:absolute; text-align:center;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">AWARD</div>
-      <div style="margin-top:6px; font-family:Sora, sans-serif; font-size:17px; letter-spacing:-0.02em; color:#f7f6f3;">Women in IT Scholarship 2025</div>
+      <div style="margin-top:6px; font-family:Sora, sans-serif; font-size:17px; letter-spacing:-0.02em; color:#f7f6f3;">Women in IT<br>Scholarship 2025</div>
     </div>
     <div data-bias="down" data-bias-x="left" data-anchor="edu4" data-range="0.268,0.302" data-align="center" style="position:absolute; text-align:center;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">AWARD</div>
       <div style="margin-top:6px; font-family:Sora, sans-serif; font-size:17px; letter-spacing:-0.02em; color:#f7f6f3;">UniHack 2026 First Timer Prize</div>
     </div>
-    <div data-bias="up" data-bias-x="left" data-anchor="soc1" data-range="0.274,0.302" data-align="center" style="position:absolute; text-align:center;">
+    <div data-bias="up" data-bias-x="60" data-anchor="soc1" data-range="0.274,0.302" data-align="center" style="position:absolute; text-align:center;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(127,212,255,0.9);">SOCIETY</div>
       <div style="margin-top:6px; font-family:Sora, sans-serif; font-size:17px; letter-spacing:-0.02em; color:#f7f6f3;">Monash Deep Neuron<br>Assistant Technical Lead</div>
     </div>
@@ -1014,7 +1014,7 @@ class Component {
       o.el.style.textShadow = '0 0 4px rgba(0,0,0,0.6), 0 0 10px rgba(0,0,0,0.45)';
       const b = o.el.getAttribute('data-bias'), bx = o.el.getAttribute('data-bias-x');
       o.biasY = b === 'up' ? -62 : (b === 'down' ? 62 : 0);
-      o.biasX = bx === 'right' ? 108 : (bx === 'left' ? -108 : 0);
+      o.biasX = bx === 'right' ? 108 : (bx === 'left' ? -108 : (+bx || 0));
     });
     this.buildHub();
   }
@@ -1979,7 +1979,8 @@ class Component {
     // ── Per-act builders. Each act's objects are built by its own generator, run in idle
     // slices after the first frame (see buildAhead), or to completion when an act is needed now.
     // layout the rest of the journey reads before the acts themselves exist
-    this.clusterCenter = new T.Vector3(48, 9.8, -47);
+    // Phase 23: the whole cluster sits 10 to the right of where it was; the camera has not moved
+    this.clusterCenter = new T.Vector3(58, 9.8, -47);
     this.nebulaCenter = this.pathAt(0.665).clone();
     this.planetPos = new T.Vector3().fromArray(sh([261, 12, -194], 6));
     const BUILD = this._builders = []; this._buildGen = [];
@@ -2029,7 +2030,8 @@ class Component {
       const gl = sprite(0xffd07a, 8.4, 0); g.add(gl); g.userData.glow = gl;
       AG(2).add(g); return g;
     });
-    this.socGroups = [[-12.2, 8.8, 4.2], [12.8, -8.8, -4.2]].map((o, k) => {
+    // the first group sits closer in than it used to, so none of its stars reach the heading's column
+    this.socGroups = [[-6.4, 8.8, 4.2], [12.8, -8.8, -4.2]].map((o, k) => {
       const g = new T.Group(); g.position.copy(C).add(new T.Vector3().fromArray(o));
       const glows = [];
       const n = k === 0 ? 4 : 3;
@@ -2049,14 +2051,14 @@ class Component {
     // slingshot — a tight hyperbolic pass, entering slow and leaving fast
     this.slingCurve = new T.CatmullRomCurve3([
       [-26, 2.6, -16], [-16, 1.8, -9], [-9, 1.0, -3], [-4.4, 0.3, 2.6], [1.0, -0.4, 5.6],
-      [6.0, -0.2, 3.0], [10.5, 0.4, 0.4], [14.0, 1.0, -2.0], [16.6, 1.6, -3.6]
+      [4.6, -0.2, 3.0], [7.6, 0.4, 0.4], [9.9, 1.0, -2.0], [11.6, 1.6, -3.6]
     ].map(o => C.clone().add(new T.Vector3().fromArray(o))));
     this.slingExit = this.slingCurve.getPointAt(1).clone();
     // rest framing for the cluster: whole swarm, both societies and the exiting figure in one shot
     // framed so the cluster and its labelled stars fill ~68% of the smaller dimension
     // centred on the whole arrangement so the empty margin balances above and below
-    this.clusterView = C.clone().add(new T.Vector3(3, 2.5, 44));
-    this.clusterLook = C.clone().add(new T.Vector3(1.5, 0, 0));
+    this.clusterView = C.clone().add(new T.Vector3(-7, 2.5, 44));
+    this.clusterLook = C.clone().add(new T.Vector3(-8.5, 0, 0));
 
     };
     BUILD[3] = function* () {
@@ -8310,7 +8312,7 @@ LOGS = [
     const swingEnd = this.orbitAt(tr, tr.pitchS, tr.yawB, new T.Vector3());
     tr.qEnd = new T.Quaternion().setFromEuler(new T.Euler(tr.pitchS, tr.yawB, 0, 'YXZ'));
     tr.camCurve = new T.CatmullRomCurve3([swingEnd, new T.Vector3(38, 17, -25), B.cam.clone()], false, 'centripetal');
-    tr.astCurve = new T.CatmullRomCurve3([tr.grab.clone(), new T.Vector3(36, 12, -49), new T.Vector3(48, 14, -53), B.astro.clone()], false, 'centripetal');
+    tr.astCurve = new T.CatmullRomCurve3([tr.grab.clone(), new T.Vector3(46, 12, -49), new T.Vector3(58, 14, -53), B.astro.clone()], false, 'centripetal');
     tr.prof = this.profile(0.2, 1.6);
     tr.qFace = new T.Quaternion();
   }
@@ -8331,7 +8333,9 @@ LOGS = [
     tr.t0 = t0;
     // The pulse tunnel: a straight tube of rings on the line the camera travels, starting a little
     // past the cluster and ending well before the timeline.
-    const N = this.TUN_N, gapR = 5.5, z0 = tr.p1.z - 4, z1 = z0 - gapR * (N - 1);
+    // (Phase 23: the star now sits 15 to the right of that line, so the tube starts 12 past the
+    // star instead of 4 and its rings close up from 5.5 to 5.1 apart; it ends where it did)
+    const N = this.TUN_N, gapR = 5.1, z0 = tr.p1.z - 12, z1 = z0 - gapR * (N - 1);
     const axis = (z, o) => { const kz = (z - A.cam.z) / (B.cam.z - A.cam.z); return o.set(A.cam.x + (B.cam.x - A.cam.x) * kz, A.cam.y + (B.cam.y - A.cam.y) * kz, z); };
     const d = B.cam.clone().sub(A.cam).normalize(), U = this.tunU;
     tr.tun = { c0: axis(z0, new T.Vector3()), d: d, gap: gapR / Math.abs(d.z), n: N };
@@ -8340,6 +8344,8 @@ LOGS = [
     // The figure flies from the star onto that line, straight down the middle of the tunnel, out
     // through the far end, and only then curves left onto the start of the timeline.
     const P = [tr.p1.clone()];
+    // one waypoint halfway across, so it swings onto the line over ten units of depth
+    { const m = axis(tr.p1.z - 5, new T.Vector3()); P.push(m.lerp(new T.Vector3(tr.p1.x, tr.p1.y, m.z), 0.5)); }
     for (let i = 0; i <= 6; i++) P.push(axis(z0 + 2 + (z1 - 4 - z0) * i / 6, new T.Vector3()));
     const ze = z1 - 2, e = axis(ze, new T.Vector3());
     P.push(new T.Vector3(e.x + (t0.x - e.x) * 0.36, e.y + (t0.y - e.y) * 0.4, ze + (t0.z - ze) * 0.56));

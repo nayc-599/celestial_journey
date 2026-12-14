@@ -978,3 +978,33 @@ Checks: `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass; `tra
 | Camera to helmet, minimum | 12.47 | 7.05 |
 
 `input.mjs`, `isolation.mjs` pass.
+
+## Phase 23: the cluster moved right
+
+- **Cluster:** `clusterCenter` is (58, 9.8, −47), 10 further in +x. Core, swarm, coursework and award stars, society groups, glows and labels all hang off it and moved together. The chest-light star (`eduStars[0]`) is now at (64.6, 10.7, −45.6).
+- **Astronaut's rest:** (69.6, 11.4, −50.6), 5 further in +x (the last four points of the slingshot curve were pulled in to put it there).
+- **Camera:** unchanged at (51, 12.3, −3), same aim. `clusterView` and `clusterLook` are still written relative to the centre, with the 10 taken back off.
+
+| At rest, 1280×720 | Before (worked out, not re-measured) | After (measured) | Previs |
+|---|---|---|---|
+| Core, across the frame | about 48% | 58.4% | 58.6% |
+| Astronaut, across the frame | about 67% | 71.7% | 72.5% |
+| Leftmost star or label | society stars over the heading | 464 px | 537 px |
+
+- **Left column:** the heading's text ends at 465 px and its box at 532 px. Two things still reached into it after the rigid shift, so two things are not rigid: the first society group sits 5.8 closer to the core (its stars now start at 590 px), and the "Women in IT Scholarship 2025" label breaks over two lines and sits closer to its star. That label's left edge is at 464 px, level with the end of the heading but 16 px below the graduation line; nothing is beside or over the column's text. The first society's label now sits above its own group. During the arrival the cluster comes in from the right and the column stays empty.
+- **Transition 2:** the drift's two waypoints moved 10 in +x with the cluster; the camera's waypoint did not move.
+- **Transition 3:** the lit star is 15 units off the camera's line instead of 5, and the old path covered that in 2 units of depth, which showed up as an 8.6-unit jump in one frame. The tunnel now starts 12 past the star (was 4) with rings 5.1 apart (was 5.5), still 21 rings, ending where it did, and the figure swings onto the line over 10 units of depth.
+
+| Check | Transition 2 | Transition 3 |
+|---|---|---|
+| Length, auto-play | 6.35 s | 10.78 s |
+| Worst frame | 21.5 ms | 21.3 ms |
+| End to settled rest, camera / astronaut | 0 / 0.008 | 0 / 0.016 |
+| Start offset from rest | 0 | 0 |
+| Worst delta ratio, camera / astronaut | 1.33 / 1.30 | 1.29 / 1.28 |
+| Backward camera step | the grab only, as before | none |
+| Yaw, roll | as before | −0.69..0°, 0° |
+
+`input.mjs`, `isolation.mjs`, `cursor.mjs`, `touchcheck.mjs` pass.
+
+**Known limits:** at 1024×768 the labels are crowded and the first society's label lands on the core's glow. On a phone-width screen the core sits at 82% across with one coursework star off the right edge (before: 33% with one off the left); the phone layout was not part of this phase.
