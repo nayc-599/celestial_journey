@@ -93,7 +93,7 @@
   {
    "type": "AmbientLight",
    "visible": true,
-   "intensity": 0.96,
+   "intensity": 1.0677,
    "color": 2762560,
    "pos": [
     0,
@@ -126,12 +126,12 @@
   {
    "type": "PointLight",
    "visible": true,
-   "intensity": 1.588,
+   "intensity": 1.8177,
    "color": 10466559,
    "pos": [
-    74.996,
-    9.513,
-    -151
+    77.782,
+    9.271,
+    -280.897
    ]
   }
  ]

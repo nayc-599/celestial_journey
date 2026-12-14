@@ -16,7 +16,7 @@ const ACTS = [[3, 'experience'], [4, 'projects']];
 let saved = mode === 'compare' ? JSON.parse(fs.readFileSync(path.join(REF, 'asteroids-state.json'), 'utf8')) : { acts: {} };
 
 // in-page helpers -----------------------------------------------------------------------------
-await page.evaluate(() => {
+const inject = () => page.evaluate(() => {
   const a = window.__cj, T = THREE;
   window.__ast = {
     // works for both the per-mesh field and a later instanced one (via a.asteroidState/Apply)
@@ -52,10 +52,17 @@ await page.evaluate(() => {
     }
   };
 });
+await inject();
 
 const report = [];
 let prevAct = 0;
 for (const [act, name] of ACTS) {
+  // freezing stops the frame loop for good, so every act after the first starts from a fresh load
+  if (prevAct) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const a = window.__cj; return a && a.scene && a.camera && !a.introActive && a.ready && !a.locked; }, null, { timeout: 180000, polling: 250 });
+    await page.waitForTimeout(1500); await inject(); prevAct = 0;
+  }
   for (let i = prevAct; i < act; i++) { await page.evaluate(() => window.__cj.advance(1)); await page.waitForTimeout(300); await waitRest(); }
   prevAct = act;
   await page.waitForTimeout(2500);

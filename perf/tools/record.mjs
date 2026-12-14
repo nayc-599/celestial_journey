@@ -1,0 +1,44 @@
+// Records the journey frame by frame on a stepped clock (not in real time): 1280x720, 30 fps.
+//   node record.mjs <outdir>
+// Writes <outdir>/journey.mp4 (launch to Contact) and one file per transition cut from it.
+import { chromium } from 'playwright-core';
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { serve, atRest, SEED_SCRIPT } from './common.mjs';
+const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
+const FF = process.env.FFMPEG || '/opt/homebrew/bin/ffmpeg', FPS = 30, STEP = 1000 / FPS;
+const { srv, url } = await serve();
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+const errs = new Set(); page.on('pageerror', e => errs.add(e.message));
+await page.addInitScript(SEED_SCRIPT);
+await page.clock.install({ time: new Date() });
+await page.goto(`${url}/index.html?debug=1`, { waitUntil: 'domcontentloaded' });
+await page.clock.pauseAt(new Date(Date.now() + 2000));     // from here time moves only when a frame is stepped
+const ff = spawn(FF, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-r', String(FPS), `${out}/journey.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+let n = 0;
+const frame = async rec => { await page.clock.runFor(STEP); if (rec) { const b = await page.screenshot({ type: 'jpeg', quality: 95 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r)); n++; } };
+const st = () => page.evaluate(() => { const a = window.__cj; return a ? { intro: !!a.introActive, launch: a.introT0 !== undefined && !!a.scene, rest: !a.nav && !a.jumping && !a.tr && !a.locked && !!a.ready, act: a.act } : null; });
+// load: step the clock without recording until the launch itself begins
+let t0 = Date.now();
+for (;;) { await frame(false); const s = await st(); if (s && s.launch) break; if (Date.now() - t0 > 240000) throw new Error('launch never started'); await new Promise(r => setTimeout(r, 15)); }
+const marks = [];
+const hold = async secs => { for (let i = 0; i < secs * FPS; i++) await frame(true); };
+const until = async (fn, max = 60) => { for (let i = 0; i < max * FPS; i++) { await frame(true); if (await fn()) return; } throw new Error('timed out'); };
+await until(async () => { const s = await st(); return s && !s.intro && s.rest; }, 90);
+await hold(2);
+const NAMES = ['1-origin-observer', '2-observer-cluster', '3-cluster-experience', '4-experience-projects', '5-projects-skills', '6-skills-contact'];
+for (let k = 0; k < NAMES.length; k++) {
+  const a = n;
+  await page.evaluate(() => window.__cj.advance(1));
+  await hold(0.3);
+  await until(() => page.evaluate(atRest), 90);
+  marks.push({ name: NAMES[k], from: Math.max(0, a - 15), to: n + 30 });
+  await hold(k === NAMES.length - 1 ? 6 : 2.5);
+  console.log(NAMES[k], 'frames', a, '..', n);
+}
+ff.stdin.end(); await new Promise(r => ff.on('close', r));
+await browser.close(); srv.close();
+for (const m of marks) execFileSync(FF, ['-v', 'error', '-y', '-i', `${out}/journey.mp4`, '-vf', `trim=start_frame=${m.from}:end_frame=${m.to},setpts=PTS-STARTPTS`, '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-r', String(FPS), `${out}/${m.name}.mp4`]);
+console.log('total frames', n, (n / FPS).toFixed(1) + ' s');
+console.log(errs.size ? [...errs].join('\n') : 'no errors');

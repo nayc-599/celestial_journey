@@ -405,3 +405,85 @@ light is on. In transition 5's first person the background's low-pass drops from
 **Regression after Phase 10** (1280×720, auto-play): worst frames 19.6 / 19.3 / 19.7 / 20.0 /
 19.2 ms for transitions 2 to 6; yaw ranges −0.36°, −1.82°, −1.75°, 0.06° for 3 to 6; no
 backward camera steps; `walk.mjs --fast` and `input.mjs` report no errors.
+
+## Phase 11: final numbers
+
+Same method and machine as the baseline (Apple M4 Pro, headless Chrome on the real GPU,
+1440×900 at 2×). This is still not the target laptop: the 60 fps target on integrated graphics
+has not been checked on such a machine. Raw data: `perf/data/after-*.json`.
+
+**Acts at rest — after**
+
+| Act | FPS (60 Hz cap) | Frame ms avg / worst (cap) | Frames > 33 ms | True cost ms avg / worst (uncapped) | Worst frame, 4× slower CPU | Draw calls | Triangles | Textures | Geometries | JS heap MB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ORIGIN | 59.99 | 16.67 / 27.9 | 0 | 1.17 / 2.8 | 44.3 ms | 19 | 60,006 | 76 | 130 | 16.66 |
+| OBSERVER | 59.98 | 16.67 / 19.7 | 0 | 1.44 / 3.6 | 18.3 ms | 91 | 91,558 | 77 | 205 | 21.21 |
+| CLUSTER | 60 | 16.67 / 18.8 | 0 | 1.27 / 5.5 | 18.5 ms | 32 | 63,630 | 77 | 205 | 23.43 |
+| TRAIL | 60 | 16.67 / 19.9 | 0 | 0.66 / 2.6 | 18.8 ms | 17 | 59,202 | 78 | 206 | 52.86 |
+| SIGNALS | 59.98 | 16.67 / 19.2 | 0 | 1.35 / 6.2 | 18.9 ms | 67 | 154,646 | 78 | 206 | 21.82 |
+| WAYSTATION | 60.01 | 16.67 / 18.7 | 0 | 1.4 / 4.9 | 18.6 ms | 101 | 73,372 | 78 | 216 | 19.52 |
+| RINGED WORLD | 60 | 16.67 / 18.9 | 0 | 1.35 / 5.3 | 21.3 ms | 31 | 69,620 | 88 | 220 | 16.57 |
+
+**Transitions — after**
+
+| Transition | FPS (60 Hz cap) | Frame ms avg / worst (cap) | Frames > 33 ms | True cost ms avg / worst (uncapped) | Worst frame, 4× slower CPU | Draw calls | Triangles | Textures | Geometries | JS heap MB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ORIGIN -> OBSERVER | 59.97 | 16.67 / 26.7 | 0 | 1.36 / 132.1 | 24.7 ms | 89 | 53,654 | 77 | 205 | 19.65 |
+| OBSERVER -> CLUSTER | 60.02 | 16.66 / 19.3 | 0 | 1.37 / 66.2 | 18.9 ms | 32 | 63,630 | 77 | 205 | 20.39 |
+| CLUSTER -> TRAIL | 60.01 | 16.66 / 19.7 | 0 | 1.37 / 122.6 | 18.6 ms | 17 | 59,202 | 78 | 206 | 35.86 |
+| TRAIL -> SIGNALS | 60 | 16.67 / 20.8 | 0 | 1.45 / 16.4 | 21.8 ms | 67 | 154,646 | 78 | 206 | 17.99 |
+| SIGNALS -> WAYSTATION | 60 | 16.67 / 20.1 | 0 | 1.41 / 11.4 | 22.3 ms | 92 | 73,354 | 78 | 216 | 21.13 |
+| WAYSTATION -> RINGED WORLD | 60.01 | 16.66 / 19.3 | 0 | 1.3 / 70.6 | 19.4 ms | 24 | 69,610 | 78 | 217 | 21.29 |
+
+**Against the baseline**
+
+| | Baseline | After |
+|---|---|---|
+| Worst frame in any transition (60 Hz cap) | 205.6 ms (Trail → Signals) | 26.7 ms (Origin → Observer) |
+| Transitions with a frame over 33 ms | 3 of 6 | 0 of 6 |
+| Worst frame in any transition, 4× slower CPU | 933.9 ms | 24.7 ms |
+| Worst single stall, uncapped | 393.3 ms | 132.1 ms (Origin → Observer, unchanged code path) |
+| Draw calls at rest: Signals / Waystation / Ringed World | 225 / 264 / 156 | 67 / 101 / 31 |
+| Frames over 33 ms at rest, 4× slower CPU | 0 | 3 at Origin (34 to 44 ms), none elsewhere |
+
+The three slow frames at Origin under the 4× throttle are the background build of the later
+acts running while the visitor reads the title. Its two longest steps (the Skills platforms and
+their deck texture) were split in this phase, which took the worst of them from 74.6 ms to
+44.3 ms. It is not under 33 ms.
+
+**Logged transition checks** (1280×720, auto-play, `transitions.mjs log`):
+
+| Transition | Worst frame | Largest frame-to-frame delta ratio (camera / astronaut) | Yaw range | Max roll | Camera z ever moved backward | Smallest clearance |
+|---|---|---|---|---|---|---|
+| 2 Observer → Cluster | 19.6 ms | 1.20 / 1.20 | n/a (the turn is the shot) | 4.58° (0.080 rad, the allowed limit) | n/a | planetoid 113.7 = 1.83× its radius |
+| 3 Cluster → Experience | 19.3 ms | 1.12 / 1.13 | −0.36° … 0° | 0.00° | no | none passed |
+| 4 Experience → Projects | 19.7 ms | 1.24 / 1.24 | −1.82° … 0° | 0.10° | no | none passed |
+| 5 Projects → Skills | 20.0 ms | 1.31 / 1.35 | −1.75° … 0° | 0.12° | no | platforms 109.8 / 151.1 / 112.4 (29× to 43× radius) |
+| 6 Skills → Contact | 19.2 ms | 1.16 / 1.16 | 0° … 0.06° | 0.00° | no | main deck 6.4 = 1.70× radius; other platforms 30.9 and 50.6; ringed planet 37.0 = 4.11× |
+
+Largest yaw in transitions 3 to 6: 1.82°. Two clearances are under twice the radius: the
+planetoid in transition 2 (set by the Cluster resting camera) and the main deck in transition 6
+(the shot is taken standing on it).
+
+**Asteroids against the Phase 0 references** (`asteroids.mjs compare`): Experience, 9 views:
+mean difference 0.0004 to 0.31 levels of 255, at most 0.08% of pixels off by more than 8.
+Projects, 9 views: mean 3.8 to 4.0 levels, at most 0.005% of pixels off by more than 8. The
+Projects difference is a uniform shift of the whole frame (about −2 red, +2 green, +4 blue),
+background included; the lit faces of the rocks differ by 1.9 levels. I did not trace which
+change tinted the Projects backdrop.
+
+**Act isolation** (`isolation.mjs`): forward through all seven acts (with hover and both
+focused stations in Skills), backward to Origin, then ten logbook jumps. At all 27 rests,
+nothing belonging to another act was visible: no act group, object, copy block, contact block,
+glint note, orbit control, sync card, pose overlay or transition readout. No page errors.
+
+**Recordings** (`record.mjs`, stepped clock, 1280×720, 30 fps) in `reference/transitions/`:
+`1-origin-observer`, `2-observer-cluster`, `3-cluster-experience`, `4-experience-projects`,
+`5-projects-skills`, `6-skills-contact` and `journey.mp4` (launch to Contact, 2,156 frames,
+71.9 s). `reference/` is git-ignored, so these are on disk only.
+
+**Lighthouse: not obtained.** This branch is not deployed, and a local run failed twice (once
+with a closed browser connection, once with "the page did not paint any content").
+
+**Webcam, three ways:** see Phase 10. Accepted (with Chrome's fake camera), denied and no
+camera all behave as specified. A real person in front of a real camera has not been tried.

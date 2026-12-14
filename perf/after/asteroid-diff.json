@@ -55,56 +55,56 @@
  },
  {
   "file": "projects-tier0-rock0-close.png",
-  "meanAbs": 0.2082,
+  "meanAbs": 3.8551,
   "max": 9,
   "pctOver8": 0.0001
  },
  {
   "file": "projects-tier0-rock1-close.png",
-  "meanAbs": 0.3119,
-  "max": 11,
-  "pctOver8": 0.0804
+  "meanAbs": 3.9536,
+  "max": 10,
+  "pctOver8": 0.0053
  },
  {
   "file": "projects-tier0-group.png",
-  "meanAbs": 0.0566,
-  "max": 9,
-  "pctOver8": 0.0001
- },
- {
-  "file": "projects-tier1-rock0-close.png",
-  "meanAbs": 0.017,
-  "max": 8,
+  "meanAbs": 3.9658,
+  "max": 6,
   "pctOver8": 0
  },
  {
+  "file": "projects-tier1-rock0-close.png",
+  "meanAbs": 3.869,
+  "max": 10,
+  "pctOver8": 0.0001
+ },
+ {
   "file": "projects-tier1-rock1-close.png",
-  "meanAbs": 0.0013,
-  "max": 12,
+  "meanAbs": 3.833,
+  "max": 14,
   "pctOver8": 0.0003
  },
  {
   "file": "projects-tier1-group.png",
-  "meanAbs": 0.0074,
+  "meanAbs": 3.9357,
   "max": 8,
   "pctOver8": 0
  },
  {
   "file": "projects-tier2-rock0-close.png",
-  "meanAbs": 0.011,
-  "max": 5,
+  "meanAbs": 3.8514,
+  "max": 8,
   "pctOver8": 0
  },
  {
   "file": "projects-tier2-rock1-close.png",
-  "meanAbs": 0.0096,
-  "max": 6,
-  "pctOver8": 0
+  "meanAbs": 3.8892,
+  "max": 10,
+  "pctOver8": 0.0001
  },
  {
   "file": "projects-tier2-group.png",
-  "meanAbs": 0.0004,
-  "max": 4,
+  "meanAbs": 3.9812,
+  "max": 7,
   "pctOver8": 0
  }
 ]
