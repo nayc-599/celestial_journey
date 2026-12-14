@@ -1771,10 +1771,12 @@ class Component {
     // the path keys, the timeline, the hub, the platforms and the ringed planet all read it.
     const OFF = this.ACT_OFFSET = [
       [0, 0, 0], [0, 0, 0], [0, 0, 0],
-      [-49, 0, -100],          // Trail
-      [-60, 0, -202.8],        // Signals
-      [-122.6, 0, -293.9],     // Waystation
-      [-183.6, 0, -432.4]      // Ringed World
+      // part 3 spread the corridor: Trail and everything after it 40 further along -z, Signals
+      // and everything after it another 45, so the two tunnels have room
+      [-49, 0, -140],          // Trail
+      [-60, 0, -287.8],        // Signals
+      [-122.6, 0, -378.9],     // Waystation
+      [-183.6, 0, -517.4]      // Ringed World
     ];
     const sh = (v, act) => [v[0] + OFF[act][0], v[1] + OFF[act][1], v[2] + OFF[act][2]];
     const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -7804,7 +7806,7 @@ LOGS = [
   // all read from q, so scrubbing either way always shows the same frame for the same q. Only
   // idle life (breathing, drift, the chest light's beat, the waveforms) runs on the clock.
   // Transition k runs from act k-1 to act k (0-based acts), so k = 2 is Observer -> Cluster.
-  TRS = { 2: { a: 1, b: 2, dur: 6 }, 3: { a: 2, b: 3, dur: 8 }, 4: { a: 3, b: 4, dur: 7 },
+  TRS = { 2: { a: 1, b: 2, dur: 6 }, 3: { a: 2, b: 3, dur: 10.5 }, 4: { a: 3, b: 4, dur: 9.5 },
           5: { a: 4, b: 5, dur: 10, dist: 4.9 }, 6: { a: 5, b: 6, dur: 10 } };
   // Scroll distance of a transition, in viewport heights of travel (a wheel notch is a third of
   // one): one viewport per 3.5 s of film. Transition 5 is set by its haul instead: six pulls of
@@ -7812,7 +7814,7 @@ LOGS = [
   trDist(k) { const D = this.TRS[k]; return D.dist || D.dur / 3.5; }
   TR_LEAD = 0.12;                               // the target may never be further than this from the picture
   BPM_DEFAULT = 72;
-  TUN_N = 13;                                   // rings in the pulse tunnel
+  TUN_N = 21;                                   // rings in the pulse tunnel (13 before the corridor was spread)
 
   // smootherstep: zero velocity and zero acceleration at both ends
   ss5(x, a, b) { let t = (x - a) / (b - a); t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * t * (t * (t * 6 - 15) + 10); }
@@ -8329,7 +8331,7 @@ LOGS = [
     tr.t0 = t0;
     // The pulse tunnel: a straight tube of rings on the line the camera travels, starting a little
     // past the cluster and ending well before the timeline.
-    const N = this.TUN_N, gapR = 5.5, z0 = tr.p1.z - 10, z1 = z0 - gapR * (N - 1);
+    const N = this.TUN_N, gapR = 5.5, z0 = tr.p1.z - 4, z1 = z0 - gapR * (N - 1);
     const axis = (z, o) => { const kz = (z - A.cam.z) / (B.cam.z - A.cam.z); return o.set(A.cam.x + (B.cam.x - A.cam.x) * kz, A.cam.y + (B.cam.y - A.cam.y) * kz, z); };
     const d = B.cam.clone().sub(A.cam).normalize(), U = this.tunU;
     tr.tun = { c0: axis(z0, new T.Vector3()), d: d, gap: gapR / Math.abs(d.z), n: N };
@@ -8360,7 +8362,7 @@ LOGS = [
   // One made-up walking cycle, driven through the real rig. phi 0 is the right heel strike.
   // Hip +-22 degrees, knee about 15 just after heel strike and about 60 in swing, arms opposite
   // the legs. sg holds the rig's measured flexion signs (see gaitBake).
-  GAIT_N = 17; GAIT_LIFT = 3.2; GAIT_SHIFT = 0;   // frames; how far their centre sits above / beside the figure's line
+  GAIT_N = 26; GAIT_GAP = 5.05; GAIT_LIFT = 0.45;   // frames, their spacing, and the chest's height above the figure's pivot: each frame is centred on the chest
   gaitPose(phi, sg) {
     const D = Math.PI / 180, wrap = x => ((x % 1) + 1) % 1;
     const bump = (x, c, w) => { const d = Math.abs(wrap(x - c + 0.5) - 0.5); return Math.exp(-d * d / (2 * w * w)); };
@@ -8479,7 +8481,7 @@ LOGS = [
     for (let k = 0; k < g.n; k++) {
       const d = k * g.len - camS;
       // front to back as the transition starts; in from about 75 units, out within 5 of the lens
-      const v = s(q, 0.03 + 0.01 * k, 0.09 + 0.01 * k) * (1 - exit) * (1 - this.smooth(d, 58, 75)) * this.smooth(d, 0.6, 5);
+      const v = s(q, 0.08 + 0.004 * k, 0.13 + 0.004 * k) * (1 - exit) * (1 - this.smooth(d, 58, 75)) * this.smooth(d, 0.6, 5);
       A[k] = v; Lb[k] = v * (1 - this.smooth(d, 21, 26));
       if (v > any) any = v;
       if (near < 0 && d > 3.5) near = k;
@@ -8488,7 +8490,7 @@ LOGS = [
     U.uPx.value = 3 * Math.min(2, window.devicePixelRatio || 1);
     const on = any > 0.003;
     if (GT.on !== on) { GT.on = on; GT.objs.forEach(o => { o.visible = on; }); }
-    tr.gaitOn = s(q, 0.03, 0.09) * (1 - exit);
+    tr.gaitOn = s(q, 0.08, 0.13) * (1 - exit);
     // how far through the walk the figure is: one phase per frame passed, either direction
     const sa = S.v5.copy(this.astro.position).sub(g.c0).dot(g.dir) / g.len;
     tr.gaitPh = (((sa / 8) % 1) + 1) % 1;
@@ -8528,8 +8530,9 @@ LOGS = [
   gaitTunnelBuild() {
     this._sigDirty = true;
     if (this.gaitT || !this.gait || !this.trGroup) return;
-    const T = window.THREE, G = this.gait, N = this.GAIT_N, W = 19, H = 11.5, SH = 8.4, SW = SH * 240 / 320;
-    const sx0 = -W / 2 + (W / 3 - SW) / 2, sy0 = -H / 2 + 0.85;
+    const T = window.THREE, G = this.gait, N = this.GAIT_N, W = 19, H = 11.5, SH = 7.6, SW = SH * 240 / 320;
+    // silhouettes stand in the left third, sized so their chests are at the frame's centre height
+    const sx0 = -W / 2 + (W / 3 - SW) / 2, sy0 = -H / 2 + 0.3;
     const U = { uC0: { value: new T.Vector3() }, uStep: { value: new T.Vector3() }, uS: { value: 1 }, uA: { value: new Float32Array(N) }, uL: { value: new Float32Array(N) },
       uMap: { value: G.tex }, uTime: { value: 0 }, uCyan: { value: new T.Color(0x7ddce8) }, uAmber: { value: new T.Color(0xffb347) }, uPx: { value: 3 }, uLab: { value: null } };
     const head = 'attribute float aF; uniform vec3 uC0; uniform vec3 uStep; uniform float uS; uniform float uA[' + N + '];\n' +
@@ -8592,10 +8595,10 @@ LOGS = [
   // ── 4. Experience -> Projects: over the shoulder ──
   trSetup4(tr) {
     const T = window.THREE;
-    // over the left shoulder: the footage sits in the left third of every frame and converges on
-    // the centre of the view, so from the right shoulder (1.3, as it was) the figure covered it
-    tr.off = new T.Vector3(-1.5, 1.7, 5.5);
-    tr.qLevel = new T.Quaternion().setFromEuler(new T.Euler(-0.09, 0, 0, 'YXZ'));
+    // directly behind: 0.7 above and 7 back (0.8 put the chest 5.1% below centre), level, so the figure sits in the middle of the view
+    // and of every frame it flies through
+    tr.off = new T.Vector3(0, 0.7, 7);
+    tr.qLevel = new T.Quaternion();
     tr.qTravel = new T.Quaternion();
     this.faceQ(tr.B.astro.clone().sub(tr.A.astro).normalize(), tr.qTravel);
     // each planet's orbit about the hub, in the plane the composition faces
@@ -8605,18 +8608,18 @@ LOGS = [
       // the angle (in the hub plane) at which the branch from the hub meets the ring
       return { c: c, rr: rr, a0: Math.atan2(-d.dot(this.hubUp), -d.dot(this.hubRight)), entry: c.clone().addScaledVector(d, -rr / len) };
     });
-    // the gait tunnel: 17 frames on the straight line between the two rests, from just after
-    // the timeline to short of the hub, centred above the figure's line so it passes through
-    // the lower middle of each
+    // the gait tunnel: frames on the straight line between the two rests, from just after the
+    // timeline to short of the hub, each centred on the figure's chest so it flies through the
+    // exact middle of every one
     if (this._gaitGen) { while (!this._gaitGen.next().done) { /* finish the bake now */ } this._gaitGen = null; }
     else if (!this.gait) { const g = this.gaitBake(); while (!g.next().done) { /* first use */ } }
     this.gaitTunnelBuild();
     tr.gt = null;
     if (this.gaitT) {
       const A = tr.A.astro, B = tr.B.astro, N = this.GAIT_N, L = A.distanceTo(B), U = this.gaitT.U;
-      const t0 = 9 / L, t1 = (L - 40) / L, dir = B.clone().sub(A).normalize();
-      const c0 = A.clone().lerp(B, t0); c0.y += this.GAIT_LIFT; c0.x += this.GAIT_SHIFT;
-      const step = dir.clone().multiplyScalar((t1 - t0) * L / (N - 1));
+      const t0 = 9 / L, dir = B.clone().sub(A).normalize();
+      const c0 = A.clone().lerp(B, t0); c0.y += this.GAIT_LIFT;
+      const step = dir.clone().multiplyScalar(Math.min(this.GAIT_GAP, (L - 45) / (N - 1)));
       U.uC0.value.copy(c0); U.uStep.value.copy(step);
       tr.gt = { c0: c0, dir: dir, len: step.length(), n: N };
     }
@@ -8787,9 +8790,9 @@ LOGS = [
         this.lineSet(L, n, (i, o) => this.byZ(tr.pts, tr.p1.z + (zNow - tr.p1.z) * i / (n - 1), o), dim);
       }
     } else if (tr.k === 4) {
-      const F = S.v1.copy(a.position).addScaledVector(tr.off, sc);
+      const F = S.v1.copy(a.position).add(tr.off);
       F.z = this.softZ(F.z, B.cam.z);
-      const wi = s(q, 0.08, 0.32), wo = s(q, 0.56, 0.94);
+      const wi = s(q, 0.0, 0.2), wo = s(q, 0.56, 0.94);
       C.position.copy(A.cam).lerp(F, wi);
       C.position.x += (B.cam.x - C.position.x) * wo; C.position.y += (B.cam.y - C.position.y) * wo;
       C.position.z += (B.cam.z - C.position.z) * s(q, 0.8, 0.94);

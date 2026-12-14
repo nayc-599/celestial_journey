@@ -957,3 +957,24 @@ Not counted as dips: the hard stop at an act, the hold-to-send gate, and the fir
 **Left for Phase 23:** the cluster's left column. The society stars still sit over "Monash University" until the cluster moves right.
 
 Checks: `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass; `transitions.mjs log 2 4 6` no errors, worst frame 21.5 ms.
+
+## Phase 22: longer tunnels, more room between acts
+
+- **Corridor:** `ACT_OFFSET` z is now −140 (Trail), −287.8 (Signals), −378.9 (Waystation), −517.4 (Ringed World): Trail and later +40, Signals and later a further +45. Each act moved as one unit; resting shots compared side by side with Phase 21 and unchanged.
+- **Pulse tunnel:** 21 rings (was 13) at the same 5.5 spacing, from 4 units past the lit star (z −52) to z −162, 33 units before the timeline. 22 rings would have ended 27 before it.
+- **Gait tunnel:** 26 frames (was 17) at the same 5.05 spacing, from 9 past the timeline's end to 40 short of the hub.
+- **Gait framing (as corrected):** left-shoulder follow removed. Every frame is centred on the astronaut's chest and flight line; the camera sits 0.7 above and 7 behind, level. Measured through the tunnel: chest at 50.0% across, 54.4% down; pitch 0°, yaw 0°. 0.8 above put the chest at 55.1%, just outside the ±5% asked for. Silhouettes are 7.6 tall (were 8.4) so their chests are at the frame's centre height; they stay in the left third. Eases in over q 0–0.2, out from q 0.56 as the walls fall away.
+- Tunnel frames now start at q 0.08, after the Experience labels have gone (Phase 21).
+- **Durations and distances:** transition 3 is 10.5 s (3.0 viewports, 9 notches); transition 4 is 9.5 s (2.71 viewports, 8.1 notches).
+
+| Check | Transition 3 | Transition 4 |
+|---|---|---|
+| Length, auto-play | 10.78 s | 9.78 s |
+| Worst frame | 21.7 ms | 21.6 ms |
+| Yaw | −0.36..0° | −1.82..0° (0° inside the tunnel) |
+| Roll | 0° | 0.12° |
+| Backward camera step | none | none |
+| Worst delta ratio | 1.24 | 1.36 |
+| Camera to helmet, minimum | 12.47 | 7.05 |
+
+`input.mjs`, `isolation.mjs` pass.
