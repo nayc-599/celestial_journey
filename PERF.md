@@ -1455,3 +1455,95 @@ What does not fit cleanly on a phone:
 `transitions.mjs shots` for the end of transition 3 and the start of transition 4: no errors,
 no straight line, timeline gone by q 0.10. Desktop and phone stills at every rest in
 `perf/shots/p33-*`.
+
+## Phase 35: verification (part 4)
+
+Phase 34 (the less realistic astronaut) was skipped at the owner's request; nothing in it was
+built. Machine: Apple M4 Pro, headless Chrome on Metal, 1280×720. This is not the mid-range
+laptop target; the 4× CPU run stands in for it and says nothing about a slower GPU.
+
+### Frame times (`measure.mjs`)
+
+| | Normal: avg / p95 / worst ms | 4× CPU: avg / p95 / worst ms |
+|---|---|---|
+| Rests (all seven) | 16.7 / 17.7–20.1 / 19.1–30.8 | 16.7 / 17.4–18.7 / 18.2–27.4 |
+| Origin → Observer | 16.7 / 18.6 / 21.2 | 16.7 / 18.4 / 23.9 |
+| Observer → Cluster | 16.7 / 19.3 / 21.3 | 16.7 / 17.9 / 19.1 |
+| Cluster → Experience | 16.7 / 18.8 / 19.7 | 16.7 / 17.9 / 19.8 |
+| Experience → Projects | 16.8 / 19.0 / **94.9** | 16.7 / 17.7 / 19.3 |
+| Projects → Skills | 16.7 / 19.0 / 20.9 | 16.7 / 17.5 / 20.4 |
+| Skills → Contact | 16.7 / 19.1 / 20.4 | 16.7 / 17.5 / 18.8 |
+
+- **One frame over 33 ms**: 94.9 ms in transition 4, in the first normal run only. A second
+  normal run had a worst frame of 20.4 ms there and the 4× run 19.3 ms. Not reproduced, cause
+  not found.
+- The worst rest frame (30.8 ms) is at Origin, in the first second after load.
+
+### Scroll (`scroll.mjs`, transitions 2 to 6, four inputs each: the Phase 20 model)
+Median lag 150–183 ms, no stalls, 0–4 dips per run (none with the hand steady). Frames:
+average 16.6–17.0 ms, p95 17.1–17.7 ms. **One frame over 33 ms** in 20 runs: 90.2 ms in
+transition 5 under the fast flick. Touch drags show 3–4 frames of 21–22 ms each.
+
+### Per frame and slow motion (`transitions.mjs log`, `slowcheck.mjs`, transitions 2 to 6)
+
+| Transition | Worst frame ms | Camera / astronaut step ratio | Backward camera | Roll | Slow motion: body / limb °/frame |
+|---|---|---|---|---|---|
+| 2 | 20.6 | 1.29 / 1.36 | 47.0 units (the grab, by design) | 4.6° | 0.64 / 2.25 |
+| 3 | 20.3 | 1.25 / 1.25 | none | 0° | 1.01 / 3.50 |
+| 4 | 20.2 | 1.31 / 1.27 | none | 0.1° | 0.79 / 2.22 |
+| 5 | 20.9 | 1.36 / 1.37 | 30.4 units (the pull-back, by design) | 0.1° | 0.95 / 1.20 |
+| 6 | 20.0 | 1.37 / 1.29 | none | 0° | 0.88 / 2.05 |
+
+No body or limb jumps flagged at 0.25×. The slow-motion check flags 17 steps of 3–9% in the
+chest light's brightness, all at q = 1 after transition 3 has ended (at the Experience rest, not
+in the transition). Not traced; it may be older than part 4.
+
+### Other checks
+`input.mjs`, `isolation.mjs`, `cursor.mjs`, `touchcheck.mjs`, `walk.mjs --fast`,
+`modelcheck.mjs`, `lifecheck.mjs` at all five acts and `phonecheck.mjs` at 390×844 and 430×932:
+all pass, no page errors.
+
+### Recordings (`reference/transitions/`, stepped clock, 1280×720, 30 fps)
+`journey.mp4` (75 s), `1-origin-observer.mp4` to `6-skills-contact.mp4`, and the two rests,
+60 s each: `rest-cluster.mp4`, `rest-projects.mp4`. The files were written and spot-checked as
+contact sheets; none was watched through, so the motion itself has not been judged by eye.
+
+### Lighthouse (local `dist/`, `vercel.json` headers)
+
+| Preset | Performance | LCP | TBT | CLS | Total transfer |
+|---|---|---|---|---|---|
+| Desktop, first run | 85 | 0.3 s | 340 ms | 0 | 3,646 KiB |
+| Desktop, second run | 100 | 0.3 s | 20 ms | 0 | 3,646 KiB |
+| Mobile | 98 | 1.6 s | 120 ms | 0.002 | 3,646 KiB |
+
+The two desktop runs differ only in blocking time; which is typical is not known from two runs.
+The build still reports `assets/Nay-Chi-Moe-Htet-CV.pdf` as referenced but not found, so the CV
+button has nothing to open.
+
+### Changed or removed without being asked (part 4)
+
+| Change | Why |
+|---|---|
+| Transition 3 follow camera sits 3.0 to the right at 16:9, not 3.6 | 3.6 put the figure off the edge on narrower windows; the offset is held to 0.55 of the half-width. |
+| One ring of the pulse tunnel made tight (ring 12, 0.42 radius) | The brief asks for a tuck through anything tight and the tunnel had nothing tight in it. |
+| Transition 5 got no flying | The haul fills it; there is no free stretch. |
+| New closed-form arm solver (`reachArm2`) for flying and the rest behaviours | The older one flipped the elbow by 60–110° in a frame when a stroke began. |
+| Observer tumble rises 0.5 instead of dropping 1 | The planetoid is under its feet. |
+| Reduced motion: a slow 0.05-unit wander now plays | The brief asks for gentle drift only; before, the figure was completely still. |
+| Trail lays a point every 0.3 units moved, as well as per frame | Capped at 3 units it broke into dashes at speed. |
+| Skills lists slide back inside a 12 px margin | At the brief's size the Tools list left the frame at phone width. |
+| Ring glints near RETURN TO START cannot be hovered while faded | A faded glint still answered the pointer. |
+| About copy at phone width: 13 px, 84vw, with a shadow | It ran under the camera card by 151–304 px. |
+| The straight guide line at the end of transition 3 was removed outright | Asked for; listed because the code that drew it is gone, not hidden. |
+| `lifecheck.mjs`, `phonecheck.mjs`, `probe31*.mjs` added; `record.mjs` records rests; `shots.mjs` takes a window size; `slowcheck.mjs` names the fastest bone | Needed for the checks above. |
+
+### Not checked on real hardware
+- **A physical mouse and trackpad.** All scroll input was synthesised; wheel-notch detection,
+  trackpad momentum and the feel of the scroll have not been tried by hand.
+- **A phone.** Phone widths were emulated in desktop Chrome: no real touch, no mobile GPU, no
+  browser chrome resizing the view, no measurement of heat or battery.
+- **A laptop with integrated graphics.** Every frame time here is from an M4 Pro. The 60 fps
+  target on the mid-range laptop is unverified.
+- **The webcam with a person.** The sync was not run against a live camera in part 4.
+- Also unchecked: the deployed build (nothing was deployed), Safari and Firefox, and the
+  motion as seen by a person at full speed.
