@@ -10,7 +10,7 @@ const mode = process.argv[2] || 'save';
 const REF = path.join(ROOT, 'perf/reference');
 const outDir = mode === 'save' ? REF : path.join(ROOT, process.argv[3] || 'perf/after');
 fs.mkdirSync(outDir, { recursive: true });
-const { page, close } = await open({ width: 1440, height: 900, dpr: 1 });
+const { page, close } = await open({ width: 1440, height: 900, dpr: 1, query: 'debug=1&perf=1&eager=1' });
 const waitRest = () => page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 });
 const ACTS = [[3, 'experience'], [4, 'projects']];
 let saved = mode === 'compare' ? JSON.parse(fs.readFileSync(path.join(REF, 'asteroids-state.json'), 'utf8')) : { acts: {} };
