@@ -3740,6 +3740,7 @@ class Component {
       // +Y on the spine turns toward the figure's left
       out.spine.y += (right ? -0.3 : 0.3) * S.nebW;
     }
+    this.lifePose(out, mix);
     // __poseDebug('GRAB') and friends: hold one beat pose for inspection
     if (this._beatDebug && this.POSES[this._beatDebug]) mix(this.POSES[this._beatDebug], 1);
     // the visitor's own arms, when they have opted in to the webcam mirror
@@ -4174,6 +4175,7 @@ class Component {
       return tr.q > 0.9 || tr.q < 0.04 ? this.camera.position : null;
     }
     if (this.nav || this.jumping) return null;
+    if (this.life && this.life.look) return this.life.lookV;
     if (this.act === 4 && this.hoverProj >= 0 && this.signals && this.signals[this.hoverProj]) return this.signals[this.hoverProj].position;
     if (this.act === 5 && this.islands) {
       const li = this.nebHover > 0 ? this.nebHover : (this.nebFocus || 0);
@@ -4184,6 +4186,178 @@ class Component {
     // just arrived: hold the visitor's eye for a few seconds, then look where it is going
     if (this.act >= 2 && now - (this._arrT || 0) < 3500) return this.camera.position;
     return null;
+  }
+
+
+  // ── Phase 32: life at rest ──
+  // One behaviour at a time, every 10 to 20 s, in open space only (Observer, Cluster, Experience,
+  // Projects, Contact). Everything it produces is laid on the figure's inner node and on its
+  // pose: the root, and so the camera and every hit test, never moves. A hover or a click, or a
+  // transition starting, fades whatever is playing out over 0.8 s.
+  LIFE_ACTS = { 1: 1, 2: 1, 3: 1, 4: 1, 6: 1 };
+  LIFE_POSE = {
+    tumble: { spine: { x: 0.14, y: 0, z: 0 }, thighL: { x: -0.06, y: 0, z: 0.55 }, shinL: { x: 0, y: 0, z: -0.75 }, thighR: { x: 0.08, y: 0, z: 0.36 }, shinR: { x: 0, y: 0, z: -0.52 },
+      upperArmL: { x: -0.1, y: -0.35, z: -0.62 }, foreArmL: { x: 0, y: -0.55, z: 0 }, upperArmR: { x: 0.1, y: 0.28, z: -0.74 }, foreArmR: { x: 0, y: 0.7, z: 0 } },
+    shrug: { upperArmL: { x: 0.3, y: -0.2, z: -0.98 }, foreArmL: { x: 0, y: -1.3, z: 0 }, handL: { x: 0, y: 0, z: 0.3 }, upperArmR: { x: -0.3, y: 0.2, z: -0.98 }, foreArmR: { x: 0, y: 1.3, z: 0 }, handR: { x: 0, y: 0, z: 0.3 },
+      shoulderL: { x: 0, y: 0, z: 0.22 }, shoulderR: { x: 0, y: 0, z: 0.22 }, head: { x: 0.04, y: 0, z: 0.16 }, spine: { x: -0.05, y: 0, z: 0 } }
+  };
+  lifeInit() {
+    const T = window.THREE;
+    const L = this.life = { cur: null, last: '', next: performance.now() + 12000, pos: new T.Vector3(), loc: new T.Vector3(), rx: 0, ry: 0, rz: 0, look: false, lookV: new T.Vector3(),
+      armW: 0, armSide: 'L', armT: new T.Vector3(), curl: 0, poseN: '', poseW: 0, swing: 0, swingT: 0, set: null, arrSeen: this._arrT, q: new T.Quaternion(), v: new T.Vector3(), v2: new T.Vector3(), v3: new T.Vector3() };
+    L.light = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex(1), color: 0xffe2b0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+    L.light.visible = false; L.light.layers.enable(1); this.scene.add(L.light);
+    window.addEventListener('pointerdown', () => this.lifeCancel(), { passive: true });
+    return L;
+  }
+  lifeCancel() { const c = this.life && this.life.cur; if (c && !c.cancel) c.cancel = performance.now(); }
+  lifeOk() {
+    return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.panelOpen && !this.reducedMotion && !this._crossing && !this._boneToolFreeze &&
+      !!this.LIFE_ACTS[this.act] && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01);
+  }
+  // is the pointer on something that answers it?
+  lifeHover() {
+    const C = this.cur;
+    return this.hoverProj >= 0 || this.hoverLog >= 0 || this.hoverGlint >= 0 || this.hoverStamp >= 0 || !!this.hoverContact || !!(C && (C.astro || C.planet >= 0));
+  }
+  // The tumble sweeps a circle about 1.9 figure-heights across and drops a unit. It only plays
+  // when none of the act's copy or labels is inside that circle, and never beside the contact block.
+  lifeClear() {
+    const A = this.astro, sc = A.scale.x || 1, C = this.camera, v = this.life.v.copy(A.position); v.y -= 0.5;
+    const d = v.distanceTo(C.position); v.project(C);
+    const w = window.innerWidth, h = window.innerHeight, x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h, r = this.pxPerUnit(d) * (1.75 * sc + 0.5) + 20;
+    for (const o of this.overlays) {
+      if (o.act !== this.act || !(o.op > 0.15)) continue;
+      if (this.act === 6 && o.fixed) return false;
+      const b = o.el.getBoundingClientRect(); if (!b.width) continue;
+      const dx = Math.max(b.left - x, 0, x - b.right), dy = Math.max(b.top - y, 0, y - b.bottom);
+      if (dx * dx + dy * dy < r * r) return false;
+    }
+    return true;
+  }
+  lifeThings() {
+    const T = window.THREE, out = [], a = this.act, A = this.astro.position, C = this.camera;
+    const R = new T.Vector3(1, 0, 0).applyQuaternion(C.quaternion), F = new T.Vector3(0, 0, -1).applyQuaternion(C.quaternion);
+    if (a === 1 && this.groundBody) out.push(this.groundBody.getWorldPosition(new T.Vector3()));
+    if (a === 2) { out.push(this.clusterCenter.clone()); if (this.eduStars) out.push(this.eduStars[1 + Math.floor(Math.random() * 3)].getWorldPosition(new T.Vector3())); }
+    if (a === 3 && this.cometCurve) out.push(this.cometCurve.getPointAt(0.15 + 0.5 * Math.random()));
+    if (a === 4 && this.signals) { const i = Math.floor(Math.random() * this.signals.length); out.push(this.signals[i].position.clone(), this.signals[(i + 1 + Math.floor(Math.random() * (this.signals.length - 1))) % this.signals.length].position.clone()); }
+    if (a === 6 && this.planet) out.push(this.planet.position.clone());
+    // and a star: somewhere far off, up and to one side
+    out.push(A.clone().addScaledVector(R, (Math.random() < 0.5 ? -1 : 1) * 40).addScaledVector(F, 55).add(new T.Vector3(0, 28, 0)));
+    return out;
+  }
+  lifeStart(name) {
+    const L = this.life || this.lifeInit(), T = window.THREE, A = this.astro.position, sc = this.astro.scale.x || 1, C = this.camera, now = performance.now();
+    const c = L.cur = { name: name, t0: now, cancel: 0 }; L.last = name;
+    const R = new T.Vector3(1, 0, 0).applyQuaternion(C.quaternion); R.y = 0; R.normalize();
+    if (name === 'reach') {
+      const sg = Math.random() < 0.5 ? -1 : 1, Fc = C.position.clone().sub(A).normalize(), A0 = A.clone(); A0.y += 0.75 * sc;
+      c.S = A0.clone().addScaledVector(R, -sg * 9 * sc).addScaledVector(Fc, 0.9 * sc); c.S.y -= 0.3 * sc;
+      c.E = A0.clone().addScaledVector(R, sg * 9 * sc).addScaledVector(Fc, 0.9 * sc); c.E.y += 1.6 * sc;
+      const mid = c.S.clone().lerp(c.E, 0.5), v = new T.Vector3();
+      c.side = this.rig.upperArmL.getWorldPosition(v).distanceTo(mid) <= this.rig.upperArmR.getWorldPosition(v).distanceTo(mid) ? 'L' : 'R';
+    } else if (name === 'current') {
+      const ndc = A.clone().project(C);
+      c.dir = R.clone().multiplyScalar(ndc.x < 0 ? 1 : -1);
+      const v = new T.Vector3();
+      c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
+    } else if (name === 'look') {
+      const th = this.lifeThings(); c.P1 = th[0]; c.P2 = th[th.length > 1 ? 1 + Math.floor(Math.random() * (th.length - 1)) : 0];
+    }
+    return c;
+  }
+  // yaw (about the figure's own up) that would face a world point, limited
+  lifeYaw(P, lim) {
+    const L = this.life, v = L.v2.copy(P).sub(this.astro.position).applyQuaternion(L.q.copy(this.astro.quaternion).invert()), fs = this._astroFrontSign || 1;
+    const y = Math.atan2(v.x * fs, v.z * fs);
+    return Math.max(-lim, Math.min(lim, y));
+  }
+  lifeUpdate(dt, now, time) {
+    const L = this.life || this.lifeInit(), A = this.astro, sc = A.scale.x || 1, s = this.ss5.bind(this), sm = this.smooth.bind(this), fs = this._astroFrontSign || 1;
+    L.pos.set(0, 0, 0); L.rx = L.ry = L.rz = 0; L.look = false; L.armW = 0; L.curl = 0; L.poseW = 0; L.swing = 0;
+    const ok = this.lifeOk();
+    // the settle: on every arrival in open space, a small overshoot along the way it came, a bob,
+    // and about a second of swinging limbs
+    if (this._arrT !== L.arrSeen) {
+      L.arrSeen = this._arrT;
+      if (this.LIFE_ACTS[this.act] && !this.reducedMotion && !this.introActive) L.set = { t0: now, dir: (this._arrDir || L.v.set(0, 0, -1)).clone() };
+      L.next = now + 10000 + Math.random() * 10000;
+    }
+    { // arrivals by the keys, the rail or the logbook have no transition to end: they have arrived when the figure stops easing
+      const moving = !!(this.nav || this.jumping || this._astroBusy);
+      if (L.wasMoving && !moving && !this.tr && !this.introActive && !L.set && this.LIFE_ACTS[this.act] && !this.reducedMotion && now - (this._arrT || 0) > 3000) { L.set = { t0: now, dir: L.v.set(0, 0, -1).clone() }; L.next = now + 10000 + Math.random() * 10000; }
+      L.wasMoving = moving;
+    }
+    if (L.set) {
+      const t = (now - L.set.t0) / 1000;
+      if (t > 2.6 || this.tr || this.reducedMotion) L.set = null;
+      else { const on = sm(t, 0, 0.18), e = Math.exp(-2.4 * t) * on;
+        L.pos.addScaledVector(L.set.dir, 0.3 * sc * e * Math.sin(4.6 * t)); L.pos.y += 0.1 * sc * Math.exp(-1.9 * t) * on * Math.sin(5.8 * t);
+        L.swing = Math.exp(-2.2 * t) * on; L.swingT = t; }
+    }
+    let c = L.cur;
+    if (!ok || this.lifeHover()) { if (c && !c.cancel) c.cancel = now; if (L.next < now + 4000) L.next = now + 4000 + Math.random() * 3000; }
+    else if (!c && now >= L.next && !L.set) {
+      const names = ['tumble', 'reach', 'current', 'look'].filter(n => n !== L.last && (n !== 'tumble' || this.lifeClear()));
+      c = this.lifeStart(names[Math.floor(Math.random() * names.length)]);
+    }
+    if (c) {
+      const t = (now - c.t0) / 1000, k = c.cancel ? 1 - sm((now - c.cancel) / 800, 0, 1) : 1;
+      let done = false;
+      if (c.name === 'tumble') {
+        // drifts down about a unit, once round head over heels in 6 s, then rights itself
+        let ang = 2 * Math.PI * s(t, 0.8, 6.8), drop = sm(t, 0.3, 3.0) * (1 - s(t, 6.2, 9.2));
+        if (c.cancel) {
+          // cancelled part way: carry on to whichever upright is nearer, never quicker than 0.8 s
+          if (c.a0 === undefined) { c.a0 = ang; c.d0 = drop; c.a1 = ang < Math.PI ? 0 : 2 * Math.PI; c.cd = Math.max(0.8, Math.abs(c.a1 - ang) / Math.PI * 1.7); }
+          const u = sm((now - c.cancel) / 1000 / c.cd, 0, 1); ang = c.a0 + (c.a1 - c.a0) * u; drop = c.d0 * (1 - u); done = u >= 1;
+        } else done = t > 9.4;
+        L.rx = ang * fs; L.pos.y -= this.act === 1 ? -0.5 * drop : drop;      // over the planetoid there is no room below: it rises half a unit instead
+        L.poseN = 'tumble'; L.poseW = Math.sin(Math.PI * Math.min(1, ang / (2 * Math.PI))) * 0.85;
+      } else if (c.name === 'reach') {
+        // a small light drifts past; it watches, reaches as it passes, misses, and shrugs
+        const u = Math.max(0, Math.min(1, (t - 0.3) / 5.2)), P = L.lookV.copy(c.S).lerp(c.E, u), op = sm(u, 0, 0.08) * (1 - sm(u, 0.9, 1)) * k;
+        L.light.visible = op > 0.004; L.light.position.copy(P); L.light.material.opacity = 0.75 * op; L.light.scale.setScalar(0.32 * sc);
+        const w = sm(t, 0.7, 1.7) * (1 - sm(t, 4.5, 5.5)) * k;
+        L.look = t > 0.5 && t < 5.4; L.ry = this.lifeYaw(P, 0.55) * w;
+        L.armW = sm(t, 2.0, 2.8) * (1 - sm(t, 3.4, 4.2)) * k; L.armSide = c.side; L.armT.copy(P);
+        L.curl = sm(t, 2.95, 3.25) * (1 - sm(t, 3.7, 4.3)) * k;
+        L.poseN = 'shrug'; L.poseW = sm(t, 4.5, 5.1) * (1 - sm(t, 5.7, 6.5)) * k;
+        done = t > 6.8 || (c.cancel && k <= 0);
+        if (done) L.light.visible = false;
+      } else if (c.name === 'current') {
+        // slides about 1.8 units sideways, leaning; one push of a hand stops it; it drifts back
+        L.pos.addScaledVector(c.dir, 1.8 * s(t, 0, 2.7) * (1 - s(t, 3.1, 7.0)) * k);
+        const dl = L.v2.copy(c.dir).applyQuaternion(L.q.copy(A.quaternion).invert()).x;
+        L.rz = dl * (0.2 * (sm(t, 0.1, 1.3) - sm(t, 2.3, 3.1)) - 0.1 * sm(t, 2.6, 3.1) * (1 - sm(t, 3.4, 4.6))) * k;
+        L.armW = sm(t, 1.9, 2.5) * (1 - sm(t, 3.3, 4.1)) * k; L.armSide = c.side;
+        this.rig['upperArm' + c.side].getWorldPosition(L.armT).addScaledVector(c.dir, (this._armLen || 0.8) * sc * (0.5 + 0.48 * sm(t, 2.5, 3.0))); L.armT.y += 0.08 * sc;
+        done = t > 7.2 || (c.cancel && k <= 0);
+      } else {
+        // looks at two things in the scene, then back at the camera
+        const w1 = sm(t, 0.4, 1.4) * (1 - sm(t, 2.6, 3.4)), w2 = sm(t, 3.0, 4.0) * (1 - sm(t, 5.2, 6.2));
+        L.ry = (this.lifeYaw(c.P1, 0.6) * w1 + this.lifeYaw(c.P2, 0.6) * w2) * k;
+        L.look = k > 0.5; L.lookV.copy(t < 3.0 ? c.P1 : (t < 5.6 ? c.P2 : this.camera.position));
+        done = t > 7.4 || (c.cancel && k <= 0);
+      }
+      if (done) { L.cur = null; L.light.visible = false; L.next = now + 10000 + Math.random() * 10000; }
+    }
+    // the body's turn toward what it watches is eased, so a light crossing in front does not whip it round
+    L.ryS = (L.ryS || 0) + (L.ry - (L.ryS || 0)) * Math.min(1, dt * 3.2); L.ry = L.ryS;
+    L.loc.copy(L.pos).applyQuaternion(L.q.copy(A.quaternion).invert()).multiplyScalar(1 / sc);
+    return L;
+  }
+  // limbs: the settle's swing, and the two authored poses
+  lifePose(out, mix) {
+    const L = this.life; if (!L) return;
+    if (L.poseW > 0.001) mix(this.LIFE_POSE[L.poseN], L.poseW);
+    if (L.swing > 0.002) {
+      const a = L.swing * Math.sin(6.6 * L.swingT), b = L.swing * Math.sin(6.6 * L.swingT - 1.3);
+      out.upperArmL.z += 0.2 * a; out.upperArmR.z += 0.2 * b; out.upperArmL.y -= 0.16 * b; out.upperArmR.y += 0.16 * a;
+      out.thighL.z += 0.24 * a; out.thighR.z += 0.2 * b; out.shinL.z -= 0.28 * Math.max(0, b); out.shinR.z -= 0.28 * Math.max(0, a);
+      out.spine.x += 0.05 * a;
+    }
   }
 
   // ── Phases 26 and 27: fingers and a one-arm reach ──
@@ -4364,6 +4538,14 @@ class Component {
         H.t.copy(H.n).addScaledVector(H.d, (0.53 - 0.15 * c) * sc).addScaledVector(H.r, 0.06 * sc);
         this.reachArm('R', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, 0.55));
       }
+    }
+    if (this.life && this.life.armW > 0.001 && this.rig) {
+      // Phase 32: the reach and the push. The hand's goal is eased from where the pose has it.
+      const L = this.life, T = window.THREE, side = L.armSide, K = this._la || (this._la = { t: new T.Vector3(), h: new T.Vector3(), p: new T.Vector3(), q: new T.Quaternion() });
+      this.astro.updateMatrixWorld(true); this.astroTumble.getWorldQuaternion(K.q);
+      K.t.copy(L.armT).lerp(this.rig['hand' + side].getWorldPosition(K.h), 1 - L.armW);
+      this.reachArm2(side, K.t, K.p.set(0, -0.6, -0.5 * (this._astroFrontSign || 1)).applyQuaternion(K.q), L.armW);
+      if (side === 'L') cl = Math.max(cl, L.curl); else cr = Math.max(cr, L.curl);
     }
     if (tr && tr.fly && (tr.k === 3 || tr.k === 4 || tr.k === 6)) {
       const w = this.flyArms(tr);
@@ -5354,7 +5536,8 @@ class Component {
       // Phase 25: a slow wander on the root as well (smooth noise), except on the Trail, which
       // stays frozen, and on the deck
       const fgw = this._fg === undefined ? 1 : this._fg;
-      const dg = (this.act === 3 || this.act === 5 || this.nav || this.jumping) ? 0 : fgw;
+      // (Phase 32: under reduced motion this slow wander is the one thing that still plays)
+      const dg = (this.act === 3 || this.act === 5 || this.nav || this.jumping) ? 0 : (this.reducedMotion ? 0.6 : fgw);
       this._dg = (this._dg || 0) + (dg - (this._dg || 0)) * Math.min(1, dt * 1.2);
       const ds = 0.09 * this._dg * (this._as || 1);
       base.x += this.nz(time, 4) * ds; base.y += this.nz(time, 5) * ds; base.z += this.nz(time, 6) * ds * 0.6;
@@ -5413,9 +5596,10 @@ class Component {
       // heading (which the camera rules are written against) is untouched
       const fl = this.tr && this.tr.fly, fs = (this._astroFrontSign || 1), ww = this.tr && this.tr.k === 4 ? (this.tr.walk || 0) : 0;
       const calm = 1 - 0.65 * Math.max(fl ? fl.w : 0, ww);
-      this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg * calm + (fl ? fl.lean * fs : 0), this.nz(time, 2) * 0.14 * fg * calm + (fl ? fl.roll : 0), this.nz(time, 3) * 0.087 * fg * calm);
+      const LF = this.lifeUpdate(dt, now, time);                 // Phase 32: rest behaviours, on the same node
+      this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg * calm + (fl ? fl.lean * fs : 0) + LF.rx, this.nz(time, 2) * 0.14 * fg * calm + (fl ? fl.roll : 0) + LF.ry, this.nz(time, 3) * 0.087 * fg * calm + LF.rz);
       const wp = ww ? this.tr.walkPh : 0;
-      this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0), 0);
+      this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0), 0).add(LF.loc);
     }
     if (!this.tr) this.astro.position.y += Math.sin(time * 0.42 + 1.0) * 0.02;
     // reaching arm in Act 3 (procedural fallback only — superseded by applyRigPose below when a
@@ -8468,6 +8652,7 @@ LOGS = [
     this.knotsPassed = act === tr.b ? Math.max(this.knotsPassed, tr.a + 1) : Math.min(this.knotsPassed, tr.a);
     this.anchorActive = -1;
     this.trGroup.visible = false;
+    this._arrDir = (this._arrDir || new (window.THREE.Vector3)()).copy(tr.B.astro).sub(tr.A.astro).normalize().multiplyScalar(act === tr.b ? 1 : -1);
     this.tr = null; this._fromAct = undefined;
     this._arrT = performance.now();
     if (act === this.LAST && this.collected && !this.collected[this.LAST]) {

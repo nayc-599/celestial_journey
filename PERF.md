@@ -1365,3 +1365,40 @@ in 3, 4 or 6, roll 0° in 3 and 6. Step ratios cam / astro: 3: 1.22 / 1.24, 4: 1
 fastest limb 3.5°/frame at quarter speed (a forearm folding for the tight ring). It flags
 "light" steps of 3 to 8% after transition 3 has ended; these are at the Experience rest and I
 have not traced them. `input.mjs`, `isolation.mjs` pass.
+
+## Phase 32: life at rest
+
+`lifeUpdate()` runs one behaviour at a time at Observer, Cluster, Experience, Projects and
+Contact; never on the Skills deck, during the launch or in a transition. The next one is chosen
+at random 10 to 20 s after the last ended (or after arriving), never the same twice running.
+
+| Behaviour | Length | What happens |
+|---|---|---|
+| Slow tumble | 9.4 s | Drifts down 1 unit, once round head over heels between 0.8 and 6.8 s, limbs loosely tucked, back up by 9.2 s. |
+| Reach and miss | 6.8 s | A small light crosses in front over 5.2 s; head and body follow it (body up to 31°); the nearer arm reaches from 2.0 s, the hand closes at 3.0 s on nothing; a shrug at 4.5 to 6.5 s. |
+| Caught by a current | 7.2 s | Slides 1.8 units toward the roomier side of the screen, leaning 11°; the leading arm pushes straight at 2.5 to 3.0 s; drifts back by 7.0 s. |
+| Looking around | 7.4 s | Two things in the scene (cluster core and a star, a project planet, the ringed planet, the timeline, a far star), then the camera. |
+| The settle | 2.6 s | On every arrival in those acts: an overshoot of 0.3 of its height along the way it came, a bob of 0.1, and limbs swinging for about a second. |
+
+- Everything is laid on the figure's inner node and its pose. The root does not move, so the
+  camera, the cursor's hit test and the label layout are untouched.
+- A click anywhere, hovering anything that answers the pointer, a panel opening or a transition
+  starting fades the behaviour out over 0.8 s. A cancelled tumble carries on to whichever
+  upright is nearer, taking at least 0.8 s.
+- The tumble is only offered when none of the act's copy or labels lies within the circle it
+  sweeps, and never at Contact while the contact block is showing.
+- Reduced motion: no behaviours and no settle. The slow positional wander (about 0.05 units) now
+  plays under reduced motion, where before the figure was completely still.
+
+### Not as written
+- **Observer tumble rises half a unit** instead of dropping one: the planetoid is under its feet.
+- **The current** may carry the figure across a label at Cluster or Projects: labels are not
+  re-laid out while it slides.
+
+### Checks (`perf/tools/lifecheck.mjs`, new)
+Each behaviour forced at all five acts, plus a click part way through the tumble, the current
+and the reach: camera position unchanged (0.0000 to 0.009 units), root unmoved by the
+behaviour, figure back within 0.1 of its start and within 8° of its heading, fastest body turn
+3.3°/frame (tumble), fastest limb 7.9°/frame (the reaching arm as the light passes). The
+scheduler never repeated a behaviour. `input.mjs`, `isolation.mjs`, `cursor.mjs` pass.
+Judged from stills at Observer and Cluster only; not watched in motion.
