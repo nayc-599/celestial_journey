@@ -42,6 +42,7 @@ a:hover { color:#ffd39b; }
 .dossier-scroll::-webkit-scrollbar-track { background:rgba(255,179,71,0.07); }
 .dossier-scroll::-webkit-scrollbar-thumb { background:rgba(255,179,71,0.5); }
 </style>
+<style>.cj-fp .cj-chrome{opacity:0 !important;pointer-events:none !important;transition:opacity .25s ease}</style>
 </head>
 <body>
 <div id="rootRef" style="position:relative; width:100%; background:#04050a; font-family:Inter, system-ui, sans-serif;">
@@ -197,7 +198,7 @@ a:hover { color:#ffd39b; }
     </div>
     <div data-fixed="1" data-range="0.243,0.302" style="position:absolute; left:32px; bottom:62px;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.32em; color:rgba(242,241,238,0.45);">ACADEMIC INDEX</div>
-      <div id="gpaRef" style="margin-top:6px; font-family:'Space Grotesk', monospace; font-size:20px; letter-spacing:0.16em; color:#ffb347;">0.00 / 4.00</div>
+      <div id="gpaRef" style="margin-top:6px; font-family:'Space Grotesk', monospace; font-size:20px; letter-spacing:0.16em; color:#ffb347;">3.60 / 4.00</div>
     </div>
 
     <div data-log="0" data-bias="up" data-anchor="exp1" data-range="0.315,0.375" data-align="center" style="position:absolute; max-width:280px; pointer-events:auto; cursor:pointer; transition:opacity .25s ease;">
@@ -254,7 +255,7 @@ a:hover { color:#ffd39b; }
       <p style="margin:0; font-size:15px; line-height:1.7; color:rgba(242,241,238,0.72); text-wrap:pretty;">Three platforms anchored in open space, surveyed from the main deck.</p>
     </div>
 
-    <div data-fixed="1" data-range="0.716,1.001" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(620px,86vw); text-align:center; pointer-events:none;">
+    <div data-fixed="1" data-range="0.716,1.001" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(620px,86vw); box-sizing:border-box; padding:26px 28px 24px; background:rgba(4,5,10,0.82); border-top:1px solid #ffb347; text-align:center; pointer-events:none;">
       <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.42em; color:#ffb347;">INCOMING TRANSMISSION</div>
       <div id="emailRef" style="margin-top:18px; font-family:'Space Grotesk', monospace; font-size:clamp(17px,2.6vw,30px); letter-spacing:0.02em; color:#f7f6f3; word-break:break-all;"></div>
       <div style="margin-top:26px; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
@@ -270,31 +271,31 @@ a:hover { color:#ffd39b; }
     </div>
   </div>
 
-  <div style="position:fixed; z-index:3; left:32px; top:28px; pointer-events:none;">
+  <div class="cj-chrome" style="position:fixed; z-index:3; left:32px; top:28px; pointer-events:none; transition:opacity .3s ease;">
     <div style="font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:22px; letter-spacing:-0.01em; color:#f7f6f3;">NC.</div>
     <div style="margin-top:4px; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:#ffb347;">CELESTIAL JOURNEY</div>
     <div id="hintRef" style="margin-top:10px; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:#ffb347; opacity:0; transition:opacity .3s ease; white-space:nowrap;"></div>
   </div>
 
-  <div id="coordRef" style="position:fixed; z-index:3; right:32px; top:50px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.22em; color:rgba(255,179,71,0.62); opacity:0; transition:opacity 0.8s ease;">37.91°S 145.13°E · CLAYTON</div>
-  <div id="clockRef" style="position:fixed; z-index:3; right:32px; top:30px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.22em; color:#ffb347;"></div>
+  <div id="coordRef" class="cj-chrome" style="position:fixed; z-index:3; right:32px; top:50px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.22em; color:rgba(255,179,71,0.62); opacity:0; transition:opacity 0.8s ease;">37.91°S 145.13°E · CLAYTON</div>
+  <div id="clockRef" class="cj-chrome" style="position:fixed; z-index:3; right:32px; top:30px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.22em; color:#ffb347;"></div>
 
-  <div id="audioRef" style="position:fixed; z-index:6; left:32px; bottom:30px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .5s ease, color .25s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.42); white-space:nowrap;">AUDIO ON</div>
+  <div id="audioRef" class="cj-chrome" style="position:fixed; z-index:6; left:32px; bottom:30px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .5s ease, color .25s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.42); white-space:nowrap;">AUDIO ON</div>
 
   <div id="cursorRef" style="position:fixed; z-index:9; left:0; top:0; opacity:0; pointer-events:none; transition:opacity .22s ease; padding:4px 8px; background:rgba(8,9,14,0.62); font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.24em; color:#ffb347; white-space:nowrap;"></div>
 
   <div id="orbitHintRef" style="position:fixed; z-index:5; left:50%; bottom:13vh; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .5s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:rgba(242,241,238,0.42); white-space:nowrap;">DRAG TO ORBIT</div>
   <div id="crossRef" style="position:fixed; z-index:5; left:50%; bottom:8.5vh; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .45s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347; white-space:nowrap;">RING PLANE · CROSSING</div>
-  <div id="resetRef" style="position:fixed; z-index:6; right:96px; bottom:30px; opacity:0; pointer-events:none; cursor:pointer; transition:opacity .4s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.5); border:1px solid rgba(242,241,238,0.16); padding:9px 14px;">RESET VIEW</div>
+  <div id="resetRef" class="cj-chrome" style="position:fixed; z-index:6; right:96px; bottom:30px; opacity:0; pointer-events:none; cursor:pointer; transition:opacity .4s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.5); border:1px solid rgba(242,241,238,0.16); padding:9px 14px;">RESET VIEW</div>
 
-  <div id="railRef" style="position:fixed; z-index:6; right:20px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:auto;"></div>
-  <div id="tipRef" style="position:fixed; z-index:7; opacity:0; pointer-events:none; transition:opacity .2s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.24em; color:#ffb347; background:rgba(4,5,10,0.85); border:1px solid rgba(255,179,71,0.3); padding:6px 10px; white-space:nowrap;"></div>
+  <div id="railRef" class="cj-chrome" style="transition:opacity .35s ease; position:fixed; z-index:6; right:6px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:auto;"></div>
+  <div id="tipRef" class="cj-chrome" style="position:fixed; z-index:7; opacity:0; pointer-events:none; transition:opacity .2s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.24em; color:#ffb347; background:rgba(4,5,10,0.85); border:1px solid rgba(255,179,71,0.3); padding:6px 10px; white-space:nowrap;"></div>
 
   <div id="flyRef" style="position:fixed; z-index:7; opacity:0; pointer-events:none; width:130px; height:130px;"></div>
 
-  <svg id="leaderRef" style="position:fixed; inset:0; z-index:4; pointer-events:none; width:100%; height:100%;"></svg>
+  <svg id="leaderRef" class="cj-chrome" style="position:fixed; inset:0; z-index:4; pointer-events:none; width:100%; height:100%;"></svg>
 
-  <div id="reticleRef" style="position:fixed; inset:0; z-index:3; pointer-events:none;"></div>
+  <div id="reticleRef" class="cj-chrome" style="position:fixed; inset:0; z-index:3; pointer-events:none;"></div>
 
   <div id="panelRef" style="position:fixed; inset:0; z-index:9; display:none; align-items:center; justify-content:center; padding:4vh 3vw; background:rgba(4,5,10,0.78); opacity:0; transition:opacity .3s ease;"></div>
 
@@ -972,35 +973,21 @@ class Component {
         d.style.cssText = 'width:6px; height:6px; border-radius:50%; border:1px solid rgba(242,241,238,0.28); box-sizing:border-box; transition:all .4s ease;';
         row.appendChild(d); this.dotEls.push(d);
 
-        // hit wrapper guarantees a 44px tap target without enlarging the visible stamp
-        const hit = document.createElement('div');
-        hit.style.cssText = 'position:relative; display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; cursor:default;';
-        const slot = document.createElement('div');
-        slot.style.cssText = 'position:relative; width:' + this.slotPx() + 'px; height:' + this.slotPx() + 'px; border:1px solid rgba(242,241,238,0.12); background:rgba(4,5,10,0.35); transition:border-color .3s ease, box-shadow .3s ease, transform .25s cubic-bezier(.3,0,.3,1); transform-origin:center;';
-        slot.innerHTML = this.constSVG(i, 'rgba(255,179,71,0.9)', 0);
-        hit.appendChild(slot);
+        // the mark is the dot and the name; the row is the tap target (44 px high). The old
+        // constellation stamp is gone: "slot" is now just the dot, which the rest of the code styles.
+        const hit = row, slot = d;
+        row.style.minHeight = (window.innerHeight < 760 ? 30 : 44) + 'px'; row.style.paddingRight = '14px'; row.style.cursor = 'default';
         hit.addEventListener('mouseenter', () => {
           this.hoverStamp = i;
           if (!this.collected || !this.collected[i]) return;
-          slot.style.transform = 'scale(1.08)';
-          slot.style.borderColor = '#ffb347';
-          const svg = slot.querySelector('svg'); if (svg) svg.style.filter = 'drop-shadow(0 0 6px rgba(255,179,71,0.75))';
           lab.style.color = '#f7f6f3';
-          const t = this.tipRef.current, r = slot.getBoundingClientRect();
-          t.textContent = this.CARDS[i][0];
-          t.style.opacity = '1'; t.style.top = (r.top + r.height / 2 - 12) + 'px';
-          t.style.left = 'auto'; t.style.right = (window.innerWidth - r.left + 10) + 'px';
         });
         hit.addEventListener('mouseleave', () => {
           if (this.hoverStamp === i) this.hoverStamp = -1;
-          slot.style.transform = 'scale(1)';
-          const svg = slot.querySelector('svg'); if (svg) svg.style.filter = '';
-          this.setSlot(i, !!(this.collected && this.collected[i]), false);
           this.updateIndicator();
-          this.tipRef.current.style.opacity = '0';
         });
         hit.addEventListener('click', () => this.jumpTo(i));
-        row.appendChild(hit); this.slotEls.push(slot); this.hitEls.push(hit);
+        this.slotEls.push(slot); this.hitEls.push(hit);
 
         this.railRef.current.appendChild(row);
       });
@@ -1017,6 +1004,7 @@ class Component {
       if (act < 0) act = this.ANCHORS.reduce((best, a, i) => Math.abs(a - (r[0] + r[1]) / 2) < Math.abs(this.ANCHORS[best] - (r[0] + r[1]) / 2) ? i : best, 0);
       return { el, name, act, fixed: !!el.getAttribute('data-fixed'), align: el.getAttribute('data-align') || 'left', a: r[0], b: r[1], baseTransform: el.style.transform || '' };
     });
+    { const n = {}; this.overlays.forEach(o => { if (!o.fixed) { o.seq = n[o.act] || 0; n[o.act] = o.seq + 1; } }); }   // order within an act, for the arrival stagger
     this.overlays.forEach(o => {
       o.el.style.opacity = '0'; o.el.style.pointerEvents = 'none'; o.el.style.willChange = 'transform,opacity';
       o.el._op = '0'; o.el._pe = 'none';
@@ -1087,7 +1075,6 @@ class Component {
   sizeRail() {
     if (!this.slotEls || !this.railRef.current) return;
     const s = this.slotPx() + 'px';
-    this.slotEls.forEach(el => { el.style.width = s; el.style.height = s; });
     this.railRef.current.style.gap = (window.innerHeight < 900 ? 4 : 6) + 'px';
   }
 
@@ -4838,6 +4825,12 @@ class Component {
     // a scrubbed transition moves its own playhead first; it sets p for everything below
     this.wheelTick(now);
     this.cursorFrame(dt, now);
+    {
+      // the rail steps back to 35% while anything is travelling; inside the helmet all page chrome goes
+      const fp = !!(this.tr && this._fpW > 0.02), ro = (this.tr || this.nav || this.jumping) ? '0.35' : '1';
+      if (fp !== this._fpCls) { this._fpCls = fp; document.documentElement.classList.toggle('cj-fp', fp); }
+      if (ro !== this._railOp && this.railRef.current) { this._railOp = ro; this.railRef.current.style.opacity = ro; }
+    }
     if (this.tr) this.trStep(dt, now);
     // ?debug=1 scroll log: __cj._slog = { ev: [], fr: [] } starts it (see perf/tools/scroll.mjs)
     if (this._slog) { const t = this.tr; this._slog.fr.push([+now.toFixed(1), t ? t.k : 0, t ? +t.target.toFixed(5) : -1, t ? +t.q.toFixed(5) : -1, +rawMs.toFixed(1), t ? +(t.v * t.dur).toFixed(3) : 0, +(this._fpW || 0).toFixed(2), this.camera.position.x, this.camera.position.y, this.camera.position.z, this.camera.rotation.y, this.camera.rotation.x]); }
@@ -5145,10 +5138,6 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         g.rotation.z = time * 0.15 * (k ? -1 : 1);
         g.visible = cOn > 0.004;
       });
-      if (this.gpaRef.current) {
-        const g = Math.max(0, Math.min(1, (uCl - 0.42) / 0.35)) * 3.60;
-        this.gpaRef.current.textContent = g.toFixed(2) + ' / 4.00';
-      }
     }
 
     if (L[3]) {
@@ -6721,9 +6710,18 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         const past = Math.max(0, Math.min(1, (t - nx) / 0.05));
         // (in transition 4 the journey position is held while the tunnel is up, so the cards
         // leave on the transition's own progress instead)
-        const exit = (1 - Math.max(0, Math.min(1, (p - 0.452) / 0.028))) * (this.tr && this.tr.k === 4 ? 1 - this.ss5(this.tr.q, 0.14, 0.3) : 1);
+        const exit = 1 - Math.max(0, Math.min(1, (p - 0.452) / 0.028));
         op = rev * (1 - past * 0.4) * exit;
       } else op = this.win(p, o.a, o.b, o.fixed ? 0.25 : 0.22, 0.22);
+      // One thing at a time. Leaving: the act's copy and labels are gone in the first 7% of the
+      // transition, before any tunnel or anything of the next act. Arriving: the world settles,
+      // then the heading (from 93%), then the labels one after another.
+      const trq = this.tr;
+      if (trq) {
+        if (o.act === trq.a) op *= 1 - this.ss5(trq.q, 0.01, 0.07);
+        else if (o.act === trq.b) { const t0 = o.fixed ? 0.93 : 0.945 + 0.006 * Math.min(5, o.seq || 0); op *= this.ss5(trq.q, t0, t0 + (o.fixed ? 0.05 : 0.025)); }
+        else op = 0;
+      }
       if (o.fixed) {
         if (this._fpW > 0 && this.tr) op *= 1 - this._fpW;      // no act copy inside the helmet
         o.op = op;
@@ -6983,7 +6981,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       for (let i = 0; i < this.chars.length; i++) {
         const d = n - i;
         let a = d <= 0 ? 0 : Math.min(1, d);
-        if (d > 0 && d < 1.6) a *= 0.55 + 0.45 * Math.sin(time * 30 + i);
+        if (local < 1 && d > 0 && d < 1.6) a *= 0.55 + 0.45 * Math.sin(time * 30 + i);   // the flicker belongs to the typing; a finished address is solid
         this.setOp(this.chars[i], a.toFixed(2));
       }
     }
@@ -7014,75 +7012,20 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
   setSlot(i, on, pulse) {
     if (!this.slotEls) return;
     this.collected[i] = on;
-    const svg = this.slotEls[i].querySelector('svg');
-    if (svg) svg.style.opacity = on ? '1' : '0';
-    this.slotEls[i].style.borderColor = on ? 'rgba(255,179,71,0.45)' : 'rgba(242,241,238,0.12)';
     if (this.hitEls && this.hitEls[i]) this.hitEls[i].style.cursor = on ? 'pointer' : 'default';
-    if (on && pulse) {
-      this.slotEls[i].style.boxShadow = '0 0 16px rgba(255,179,71,0.55)';
-      setTimeout(() => { if (this.slotEls) this.slotEls[i].style.boxShadow = 'none'; }, 600);
-    }
+    this.updateIndicator();
   }
 
+  // Part 3: the checkpoint overlay is gone (no constellation, no act card, no dim). All that is
+  // left of a checkpoint is its mark on the rail being collected or handed back.
   flyConstellation(i, dir, span) {
-    const fly = this.flyRef.current, slot = this.slotEls[i];
-    if (!fly || !slot) return;
-    const k = (span || 2000) / 2000;               // phases stay 35% draw / 25% contract
-    const r = slot.getBoundingClientRect();
-    const cx = window.innerWidth * 0.42, cy = window.innerHeight * 0.5;
-    fly.innerHTML = this.constSVG(i, '#ffb347', 1);
-    fly.style.transition = 'none';
-    fly.style.left = (cx - 65) + 'px'; fly.style.top = (cy - 65) + 'px';
-    const dx = (r.left + r.width / 2) - cx, dy = (r.top + r.height / 2) - cy;
-    if (dir > 0) {
-      const dotsEls = fly.querySelectorAll('circle'), line = fly.querySelector('polyline');
-      const len = line.getTotalLength ? line.getTotalLength() : 200;
-      dotsEls.forEach(c => { c.style.opacity = '0'; c.style.transition = 'opacity .18s ease'; });
-      line.style.strokeDasharray = len; line.style.strokeDashoffset = len;
-      fly.style.transform = 'translate(0,0) scale(1)'; fly.style.opacity = '1';
-      // points brighten in sequence while the segments draw — 400ms total
-      dotsEls.forEach((c, kk) => {
-        this.cpTimers.push(setTimeout(() => { c.style.opacity = '1'; }, k * (30 + kk * (430 / Math.max(1, dotsEls.length)))));
-      });
-      this.cpTimers.push(setTimeout(() => {
-        line.style.transition = 'stroke-dashoffset ' + (0.56 * k).toFixed(2) + 's cubic-bezier(.4,0,.4,1)';
-        line.style.strokeDashoffset = '0';
-      }, 130 * k));
-      // contract and fly to the logbook slot (500ms)
-      this.cpTimers.push(setTimeout(() => {
-        const c2 = (0.5 * k).toFixed(2);
-        fly.style.transition = 'transform ' + c2 + 's cubic-bezier(.5,0,.2,1), opacity ' + c2 + 's ease';
-        fly.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(0.3)';
-        fly.style.opacity = '0';
-      }, 700 * k));
-      this.cpTimers.push(setTimeout(() => this.setSlot(i, true, true), 1180 * k));
-    } else {
-      this.setSlot(i, false, false);
-      fly.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(0.3)'; fly.style.opacity = '0';
-      requestAnimationFrame(() => {
-        fly.style.transition = 'transform .5s cubic-bezier(.4,0,.2,1), opacity .3s ease';
-        fly.style.transform = 'translate(0,0) scale(1)'; fly.style.opacity = '1';
-        this.cpTimers.push(setTimeout(() => { fly.style.transition = 'opacity .3s ease'; fly.style.opacity = '0'; }, 600));
-      });
-    }
+    if (dir > 0) this.cpTimers.push(setTimeout(() => this.setSlot(i, true, true), 600 * (span || 2000) / 2000));
+    else this.setSlot(i, false, false);
   }
 
-  showCard(act) {
-    const c = this.cardRef.current;
-    if (!c) return;
-    this.cardTitleRef.current.textContent = this.CARDS[act][0];
-    this.cardSubRef.current.textContent = this.CARDS[act][1];
-    c.style.transition = 'opacity .26s cubic-bezier(.4,0,.2,1)'; c.style.opacity = '0.72';
-    clearTimeout(this.cardTimer);
-    this.cardTimer = setTimeout(() => { c.style.transition = 'opacity .3s ease'; c.style.opacity = '0'; }, 490);
-  }
+  showCard(act) {}
 
-  dimTo(v, ms) {
-    const d = this.dimRef.current;
-    if (!d) return;
-    d.style.transition = 'opacity ' + ms + 'ms ease';
-    d.style.opacity = String(v);
-  }
+  dimTo(v, ms) {}
 
   runCheckpoint(dir, fromAct, toAct) {
     // ~1000ms overlay played ACROSS the first second of travel — the journey never stops
@@ -7498,8 +7441,11 @@ LOGS = [
       return { behind: v.z > 1, sx: (v.x * 0.5 + 0.5) * w, sy: (-v.y * 0.5 + 0.5) * h };
     });
     let want = -1;
+    // at the untouched resting shot there is no note: one shows for the glint under the cursor,
+    // a pinned one, or, once the visitor has turned the view, the one nearest the centre
     if (this.pinGlint >= 0) want = this.pinGlint;
-    else if (ringOn >= 0.25) {
+    else if (this.hoverGlint >= 0) want = this.hoverGlint;
+    else if (ringOn >= 0.25 && this.orb && this.orb.used) {
       let best = THRESH;
       scr.forEach((s, i) => {
         if (s.behind) return;
@@ -7653,15 +7599,7 @@ LOGS = [
     this.cpTimers.push(setTimeout(() => { this.skyPulse = performance.now(); }, 7 * 260 + 1500));
   }
 
-  markCurrent() {
-    if (!this.slotEls) return;
-    this.slotEls.forEach((s, i) => {
-      if (s.style.transform === 'scale(1.08)') return;
-      const cur = i === this.act;
-      s.style.boxShadow = cur ? '0 0 12px rgba(255,179,71,0.3)' : 'none';
-      if (cur && this.collected && this.collected[i]) s.style.borderColor = 'rgba(255,179,71,0.7)';
-    });
-  }
+  markCurrent() {}
 
   // compressed traverse used by the rail — no checkpoint, no chapter card
   jumpTo(act) {
@@ -7701,9 +7639,9 @@ LOGS = [
 
   updateIndicator() {
     const act = this.act, sub = this.sub;
-    if (this.actEls) this.actEls.forEach((el, i) => { el.style.color = i === act ? '#ffb347' : (i < act ? 'rgba(242,241,238,0.4)' : 'rgba(242,241,238,0.2)'); });
+    if (this.actEls) this.actEls.forEach((el, i) => { el.style.color = i === act ? '#ffb347' : ((this.collected && this.collected[i]) ? 'rgba(242,241,238,0.5)' : 'rgba(242,241,238,0.2)'); });
     if (this.dotEls) this.dotEls.forEach((d, i) => {
-      const cur = i === act, done = i < act;
+      const cur = i === act, done = !!(this.collected && this.collected[i]);       // visited: can be jumped to
       d.style.background = cur ? '#ffb347' : (done ? 'rgba(255,179,71,0.42)' : 'transparent');
       d.style.borderColor = cur ? '#ffb347' : (done ? 'rgba(255,179,71,0.42)' : 'rgba(242,241,238,0.28)');
       d.style.boxShadow = cur ? '0 0 10px rgba(255,179,71,0.9)' : 'none';
@@ -8274,47 +8212,13 @@ LOGS = [
     x.stroke();
   }
 
-  // The checkpoint overlay, scrubbed: the constellation draws, contracts into its logbook slot
-  // and the card shows, all from q.
-  cpSetup(tr) {
-    const fly = this.flyRef.current, slot = this.slotEls && this.slotEls[tr.a];
-    this._cp = null;
-    if (!fly || !slot) return;
-    const r = slot.getBoundingClientRect(), cx = window.innerWidth * 0.42, cy = window.innerHeight * 0.5;
-    fly.innerHTML = this.constSVG(tr.a, '#ffb347', 1);
-    fly.style.transition = 'none'; fly.style.left = (cx - 65) + 'px'; fly.style.top = (cy - 65) + 'px';
-    const line = fly.querySelector('polyline'), dots = Array.from(fly.querySelectorAll('circle'));
-    const len = line && line.getTotalLength ? line.getTotalLength() : 200;
-    if (line) { line.style.transition = 'none'; line.style.strokeDasharray = len; }
-    dots.forEach(c => { c.style.transition = 'none'; });
-    this._cp = { fly: fly, line: line, dots: dots, len: len, dx: (r.left + r.width / 2) - cx, dy: (r.top + r.height / 2) - cy, slot: this.collected[tr.a], card: -1 };
-    this.anchorActive = tr.a;
-    if (this.anchorNodes && this.anchorNodes[tr.a]) this.anchorNodes[tr.a].userData.pulseAt = (performance.now() - this.t0) / 1000 + 0.1;
-    if (this.dimRef.current) this.dimRef.current.style.transition = 'none';
-    if (this.cardRef.current) this.cardRef.current.style.transition = 'none';
-  }
+  // What is left of the checkpoint, scrubbed: the rail mark of the act being left.
+  cpSetup(tr) { this._cp = { slot: this.collected[tr.a] }; }
 
   cpScrub(tr, end) {
     const P = this._cp; if (!P) return;
-    const q = tr.q, s = this.ss5.bind(this);
-    const show = end ? 0 : s(q, 0.0, 0.03) * (1 - s(q, 0.34, 0.6));
-    const fly = s(q, 0.34, 0.6);
-    P.fly.style.opacity = show.toFixed(3);
-    P.fly.style.transform = 'translate(' + (P.dx * fly).toFixed(1) + 'px,' + (P.dy * fly).toFixed(1) + 'px) scale(' + (1 - 0.7 * fly).toFixed(3) + ')';
-    if (P.line) P.line.style.strokeDashoffset = (P.len * (1 - s(q, 0.05, 0.32))).toFixed(1);
-    P.dots.forEach((c, i) => { c.style.opacity = s(q, 0.01 + 0.2 * i / Math.max(1, P.dots.length), 0.05 + 0.2 * i / Math.max(1, P.dots.length)).toFixed(2); });
-    const have = end ? q >= 0.5 : q >= 0.58;
+    const have = end ? tr.q >= 0.5 : tr.q >= 0.58;
     if (have !== P.slot) { P.slot = have; this.setSlot(tr.a, have, have); }
-    if (this.dimRef.current) this.dimRef.current.style.opacity = (end ? 0 : 0.22 * s(q, 0, 0.05) * (1 - s(q, 0.4, 0.62))).toFixed(3);
-    const c = this.cardRef.current;
-    if (c) {
-      // the card names the act being travelled to
-      const fwd = tr.from === tr.a, act = fwd ? tr.b : tr.a;
-      if (P.card !== act) { P.card = act; this.cardTitleRef.current.textContent = this.CARDS[act][0]; this.cardSubRef.current.textContent = this.CARDS[act][1]; }
-      const c0 = tr.qAct ? tr.qAct + 0.01 : 0.6;
-      const o = end ? 0 : (fwd ? s(q, c0, c0 + 0.06) * (1 - s(q, 0.9, 0.98)) : s(q, 0.02, 0.1) * (1 - s(q, 0.34, 0.4)));
-      c.style.opacity = (0.72 * o).toFixed(3);
-    }
   }
 
   // Bottom progress line plus whatever readout the current transition owns.

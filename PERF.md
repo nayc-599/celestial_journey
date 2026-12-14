@@ -928,3 +928,32 @@ Transition 5 does not follow the 3.5 s rule. Item 7 (one swipe, or about two not
 Not counted as dips: the hard stop at an act, the hold-to-send gate, and the first 200 ms of a new gesture. The largest lag values are at those same places. A fast wheel spin or flick is cut by the lead limit by design: the picture can cross a transition in about 1.5 s at most (a 30-notch spin crosses transition 2 in 2.8 s and stops at the act).
 
 `input.mjs` was rewritten for this model (it assumed "7 notches is one transition") and now asserts each step: holds where left, back to rest, one act per flick, leftover momentum ignored, keys, touch. Pass, also with reduced motion. `isolation.mjs` pass; `transitions.mjs log 3 5` unchanged.
+
+## Phase 21: one thing at a time
+
+**Removed**
+
+| Overlay | Where it was |
+|---|---|
+| Constellation that drew and flew to the rail in every transition | `cpSetup` / `cpScrub` / `flyConstellation` |
+| Large centred act card ("III · EDUCATION" and the like) | `showCard`, `cpScrub` |
+| The dim behind both | `dimTo`, `cpScrub` |
+| Constellation stamps on the logbook rail | now a dot and the act name; the whole row is the 44 px target, clickable once the act has been visited |
+| Counting academic index | shows 3.60 / 4.00 and fades in with its block |
+| OBS-04 note at the Contact resting shot | a note now shows only for the glint under the cursor, a pinned one, or once the view has been dragged |
+
+**Re-timed** (all on transition progress q)
+
+| What | Before | Now |
+|---|---|---|
+| Copy and labels of the act being left | on the journey position; Experience cards until q 0.30 | gone over q 0.01–0.07, before any tunnel or anything of the next act |
+| Heading and body copy of the act arrived at | on the journey position (Skills from q 0.65) | q 0.93–0.98, after the world has settled |
+| Labels of the act arrived at | all together | staggered from q 0.945, 0.006 apart (about 60–80 ms at auto-play speed) |
+| Rail | always full | 35% while anything travels, full at rest |
+| First person | act copy muted | logo, clock, coordinates, rail, audio label, reticles and leader lines all hidden; only the visor HUD remains |
+
+**Contact block:** dark panel (82% of the background colour, square, 1 px amber top edge). At 1280×720 the panel is 330–950 px wide and everything in it lies inside it; same at 1600×900. The last letter of the email used to flicker forever once typed; it is now solid.
+
+**Left for Phase 23:** the cluster's left column. The society stars still sit over "Monash University" until the cluster moves right.
+
+Checks: `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass; `transitions.mjs log 2 4 6` no errors, worst frame 21.5 ms.
