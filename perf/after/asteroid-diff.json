@@ -1,21 +1,21 @@
 [
  {
   "file": "experience-tier0-rock0-close.png",
-  "meanAbs": 0.001,
-  "max": 8,
-  "pctOver8": 0
+  "meanAbs": 0.2082,
+  "max": 9,
+  "pctOver8": 0.0001
  },
  {
   "file": "experience-tier0-rock1-close.png",
-  "meanAbs": 0.0017,
-  "max": 8,
-  "pctOver8": 0
+  "meanAbs": 0.3119,
+  "max": 11,
+  "pctOver8": 0.0804
  },
  {
   "file": "experience-tier0-group.png",
-  "meanAbs": 0.0007,
-  "max": 7,
-  "pctOver8": 0
+  "meanAbs": 0.0566,
+  "max": 9,
+  "pctOver8": 0.0001
  },
  {
   "file": "experience-tier1-rock0-close.png",
@@ -55,21 +55,21 @@
  },
  {
   "file": "projects-tier0-rock0-close.png",
-  "meanAbs": 0.001,
-  "max": 8,
-  "pctOver8": 0
+  "meanAbs": 0.2082,
+  "max": 9,
+  "pctOver8": 0.0001
  },
  {
   "file": "projects-tier0-rock1-close.png",
-  "meanAbs": 0.0017,
-  "max": 8,
-  "pctOver8": 0
+  "meanAbs": 0.3119,
+  "max": 11,
+  "pctOver8": 0.0804
  },
  {
   "file": "projects-tier0-group.png",
-  "meanAbs": 0.0007,
-  "max": 7,
-  "pctOver8": 0
+  "meanAbs": 0.0566,
+  "max": 9,
+  "pctOver8": 0.0001
  },
  {
   "file": "projects-tier1-rock0-close.png",

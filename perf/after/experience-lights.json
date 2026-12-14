@@ -107,9 +107,9 @@
    "intensity": 0.55,
    "color": 14673663,
    "pos": [
-    -6,
-    8,
-    10
+    -5.94,
+    7.92,
+    9.899
    ]
   },
   {
@@ -129,53 +129,9 @@
    "intensity": 1.588,
    "color": 10466559,
    "pos": [
-    123.996,
-    9.507,
-    -51
-   ]
-  },
-  {
-   "type": "PointLight",
-   "visible": true,
-   "intensity": 0,
-   "color": 14673663,
-   "pos": [
-    121.996,
-    6.857,
-    -54.45
-   ]
-  },
-  {
-   "type": "DirectionalLight",
-   "visible": true,
-   "intensity": 0,
-   "color": 16757575,
-   "pos": [
-    -24.933,
-    -19.402,
-    14.263
-   ]
-  },
-  {
-   "type": "PointLight",
-   "visible": true,
-   "intensity": 0,
-   "color": 14673663,
-   "pos": [
-    -1.933,
-    -14.602,
-    16.263
-   ]
-  },
-  {
-   "type": "HemisphereLight",
-   "visible": true,
-   "intensity": 0,
-   "color": 3159615,
-   "pos": [
-    0,
-    -13.355,
-    0
+    74.996,
+    9.513,
+    -151
    ]
   }
  ]

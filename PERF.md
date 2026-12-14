@@ -202,3 +202,28 @@ Trail, Signals, Waystation and Ringed World were each moved as one rigid unit by
 The small differences from the targets are the idle bob at the instant of capture. Two things needed care to keep the resting shots: the camera's look-ahead still uses each act's original heading (`lookAheadAt`), and the platforms are laid out against their original heading instead of the new Projects-to-Contact line. Rest shots for acts 1 to 3 are pixel-stable against the pre-move build; acts 4 to 7 differ only in which background stars sit behind them. No act needed pushing further along -z.
 
 `reference/layout.json` and `reference/top-down-all-acts.png` were regenerated with `perf/tools/capture-reference.mjs` (needs a static server on port 8765). The originals are kept beside them as `*.before-corridor.*`. The seven act screenshots in `reference/` were left as they were.
+
+## Phase 6: clean-up
+
+**Removed** (all gone from the scene and from the code):
+
+| Act | Removed |
+|---|---|
+| Projects | the grey triangle shards (ice and debris belt); the survey vessel; the second derelict hull; four survey probes; two navigation buoys |
+| Skills | the grey shards (ice band); guide cables and their marker lights; the docked utility pod; the cargo canisters and the one adrift; the maintenance drones; the distant extra platforms; the background rocks; one of the two equipment modules on the main deck; four navigation buoys |
+| Contact | the grey triangle shards (ice belt); the survey probes, including the one that drifted into the shot; two buoys; the pulsar behind the planet |
+| Everywhere | the near star layer (the large soft blobs); the distant moons; the comets; the background galaxy sprites |
+
+**Changed:**
+
+- **Hint text** ("SELECT A WAYPOINT", "SELECT A PROJECT", "SCROLL TO ADVANCE", "DRAG TO ORBIT") now sits under the CELESTIAL JOURNEY line in the same style. The label that follows the pointer is kept for hover actions only (OPEN LOG, OPEN DOSSIER, OPEN NOTE, JUMP TO…, contact links).
+- **Cluster labels** stay out of the left column: the heading and body copy reserve the whole corner up to the logo.
+- **Projects planets** sway ±11° about their bearings instead of circling every 180 s, so the two lower ones stay either side of the NEXT cue and never pass under it. Labels already avoided the cue.
+- **Stars**: no point is drawn above 4 CSS px, and the disc edge is sharper. The two distant layers are re-centred on the corridor and stretched along it; the milky band is pushed out behind the Ringed World. **Corridor dust**: 600 fine motes in a sleeve around the route from the Cluster to the Ringed World.
+- **Station**: moved from about 100 to about 185 units behind the hub and further left and up, so it reads as a silhouette. Its window lights and rim went from amber to cool white.
+- **Skills decks**: one module per deck; the main deck no longer turns, so its module stays on the +z side and the view toward -z is open. Deck strip lights, light pools, beacons and status lights went from amber to cool white. (The painted hazard stripe is paint, not light, and is unchanged.)
+- **Asteroid tunnel**: the 150 rocks form a tube around the line from the Projects rest to the Skills anchor, 26 to 70 units along it, with 50 of the small ones as a tail out to 110. Each sits 10 to 27 units off the line and none is within 5.5. Only positions changed; they tumble in place and no longer drift.
+
+**Amber, as interpreted:** removed from scenery (station, platforms). Kept on the HUD, the timeline, project orbits and ring bands as specified, and also on the Origin star, the About-me constellation and the Cluster's gold stars, because those are the acts' content and their resting shots must match the references. Say if those should lose their amber too.
+
+**Checks.** Draw calls at rest: Signals 195 → 65, Waystation 188 → 55, Ringed World 124 → 39. All transitions hold 60 fps with a worst frame of 20.7 ms. Asteroid look comparison (rocks only, positions restored from the Phase 0 state): 15 of 18 shots within 0.06 of 255 mean difference; the three near-tier close-ups differ by 0.2 to 0.3 mean (0.08% of pixels over 8 at worst), which is the travel light sitting 0.1 units differently relative to the nearest rocks after the corridor move, not a change to the rocks.
