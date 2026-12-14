@@ -5,7 +5,16 @@ const { page, close } = await open({ width: 1280, height: 800, dpr: 1, query: 'd
 const errs = new Set();
 page.on('pageerror', e => errs.add(e.message + ' @ ' + ((e.stack || '').split('\n')[1] || '').trim()));
 page.on('console', m => { if (m.type() === 'error') errs.add('[console] ' + m.text().slice(0, 300)); });
-const rest = async (ms = 800) => { await page.waitForTimeout(300); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 }); await page.waitForTimeout(ms); };
+// transition 6 waits at its charge for a hold; a second advance plays on through it
+const rest = async (ms = 800) => {
+  await page.waitForTimeout(300);
+  for (;;) {
+    const st = await page.evaluate(`(() => { const a = window.__cj; if (a.tr && a.tr.k === 6 && !a.tr.auto && a.tr.q > 0.11 && a.tr.q < 0.13) { a.advance(1); } return ${atRest}; })()`);
+    if (st) break;
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(ms);
+};
 const st = () => page.evaluate(() => { const a = window.__cj; return { act: a.act, built: a.built.map(b => b ? 1 : 0).join('') }; });
 const fast = process.argv.includes('--fast');
 console.log('start', JSON.stringify(await st()));

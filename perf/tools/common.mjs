@@ -52,4 +52,6 @@ export async function open({ uncapped = false, width = 1440, height = 900, dpr =
   return { page, cdp, browser, close, url };
 }
 
-export const atRest = `(() => { const a = window.__cj; return !a.nav && !a.jumping && !a.locked && a.ready; })()`;
+// At rest in an act. Transition 6 waits at its charge for a press-and-hold; the harness has no
+// hands, so it plays on through that wait the way a second key press would.
+export const atRest = `(() => { const a = window.__cj; if (a.tr && a.tr.k === 6 && !a.tr.auto && a.tr.q > 0.11 && a.tr.q < 0.13) a.advance(1); return !a.nav && !a.jumping && !a.tr && !a.locked && a.ready; })()`;

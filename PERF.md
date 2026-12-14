@@ -227,3 +227,61 @@ The small differences from the targets are the idle bob at the instant of captur
 **Amber, as interpreted:** removed from scenery (station, platforms). Kept on the HUD, the timeline, project orbits and ring bands as specified, and also on the Origin star, the About-me constellation and the Cluster's gold stars, because those are the acts' content and their resting shots must match the references. Say if those should lose their amber too.
 
 **Checks.** Draw calls at rest: Signals 195 → 65, Waystation 188 → 55, Ringed World 124 → 39. All transitions hold 60 fps with a worst frame of 20.7 ms. Asteroid look comparison (rocks only, positions restored from the Phase 0 state): 15 of 18 shots within 0.06 of 255 mean difference; the three near-tier close-ups differ by 0.2 to 0.3 mean (0.08% of pixels over 8 at worst), which is the travel light sitting 0.1 units differently relative to the nearest rocks after the corridor move, not a change to the rocks.
+
+## Phase 7: scroll-scrubbed transitions
+
+Transitions 2 to 6 are now pure functions of one progress value each. Scroll, touch-drag, the arrow keys and NEXT all move a target; the rendered value follows it through a critically damped spring (ω = 6) with a speed cap of 1.6 ÷ the auto-play duration per second. Origin → Observer, the launch, and logbook jumps still use the old traverse, untouched.
+
+`reference/previs-v4.mp4` was not on disk, so the shots were built from the written beats alone.
+
+**Per-frame checks** (`perf/tools/transitions.mjs log`, auto-play, 1280×720, every frame logged):
+
+| Transition | Frames | Worst frame | Largest camera step ÷ its neighbours | Same, astronaut | Camera z backward | Yaw range | Roll |
+|---|---|---|---|---|---|---|---|
+| 2 Observer → Cluster | 409 | 19.5 ms | 1.23 | 1.23 | n/a | n/a (the 180° turn) | 0.080 rad peak |
+| 3 Cluster → Experience | 525 | 25.9 ms | 1.15 | 1.16 | never | -0.36° to 0° | 0 |
+| 4 Experience → Projects | 467 | 20.1 ms | 1.37 | 1.31 | never | -1.82° to 0° | 0.1° |
+| 5 Projects → Skills | 613 | 20.8 ms | 1.32 | 1.31 | never | **-3.49° to 0°** | **13° at the end** |
+| 6 Skills → Contact | 690 | 19.1 ms | 1.20 | 1.20 | never | **-8.5° to 0.06°** | **13° at the start** |
+
+The limit was 3× for step ratios and 2° for yaw. The two figures in bold are not the transitions turning: they are the Skills resting camera itself, which today is canted 0.227 rad and, on the third platform, aimed 8.5° to the right. Each transition starts and ends exactly on the resting camera, so it has to blend that cant in and out. Phase 9 replaces that resting shot; these two rows are re-measured there.
+
+Every transition starts 0.0000 units from the resting camera on screen and hands back to the act within 0.003 units, except Skills, whose own idle sway moves the camera about 2.6 units over the next seconds (that sway is the act's, and is also replaced in Phase 9).
+
+**Clearances** (camera to object centre, minimum over the transition):
+
+| Transition | Object | Minimum | Verdict |
+|---|---|---|---|
+| 2 | planetoid (radius 62) | 113.6 | 1.83× radius from its centre (52 units off the surface): under the 2× rule. The Cluster resting camera itself sits 113.7 from the planetoid's centre, so the path cannot do better without moving a rest shot. Reported, not bent. |
+| 2 | astronaut's helmet | 1.68 | inside the grab, as intended |
+| 3 | cluster core | 3.9 | as the brief intends |
+| 4 | astronaut | 5.8 | fine |
+| 5 | astronaut | 0.13 | the helmet entry, as intended; no platform within 73 units |
+| 6 | main deck | starts on it | the over-the-shoulder shot stands on the deck by definition, so the 2× rule cannot hold there |
+| 6 | ringed planet (radius 9, rings 27.2) | 37.0 | 4.1× the body; astronaut stays 28.6 from the centre |
+
+**Input** (`perf/tools/input.mjs`, real wheel, key and touch events):
+
+- 3 wheel notches then a pause: holds at 0.43 for as long as you wait. Two notches back: below 0.2, glides to 0.
+- A hard flick of 30 notches still takes 5.2 s to cross the 6 s transition.
+- A trackpad stream worth 2.2 transitions, with its momentum tail, advances one act only.
+- Scrolling back from an arrived act scrubs the previous transition in reverse. Arrow keys and NEXT auto-play from wherever the playhead is.
+- One full-height touch drag moves 0.49 of a transition.
+- `prefers-reduced-motion` (or `?reduced=1` for testing): one gesture cross-fades to the next rest shot; the first-person shot never plays.
+
+**How the first-person arms are built.** They are the real astronaut: same mesh, same skeleton, same materials. In first person the camera sits on the head bone, the head bone is scaled to nothing so the helmet is not in the way, and the arms are posed forward by the haul cycle, which is driven by progress (so scrubbing back reverses the hand-over-hand). The entry and exit use the dark wipe: the mesh is double-sided, so a real pass through the helmet shows the inside of the texture.
+
+**Interpretations and deviations:**
+
+- The checkpoint overlay (constellation, logbook stamp, act card) is scrubbed by progress. Its full-screen dim is held to 22% and only while the constellation draws, where it used to be 60% for the whole traverse: at 60% it would have hidden most of each shot.
+- Transition 2: the camera orbits the helmet (not the chest) at 1.85 units so the helmet stays centred, and ends the swing 150° round, already on the Cluster heading, so the drift that follows is a pure translation.
+- Transition 3, 0.94 to 1: the astronaut eases into the Experience rest pose it has always had, which faces along the timeline, not the camera. Turning it to camera would change the resting shot.
+- Transition 4: project labels fade in with the hub from about 0.55, earlier than the 0.92 the brief gives; they share one fade with the hub scenery.
+- Transition 4 "orbit ring": drawn as a branch from the hub to each planet, then one loop round it.
+- Transition 5: the exit wipe is placed where the eye point reaches the resting camera (about 0.57 with today's Skills camera) instead of a fixed 0.60.
+- Transition 6 currently starts from the third platform, because the hop is still in place until Phase 9.
+- The beat poses (grab, push, light, cast, haul, land, send) exist in a first form here; Phase 8 puts them through the layered pose system.
+
+**A correction to earlier phases:** the "Waystation → Ringed World" row in every earlier table was measured with one NEXT press from the Skills act, which performs a platform hop, not the act change. `measure.mjs` now keeps advancing until the act changes.
+
+**Frame times through the new transitions** (`measure.mjs phase7`, 1440×900 @2x, vsync on): every transition averages 60 fps; worst frames are Origin → Observer 25.4 ms, Observer → Cluster 19.7, Cluster → Experience 18.9, Experience → Projects 19.5, Projects → Skills 19.6, Skills → Contact (two hops plus the transition) 29.1. No frame over 33 ms. `walk.mjs` forward, back and jumps: no errors.

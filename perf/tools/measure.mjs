@@ -41,9 +41,14 @@ const out = { label, uncapped, throttle, gpu, viewport: '1440x900 @2x', when: ne
 await start(); await page.waitForTimeout(4000); out.rest[0] = { act: NAMES[0], ...(await stop()) };
 for (let a = 1; a < NAMES.length; a++) {
   await start();
-  await page.evaluate(() => window.__cj.advance(1));
-  await page.waitForTimeout(300);
-  await waitRest();
+  // the Skills act takes its platform hops first, so keep advancing until the act changes
+  for (let n = 0; n < 4; n++) {
+    await page.evaluate(() => window.__cj.advance(1));
+    await page.waitForTimeout(300);
+    await waitRest();
+    if (await page.evaluate(() => window.__cj.act) >= a) break;
+    await page.waitForTimeout(700);
+  }
   out.transitions.push({ name: `${NAMES[a - 1]} -> ${NAMES[a]}`, ...(await stop()) });
   await page.waitForTimeout(1200);         // let the arrival settle out of the rest sample
   await start(); await page.waitForTimeout(4000); out.rest[a] = { act: NAMES[a], ...(await stop()) };
