@@ -43,7 +43,11 @@ if (reduced) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 640, y: 700 }] });
   for (let y = 700; y >= 0; y -= 35) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 640, y }] }); await page.waitForTimeout(16); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await rest(); await log('  second drag: arrives');
+  await page.waitForTimeout(1500); await log('  second drag (transition 5 takes more scroll since Phase 13)');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 640, y: 700 }] });
+  for (let y = 700; y >= 0; y -= 35) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 640, y }] }); await page.waitForTimeout(16); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await rest(); await log('  third drag: arrives');
 }
 console.log(errs.size ? 'ERRORS:\n' + [...errs].join('\n') : 'no errors');
 await close();

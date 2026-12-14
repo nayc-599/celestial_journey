@@ -610,3 +610,39 @@ not judge "feel" by hand: these are measurements with synthetic input.
 Regression: `input.mjs` and `input.mjs --reduced` pass; `transitions.mjs log` for 2 to 6: no
 backward camera step, worst delta ratio 1.33, yaw and roll as before.
 
+## Phase 13: longer first person in transition 5
+
+**Timeline now (share of the transition).** Cast 0.02 to 0.12. Camera pushes into the helmet
+0.05 to 0.22, entry wipe centred on 0.212. Haul 0.17 to 0.90, six pulls, already moving when the
+helmet view opens. The 4th pull completes at 0.645: the exit wipe starts on that frame, the
+camera lets go at the wipe's darkest point (0.667) and pulls back and up to the Skills resting
+shot by 0.93 while the figure hauls the last two pulls and lands (land 0.80, absorb 0.875,
+keypoint overlay 0.86 on, as before).
+
+| | Before | After |
+|---|---|---|
+| Pulls in the haul | 8 | 6 |
+| First person | q 0.28 to 0.53, about 1 pull's worth of view, 2.5 s on auto-play | q 0.224 to 0.654, 4.30 s |
+| Pulls complete when first person ends | set by camera position | 4.09 of 6 |
+| What ends it | eye point within 6 units of the resting camera | the 4th pull completing |
+| Auto-play duration | 9.5 s | 10 s |
+| Scroll to cover it | 7 notches / 1.5 swipes | 9.1 notches / 2 swipes (one notch = one pull) |
+
+**Checks** (`transitions.mjs log 5`, every frame): the camera moves backward only between
+q 0.671 and 0.928, 30.3 units in total, largest single step 0.38; no backward step anywhere
+else in the transition or in transitions 3, 4 and 6. Yaw −1.78..0° (the same pre-existing entry
+alignment as before, all of it before the helmet), roll 0.12° max, heading fixed through the
+pull-back (pitch only). Worst camera delta ratio 1.39. Starts on the Projects rest exactly
+(0.0000) and lands on the Skills rest (0.06, the idle drift).
+
+**Readout.** SCROLL TO PULL shows 6 ticks; 4 are filled at the exit.
+
+**Things that had to move with it.**
+- The switch to the Skills act (logbook highlight, act state) now happens under the exit wipe
+  instead of at the half-way point, and the "VI · SKILLS" card follows it.
+- Act copy is hidden while the helmet view is up. With the longer first person the Skills
+  heading would otherwise have sat over the visor for two pulls.
+- The pull-back leaves from where the eye was at the exit (the figure's travel since then is
+  subtracted), so the camera never rides forward with the figure and then doubles back.
+- `input.mjs`: the touch test needs a third drag for transition 5 now.
+

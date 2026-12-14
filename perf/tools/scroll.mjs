@@ -78,7 +78,7 @@ const INPUTS = {
 const analyse = (k, L) => {
   const fr = L.fr.filter(f => f[1] === k), ev = L.ev;
   if (fr.length < 5) return { frames: fr.length };
-  const dur = { 2: 6, 3: 8, 4: 7, 5: 9.5, 6: 10 }[k];
+  const dur = { 2: 6, 3: 8, 4: 7, 5: 10, 6: 10 }[k];
   const sign = fr[fr.length - 1][3] >= fr[0][3] ? 1 : -1;
   // an input is "live" while events keep arriving (150 ms, the same window the magnets use)
   let ei = 0; const live = fr.map(f => { while (ei < ev.length && ev[ei][0] <= f[0]) ei++; return ei > 0 && f[0] - ev[ei - 1][0] < 150; });

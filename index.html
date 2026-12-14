@@ -6560,6 +6560,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         op = rev * (1 - past * 0.4) * exit;
       } else op = this.win(p, o.a, o.b, o.fixed ? 0.25 : 0.22, 0.22);
       if (o.fixed) {
+        if (this._fpW > 0 && this.tr) op *= 1 - this._fpW;      // no act copy inside the helmet
         o.op = op;
         this.setOp(o.el, op.toFixed(3));
         // only blocks that actually contain something clickable ever take pointer events
@@ -7570,7 +7571,7 @@ LOGS = [
   // idle life (breathing, drift, the chest light's beat, the waveforms) runs on the clock.
   // Transition k runs from act k-1 to act k (0-based acts), so k = 2 is Observer -> Cluster.
   TRS = { 2: { a: 1, b: 2, dur: 6 }, 3: { a: 2, b: 3, dur: 8 }, 4: { a: 3, b: 4, dur: 7 },
-          5: { a: 4, b: 5, dur: 9.5 }, 6: { a: 5, b: 6, dur: 10 } };
+          5: { a: 4, b: 5, dur: 10, gain: 0.766 }, 6: { a: 5, b: 6, dur: 10 } };   // gain: transition 5 takes more scroll, so one wheel notch is one pull
   BPM_DEFAULT = 72;
 
   // smootherstep: zero velocity and zero acceleration at both ends
@@ -7683,7 +7684,7 @@ LOGS = [
   trPush(d) {
     const tr = this.tr; if (!tr) return;
     tr.auto = 0; tr.lastIn = performance.now(); tr.go = true;
-    tr.target = Math.max(0, Math.min(1, tr.target + d));
+    tr.target = Math.max(0, Math.min(1, tr.target + d * (this.TRS[tr.k].gain || 1)));
   }
 
   trStep(dt, now) {
@@ -7723,7 +7724,7 @@ LOGS = [
     if (tr.q > 1) { tr.q = 1; tr.v = 0; } else if (tr.q < 0) { tr.q = 0; tr.v = 0; }
     if (tr.pin === undefined && tr.target >= 1 && tr.q > 0.9985) { tr.q = 1; this.trEnd(tr.b); return; }
     if (tr.pin === undefined && tr.target <= 0 && tr.q < 0.0015) { tr.q = 0; this.trEnd(tr.a); return; }
-    const act = tr.q >= 0.5 ? tr.b : tr.a;
+    const act = tr.q >= (tr.qAct || 0.5) ? tr.b : tr.a;
     if (act !== this.act) { this._fromAct = this.act; this.act = act; this.sub = 0; this.updateIndicator(); }
     this._astroActFor = this.act; this._astroT0 = undefined; this._poseActFor = this.act;
     this.p = this['trP' + tr.k](tr.q, tr);
@@ -7837,7 +7838,7 @@ LOGS = [
       '<div data-k="l" style="position:absolute; left:15%; top:44%; ' + mono + '">PULSE<br><span style="font-size:17px; letter-spacing:0.12em; color:#f2f1ee;"></span><canvas width="130" height="24" style="display:block; width:130px; height:24px; margin-top:8px;"></canvas></div>' +
       '<div data-k="r" style="position:absolute; right:15%; top:44%; text-align:right; ' + mono + '">TETHER<br><span style="font-size:17px; letter-spacing:0.12em; color:#f2f1ee;"></span></div>' +
       '<div data-k="b" style="position:absolute; left:50%; bottom:15%; transform:translateX(-50%); text-align:center; white-space:nowrap; ' + mono + '">SCROLL TO PULL<div style="display:flex; gap:7px; justify-content:center; margin-top:9px;">' +
-      Array(8).fill('<i style="display:block; width:14px; height:3px; background:rgba(255,179,71,0.22);"></i>').join('') + '</div></div>');
+      Array(6).fill('<i style="display:block; width:14px; height:3px; background:rgba(255,179,71,0.22);"></i>').join('') + '</div></div>');
     E.helmBpm = E.helm.querySelector('[data-k="l"] span'); E.helmWave = E.helm.querySelector('canvas');
     E.helmDist = E.helm.querySelector('[data-k="r"] span'); E.helmTicks = Array.from(E.helm.querySelectorAll('i'));
     E.pulseWave = E.pulse.querySelector('canvas'); E.pulseTxt = E.pulse.querySelector('span');
@@ -7960,7 +7961,8 @@ LOGS = [
       // the card names the act being travelled to
       const fwd = tr.from === tr.a, act = fwd ? tr.b : tr.a;
       if (P.card !== act) { P.card = act; this.cardTitleRef.current.textContent = this.CARDS[act][0]; this.cardSubRef.current.textContent = this.CARDS[act][1]; }
-      const o = end ? 0 : (fwd ? s(q, 0.6, 0.66) * (1 - s(q, 0.9, 0.98)) : s(q, 0.02, 0.1) * (1 - s(q, 0.34, 0.4)));
+      const c0 = tr.qAct ? tr.qAct + 0.01 : 0.6;
+      const o = end ? 0 : (fwd ? s(q, c0, c0 + 0.06) * (1 - s(q, 0.9, 0.98)) : s(q, 0.02, 0.1) * (1 - s(q, 0.34, 0.4)));
       c.style.opacity = (0.72 * o).toFixed(3);
     }
   }
@@ -7979,17 +7981,18 @@ LOGS = [
       this.drawWave(E.pulseWave, time);
     }
     // transition 5: the helmet
-    const qx = tr.qx || 0.6;
-    const fp = tr.k === 5 && !end ? s(q, 0.245, 0.285) * (1 - s(q, qx - 0.03, qx + 0.004)) : 0;
+    // (in from the entry wipe; out from the moment the 4th pull completes, under the exit wipe)
+    const qx = tr.qx || 0.65;
+    const fp = tr.k === 5 && !end ? s(q, 0.207, 0.24) * (1 - s(q, qx, qx + 0.022)) : 0;
     this._fpW = fp;
-    const wipe = tr.k === 5 && !end ? Math.max(1 - Math.abs(q - 0.25) / 0.028, 1 - Math.abs(q - qx) / 0.028, 0) : 0;
+    const wipe = tr.k === 5 && !end ? Math.max(1 - Math.abs(q - 0.212) / 0.025, q < qx ? 0 : (q < qx + 0.022 ? (q - qx) / 0.022 : 1 - (q - qx - 0.022) / 0.03), 0) : 0;
     set(E.wipe, 'wipe', wipe <= 0 ? 0 : wipe * wipe * (3 - 2 * wipe));
     if (set(E.helm, 'helm', fp) > 0) {
       const bt = Math.round(this.bpm()) + ' BPM';
       if (H.hb !== bt) { H.hb = bt; E.helmBpm.textContent = bt; }
       const dm = Math.max(0, Math.round(tr.mastDist || 0)) + ' M';
       if (H.hd !== dm) { H.hd = dm; E.helmDist.textContent = dm; }
-      const pulls = Math.floor((tr.haulS || 0) * 8 + 0.02);
+      const pulls = Math.floor((tr.haulS || 0) * 6 + 0.02);
       if (H.hp !== pulls) { H.hp = pulls; E.helmTicks.forEach((t, i) => { t.style.background = i < pulls ? '#ffb347' : 'rgba(255,179,71,0.22)'; }); }
       this.drawWave(E.helmWave, time);
     }
@@ -8103,13 +8106,21 @@ LOGS = [
     const d = tr.mast.clone().sub(tr.eye0);
     tr.qLevel = new T.Quaternion().setFromEuler(new T.Euler(Math.atan2(d.y, Math.hypot(d.x, d.z)), 0, 0, 'YXZ'));
     tr.eye = new T.Vector3();
-    // the exit: the q at which the eye point comes within 6 units of where the camera stops
-    tr.qx = 0.6;
-    for (let q = 0.4; q < 0.75; q += 0.002) {
-      const u = (q - 0.26) / 0.64, sm = u * u * (3 - 2 * u), f = sm - 0.011 * Math.sin(Math.PI * 16 * sm);
-      if (tr.A.astro.z + (tr.B.astro.z - tr.A.astro.z) * f < tr.B.cam.z + 6) { tr.qx = q; break; }
-    }
+    // The exit is a moment in the haul, not a place: the q at which the 4th of the 6 pulls is
+    // complete. The camera leaves the helmet from wherever the eye point is then.
+    tr.qx = this.haulQ(4 / 6);
+    // the wipe starts at qx; the camera lets go at its darkest point, qc
+    tr.qc = tr.qx + 0.022;
+    { const sm = this.haulS(tr.qc), f = sm - 0.35 / (Math.PI * 12) * Math.sin(Math.PI * 12 * sm); tr.rootX = tr.A.astro.clone().lerp(tr.B.astro, f); }
+    tr.qAct = tr.qc;                 // Skills takes over under the exit wipe, not mid-helmet
   }
+  // Transition 5's haul, 6 pulls between q = 0.17 and 0.90: a short ramp in and out with a
+  // steady haul between. haulS() is the share of the haul done at q; haulQ() is its inverse.
+  haulS(q) {
+    const u = Math.max(0, Math.min(1, (q - 0.17) / 0.73)), r = 0.1, vm = 1 / (1 - r);
+    return u < r ? vm * u * u / (2 * r) : (u > 1 - r ? 1 - vm * (1 - u) * (1 - u) / (2 * r) : vm * (u - r / 2));
+  }
+  haulQ(sm) { return 0.17 + 0.73 * (sm * 0.9 + 0.05); }      // valid on the steady part
   // eye point: the centre of the helmet, from the root alone (used before the pose is applied)
   eyeAt(pos, quat, scale, out) { return out.set(0.03, 1.02, 0.05 * (this._astroFrontSign || 1)).multiplyScalar(scale).applyQuaternion(quat).add(pos); }
 
@@ -8158,16 +8169,15 @@ LOGS = [
       scale = A.scale + (B.scale - A.scale) * e;
       a.quaternion.copy(A.aq).slerp(tr.qTravel, s(q, 0.0, 0.1)).slerp(B.aq, s(q, 0.84, 0.99));
     } else if (tr.k === 5) {
-      // eased haul with eight gentle surges, one per pull; forward speed never reaches zero
+      // the haul: six gentle surges, one per pull; forward speed never reaches zero
       // (driven by progress alone, so every bit of scroll moves it: a short ramp in and out, a
       // steady haul between, and surges of +-35% so the slowest moment still moves at 65%)
-      const u = Math.max(0, Math.min(1, (q - 0.26) / 0.64)), r = 0.12, vm = 1 / (1 - r);
-      const sm = u < r ? vm * u * u / (2 * r) : (u > 1 - r ? 1 - vm * (1 - u) * (1 - u) / (2 * r) : vm * (u - r / 2));
-      const f = sm - 0.35 / (Math.PI * 16) * Math.sin(Math.PI * 16 * sm);
+      const sm = this.haulS(q);
+      const f = sm - 0.35 / (Math.PI * 12) * Math.sin(Math.PI * 12 * sm);
       tr.haulS = sm; tr.haulF = f;
       a.position.copy(A.astro).lerp(B.astro, f);
       scale = A.scale + (B.scale - A.scale) * f;
-      a.quaternion.copy(A.aq).slerp(tr.qBack, s(q, 0.0, 0.14)).slerp(B.aq, s(q, 0.9, 1));
+      a.quaternion.copy(A.aq).slerp(tr.qBack, s(q, 0.0, 0.12)).slerp(B.aq, s(q, 0.9, 1));
       tr.mastDist = a.position.distanceTo(tr.mast);
     } else if (tr.k === 6) {
       const e = s(q, 0.26, 0.9);
@@ -8251,7 +8261,7 @@ LOGS = [
     } else if (tr.k === 5) {
       // the eye point comes off the real head bone, so the arms line up with the view
       const head = this.rig && this.rig.head;
-      const hidden = q > 0.25 && q < tr.qx;
+      const qx = tr.qx, qc = tr.qc, hidden = q > 0.212 && q < qc + 0.004;
       if (head) {
         head.scale.setScalar(1);
         a.updateMatrixWorld(true);
@@ -8259,17 +8269,20 @@ LOGS = [
         const hs = hidden ? 0.001 : 1;
         if (head.scale.x !== hs) head.scale.setScalar(hs);
       } else this.eyeAt(a.position, a.quaternion, sc, tr.eye);
-      const push = s(q, 0.06, 0.26), out = s(q, tr.qx, 0.93);
-      // z comes off the root (it only ever moves forward) and soft-clamps at the resting camera;
-      // the head bone's own small sway is dropped as the camera leaves the helmet
-      const rz = this.eyeAt(a.position, tr.qBack, sc, S.v4).z;
-      const ez = this.softZ(rz, B.cam.z, 4) + (tr.eye.z - rz) * (1 - s(q, tr.qx - 0.1, tr.qx - 0.02));
-      C.position.copy(A.cam).lerp(S.v1.set(tr.eye.x, tr.eye.y, ez), push);
-      C.position.x += (B.cam.x - C.position.x) * out; C.position.y += (B.cam.y - C.position.y) * out;
-      C.position.z += (B.cam.z - C.position.z) * s(q, 0.8, 0.93);
-      C.quaternion.copy(A.quat).slerp(tr.qLevel, s(q, 0.10, 0.26)).slerp(B.quat, out);
+      const push = s(q, 0.05, 0.22);
+      // First person through the first four pulls: the view rides the head bone, with z taken
+      // off the root so it only ever moves forward.
+      const R = this.eyeAt(a.position, tr.qBack, sc, S.v4);
+      S.v1.set(tr.eye.x, tr.eye.y, R.z + (tr.eye.z - R.z) * (1 - s(q, qx - 0.1, qx - 0.02)));
+      if (q <= qc) C.position.copy(A.cam).lerp(S.v1, push);
+      // Then the one backward move of the journey: under the exit wipe the camera pulls back
+      // and up out of the helmet to the Skills resting shot over the last two pulls, while the
+      // figure carries on and lands. Smootherstep, heading fixed: pitch only, no turn, no roll.
+      // (it leaves from where the eye was at the exit: the figure's travel since then is taken out)
+      else C.position.copy(S.v1).sub(a.position).add(tr.rootX).lerp(B.cam, s(q, qc, 0.93));
+      C.quaternion.copy(A.quat).slerp(tr.qLevel, s(q, 0.08, 0.22)).slerp(B.quat, s(q, qc, 0.93));
       // the line: cast from the hands to the mast, then held taut for the whole haul
-      const cast = s(q, 0.02, 0.14), fade = 1 - s(q, 0.90, 0.98);
+      const cast = s(q, 0.02, 0.12), fade = 1 - s(q, 0.90, 0.98);
       const from = S.v2;
       if (this.rig && this.rig.handL && this.rig.handR) { this.rig.handL.getWorldPosition(from); this.rig.handR.getWorldPosition(S.v3); from.lerp(S.v3, 0.5); }
       else from.copy(a.position);
@@ -8338,10 +8351,10 @@ LOGS = [
     } else if (tr.k === 4) {
       mix(this.TRANSIT, s(q, 0.1, 0.26) * (1 - s(q, 0.74, 0.9)));
     } else if (tr.k === 5) {
-      mix(B.CAST, s(q, 0.03, 0.1) * (1 - s(q, 0.14, 0.24)));
-      const hw = s(q, 0.14, 0.26) * (1 - s(q, 0.78, 0.86));
+      mix(B.CAST, s(q, 0.03, 0.09) * (1 - s(q, 0.11, 0.19)));
+      const hw = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
       if (hw > 0.0005) {
-        const c = Math.cos(Math.PI * 8 * (tr.haulS || 0));                     // hand over hand, from progress
+        const c = Math.cos(Math.PI * 6 * (tr.haulS || 0));                     // hand over hand, from progress
         const H = this._haul || (this._haul = { upperArmL: {}, upperArmR: {}, foreArmL: {}, foreArmR: {}, handL: { x: 0, y: 0, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.10, y: 0, z: 0 }, neck: { x: -0.06, y: 0, z: 0 }, head: { x: -0.04, y: 0, z: 0 } });
         const K = this.HAUL;
         H.upperArmL.x = K.tw; H.upperArmL.y = -(K.sw + K.swA * c); H.upperArmL.z = K.up + K.upA * c;

@@ -37,7 +37,7 @@ if (mode === 'shots') {
         if (c.tr) {
           e.setFromQuaternion(c.camera.quaternion, 'YXZ');
           const head = c.rig.head.getWorldPosition(new T.Vector3());
-          rows.push({ t: performance.now(), q: c.tr.q, cam: c.camera.position.toArray(), yaw: e.y * 180 / Math.PI, pitch: e.x * 180 / Math.PI, roll: e.z * 180 / Math.PI, astro: c.astro.position.toArray(), sc: c.astro.scale.x, head: head.toArray() });
+          rows.push({ t: performance.now(), q: c.tr.q, cam: c.camera.position.toArray(), yaw: e.y * 180 / Math.PI, pitch: e.x * 180 / Math.PI, roll: e.z * 180 / Math.PI, astro: c.astro.position.toArray(), sc: c.astro.scale.x, head: head.toArray(), fp: c._fpW || 0, hs: c.tr.haulS || 0 });
           if (k === 6 && !c.tr.auto && c.tr.q > 0.115 && c.tr.q < 0.125 && ++gated > 20) { c.advance(1); }
           requestAnimationFrame(step);
         } else if (!rows.length) { if (++gated > 600) return res({ rows: [], fail: 'transition never started', objs: {}, before, after: {} }); requestAnimationFrame(step); }
@@ -59,6 +59,10 @@ if (mode === 'shots') {
     const jump = (v, key) => { let worst = 0, at = 0; for (let i = 1; i < v.length - 1; i++) { const nb = Math.max(v[i - 1], v[i + 1]); if (v[i] > 0.02 && v[i] / Math.max(nb, 0.004) > worst) { worst = v[i] / Math.max(nb, 0.004); at = R[i + 1].q; } } return `${key} worst delta ratio ${worst.toFixed(2)} at q=${at.toFixed(3)} (max step ${Math.max(...v).toFixed(3)})`; };
     const cv = sp('cam'), av = sp('astro');
     let back = 0, backAt = 0; for (let i = 1; i < R.length; i++) { const dz = R[i].cam[2] - R[i - 1].cam[2]; if (dz > back) { back = dz; backAt = R[i].q; } }
+    // where the camera moves backward at all (only the transition 5 pull-back may)
+    const bk = R.filter((x, i) => i && x.cam[2] - R[i - 1].cam[2] > 0.0005);
+    if (bk.length) console.log(`  backward camera travel: q ${bk[0].q.toFixed(3)}..${bk[bk.length - 1].q.toFixed(3)}, ${bk.reduce((a, x) => a + 0, 0) + (R[R.indexOf(bk[bk.length - 1])].cam[2] - R[R.indexOf(bk[0]) - 1].cam[2]).toFixed(1)} units`);
+    if (k === 5) { const F = R.filter(x => x.fp > 0.5); if (F.length) console.log(`  first person: q ${F[0].q.toFixed(3)}..${F[F.length - 1].q.toFixed(3)} (${((F[F.length - 1].t - F[0].t) / 1000).toFixed(2)} s), pulls done at exit ${(F[F.length - 1].hs * 6).toFixed(2)} of 6`); }
     const yaws = R.map(x => x.yaw), rolls = R.map(x => Math.abs(x.roll));
     let minA = 1e9, minAq = 0; for (const x of R) { const d = d3(x.cam, x.head); if (d < minA) { minA = d; minAq = x.q; } }
     const ft = R.slice(1).map((x, i) => x.t - R[i].t);
