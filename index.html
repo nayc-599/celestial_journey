@@ -42,6 +42,7 @@ a:hover { color:#ffd39b; }
 .dossier-scroll::-webkit-scrollbar-track { background:rgba(255,179,71,0.07); }
 .dossier-scroll::-webkit-scrollbar-thumb { background:rgba(255,179,71,0.5); }
 </style>
+<style>@media (max-width:767px){[data-about]{max-width:84vw !important}[data-about] p{font-size:13px !important;line-height:1.6 !important;text-shadow:0 0 6px #04050a,0 0 14px #04050a}}</style>
 <style>.cj-fp .cj-chrome{opacity:0 !important;pointer-events:none !important;transition:opacity .25s ease}</style>
 </head>
 <body>
@@ -615,7 +616,7 @@ class Component {
       this.glints.forEach((g, i) => {
         const w = new window.THREE.Vector3(); g.getWorldPosition(w);
         const v = w.project(this.camera);
-        if (v.z > 1) return;
+        if (v.z > 1 || (g.userData.keep !== undefined && g.userData.keep < 0.5)) return;      // not while it is faded for the cue
         const sx = (v.x * 0.5 + 0.5) * r.width, sy = (-v.y * 0.5 + 0.5) * r.height;
         if (Math.hypot(e.clientX - r.left - sx, e.clientY - r.top - sy) < 26) hit = i;
       });
@@ -2731,6 +2732,7 @@ class Component {
       t.generateMipmaps = false;
       t.anisotropy = this.maxAniso || 1;
       t.aspect = cw / ch;
+      t.used = Math.min(1, (x.measureText(txt).width + px * 0.2) / cw);     // share of the plane's width the glyphs occupy
       return t;
     };
     this.nebLabelTex = nebLabel;
@@ -3326,7 +3328,8 @@ class Component {
       return this.hubCenter;
     }
     if (act === 6) {
-      if (this._ringAstroBase) return this._ringAstroBase;
+      if (this._ringAstroBase && this._ringAstroAsp === this.camera.aspect) return this._ringAstroBase;
+      this._ringAstroAsp = this.camera.aspect;
       const camDef = this.planet.position.clone().add(new T.Vector3(
         Math.sin(this.ORB_DEF.az) * Math.cos(this.ORB_DEF.el) * 37,
         Math.sin(this.ORB_DEF.el) * 37,
@@ -3338,10 +3341,15 @@ class Component {
       this._ringCamDefault = camDef;
       // close to the (default, undragged) orbit camera position, offset toward its lower-left
       // so the transmission/contact block at screen centre stays clear
-      this._ringAstroBase = camDef.clone()
+      // (Phase 33: placed by share of the view, so the frame edge never cuts it and the panel never
+      // covers it. Wide windows: left of the panel, 20% in from the left edge and 74% down. Narrow
+      // ones, where the panel spans the width: below the panel, 20% in and 83% down, left of the
+      // RETURN TO START cue.)
+      const hh = 9 * Math.tan(this.camera.fov * Math.PI / 360), hw = hh * this.camera.aspect, wide = this.smooth(this.camera.aspect, 0.7, 1.3);
+      this._ringAstroBase = (this._ringAstroBase || new T.Vector3()).copy(camDef)
         .addScaledVector(fwd, 9)
-        .addScaledVector(right, -5.4)
-        .addScaledVector(up, -3.2);
+        .addScaledVector(right, -0.60 * hw)
+        .addScaledVector(up, -(0.66 - 0.18 * wide) * hh);
       return this._ringAstroBase;
     }
     return this.astro.position;
@@ -5768,16 +5776,19 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     if (L[3]) {
       // the connecting route exists in the Trail act alone; every other act is particle bleed only
       this.comet.visible = false;
-      const onTrail = p > 0.2855 && p < 0.49;
+      // Phase 33: in transition 4 the whole timeline (line, nodes, glow) is gone by q 0.10, before
+      // the first gait frame appears
+      const tl4 = this.tr && this.tr.k === 4 ? 1 - this.ss5(this.tr.q, 0.02, 0.10) : 1;
+      const onTrail = p > 0.2855 && p < 0.49 && tl4 > 0.003;
       this.route.visible = onTrail;
       if (onTrail) {
         // draws progressively with the crossing, then persists for the rest of the act
         this.route.geometry.setDrawRange(0, Math.floor(Math.max(0, Math.min(1, vEx / 0.97)) * 300));
-        this.route.material.opacity = 0.55 * (1 - this.smooth(p, 0.452, 0.49)) * (this.logOpen >= 0 ? 0.4 : 1);
+        this.route.material.opacity = 0.55 * tl4 * (1 - this.smooth(p, 0.452, 0.49)) * (this.logOpen >= 0 ? 0.4 : 1);
       }
       const EXT = [0.16, 0.40, 0.62, 0.85], exExit = 1 - Math.max(0, Math.min(1, (p - 0.452) / 0.03));
       this.pauseStars.forEach((s, i) => {
-        const on = Math.max(0, Math.min(1, (vEx - EXT[i]) / 0.05)) * exExit;
+        const on = Math.max(0, Math.min(1, (vEx - EXT[i]) / 0.05)) * exExit * tl4;
         const hov = this.hoverLog === i ? 1 : 0;
         s.userData.glow.material.opacity = Math.min(1, on * (1.6 + hov * 1.1));
         s.userData.glow.scale.setScalar(2.8 * (0.9 + 0.3 * Math.sin(time * 2.2 + i)) * (1 + hov * 0.75) * (1 + 0.28 * (on > 0.004 && !this.tr ? this.curNear(s.position) : 0)));
@@ -5931,14 +5942,28 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         // others, and sliding out to full strength on whichever one the pointer is over
         const arr = I.arrT0 ? Math.max(0, Math.min(1, (now - I.arrT0) / 500)) : 0;
         const out = Math.max(I._a, I._h);
-        const vis = 0.3 + 0.7 * out, sc = 0.72 + 0.28 * I._a + 0.1 * I._h * (1 - I._a);
+        // (Phase 33: every station's list is the same size on screen as the focused one's, and an
+        // unfocused list dims to 60%, not 30%)
+        const vis = 0.6 + 0.4 * out;
+        const If = this.islands[this.nebFocus || 0] || I, dF = Math.max(1, this.camera.position.distanceTo(If.grp.position));
+        const sc = Math.max(0.6, Math.min(2.2, this.camera.position.distanceTo(I.grp.position) / dF));
         // Stack sits above the mast and modules, and laterally clear of the mast column, so no
         // name is ever occluded by the structure. Offsets are camera-relative.
         const cRgt = tv().set(1, 0, 0).applyQuaternion(this.camera.quaternion);
         // the wide shot stands well back, so the stack grows with distance to stay readable
-        const ls = Math.max(1, Math.min(3, this.camera.position.distanceTo(I.grp.position) / 50)) * sc;
-        const lx = (I.size * 0.55 + 3.2) * (0.55 + 0.45 * out) * Math.max(1, ls * 0.85);
+        const ls = Math.max(1, Math.min(3, dF / 50)) * sc;
+        let lx = (I.size * 0.55 + 3.2) * (0.55 + 0.45 * out) * Math.max(1, ls * 0.85);
         const top = tv().copy(I.grp.position).add(tv().set(0, I.clearY, 0));
+        {
+          // Phase 33: the stack is slid sideways, if it has to be, until its widest line is at
+          // least 12 px inside the frame (on a phone the Tools list ran off the right edge)
+          if (I._hw === undefined) { I._hw = 0; I.names.forEach(m => { I._hw = Math.max(I._hw, m.geometry.parameters.width * (m.material.map.used || 1) * 0.5); }); I._hwc = I.cat.geometry.parameters.width * (I.cat.material.map.used || 1) * 0.5; }
+          const c0 = tv().copy(top).addScaledVector(cRgt, lx), d0 = c0.distanceTo(this.camera.position), ppu = this.pxPerUnit(d0);
+          const half = Math.max(I._hw * 0.75 * ls, I._hwc * 0.85 * (1 + (ls - 1) * 0.4)) * ppu, vw2 = this._vw || window.innerWidth;
+          c0.project(this.camera);
+          const xpx = (c0.x * 0.5 + 0.5) * vw2, over = xpx + half - (vw2 - 12), under = 12 - (xpx - half);
+          if (c0.z < 1 && half * 2 < vw2 - 24) { if (over > 0) lx -= over / ppu; else if (under > 0) lx += under / ppu; }
+        }
         I._ls = ls; I._lx = lx;
         I.names.forEach((m, k) => {
           const st = Math.max(0, Math.min(1, (arr - m.userData.ord * 0.45) / 0.55));
@@ -5952,7 +5977,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         I.cat.scale.setScalar(0.85 * (1 + (ls - 1) * 0.4));
         I.cat.position.copy(top).addScaledVector(cRgt, lx)
           .add(tv().set(0, (1.65 + I.names.length * 1.86 + 1.2) * ls + 0.4, 0));
-        I.cat.material.opacity = Math.max(vis, 0.55) * (arr > 0.05 ? 1 : 0) * ce;
+        I.cat.material.opacity = Math.max(vis, 0.6) * (arr > 0.05 ? 1 : 0) * ce;
         I.cat.visible = I.cat.material.opacity > 0.01;
         if (I.cat.visible) I.cat.quaternion.copy(this.camera.quaternion);
         // light spilling down beneath the deck
@@ -6026,10 +6051,16 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (this.glints) this.glints.forEach((g, i) => {
         const hov = this.hoverGlint === i ? 1 : 0;
         const puls = 0.72 + 0.28 * Math.sin(time * 1.15 + i * 1.7);
+        // Phase 33: a glint fades out while the ring carries it past the RETURN TO START cue
+        // (within about 130 px of it), so the cue is never sat on
+        const gw = tv().set(0, 0, 0); g.getWorldPosition(gw).project(this.camera);
+        const gd = Math.hypot((gw.x * 0.5 + 0.5) * this._vw - this._vw / 2, (-gw.y * 0.5 + 0.5) * this._vh - (this._vh - 66));
+        const keep = gw.z < 1 ? this.smooth(gd, 70, 135) : 1;
+        g.userData.keep = keep;
         g.userData.glow.scale.setScalar(3.4 * puls * (1 + hov * 0.85));
-        g.userData.glow.material.opacity = ringOn * puls * (0.65 + hov * 0.35);
-        g.children[0].material.opacity = ringOn; g.children[0].material.transparent = true;
-        g.visible = ringOn > 0.01;
+        g.userData.glow.material.opacity = ringOn * puls * (0.65 + hov * 0.35) * keep;
+        g.children[0].material.opacity = ringOn * keep; g.children[0].material.transparent = true;
+        g.visible = ringOn * keep > 0.01;
       });
       this.buildGlintNotes();
       this.updateGlintNotes(ringOn);
@@ -6122,6 +6153,11 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     this._trailG += (wantG - this._trailG) * Math.min(1, dt * (this.tr || this.introActive ? 60 : 1.2));
     this.trail.material.uniforms.uGain.value = this._trailG;
     this.emitAcc += dt * 18 * (this.nav || this.tr || this.introActive ? 1 : 0.3);
+    // Phase 33: the trail is at most about 3 units long (it used to be 1.4 s long, which at the
+    // tunnel's speed was a 50-unit streak). So that a short trail is not just two dots when the
+    // figure is fast, it also sheds a particle every 0.3 units travelled.
+    const TP = this._trailP || (this._trailP = packW.clone()), moved = TP.distanceTo(packW); TP.copy(packW);
+    if (moved < 8) this.emitAcc = Math.min(12, this.emitAcc + moved / 0.3);
     while (this.emitAcc >= 1) {
       this.emitAcc -= 1;
       this.pIdx = (this.pIdx + 1) % this.trailMax;
@@ -6137,7 +6173,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (q.life > 0) { q.life -= dt / 1.4; q.pos.addScaledVector(q.vel, dt); }
       const l = Math.max(0, q.life);
       P.setXYZ(i, q.pos.x, q.pos.y, q.pos.z);
-      A.array[i] = l * l * 0.42;
+      A.array[i] = l * l * 0.42 * (1 - this.smooth(q.pos.distanceTo(packW), 0.8, 3.0));
       Z.array[i] = q.size * (0.5 + 0.5 * l);
     }
     P.needsUpdate = true; A.needsUpdate = true; Z.needsUpdate = true;
@@ -9514,12 +9550,9 @@ LOGS = [
         }
       }
       // the line: the flight from the star to the timeline start, drawn behind the figure
-      const dim = s(q, 0.12, 0.16) * (1 - s(q, 0.64, 0.9));
-      if (dim > 0.003) {
-        const zNow = this.t3z(tr, v), n = 80;
-        lineN = n;
-        this.lineSet(L, n, (i, o) => this.byZ(tr.pts, tr.p1.z + (zNow - tr.p1.z) * i / (n - 1), o), dim);
-      }
+      // (Phase 33: the flight line that used to be drawn behind the figure is gone. It lay almost
+      // straight along the view and crossed the frame as the timeline began; the only line now is
+      // the timeline itself.)
     } else if (tr.k === 4) {
       const F = S.v1.copy(a.position).add(tr.off);
       F.z = this.softZ(F.z, B.cam.z);

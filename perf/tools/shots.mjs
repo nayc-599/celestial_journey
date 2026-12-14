@@ -5,7 +5,7 @@ import path from 'node:path';
 import { open, ROOT, atRest } from './common.mjs';
 const label = process.argv[2] || 'run', cmp = process.argv[3];
 const out = path.join(ROOT, 'perf/shots', label); fs.mkdirSync(out, { recursive: true });
-const { page, close } = await open({ width: 1600, height: 900, dpr: 1, query: 'debug=1' });
+const { page, close } = await open({ width: +(process.env.VW || 1600), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), query: 'debug=1' })   // VW, VH: another window size;
 const errs = []; page.on('pageerror', e => errs.push(e.message));
 const NAMES = await page.evaluate(() => window.__cj.ACTS);
 const diff = async (A, B) => page.evaluate(([A, B]) => new Promise(res => {

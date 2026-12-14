@@ -1,11 +1,14 @@
 // Records the journey frame by frame on a stepped clock (not in real time): 1280x720, 30 fps.
 //   node record.mjs <outdir>
+//   node record.mjs <outdir> rests [seconds]   only the Cluster and Projects rests, 60 s each (rest-cluster.mp4, rest-projects.mp4)
 // Writes <outdir>/journey.mp4 (launch to Contact) and one file per transition cut from it.
 import { chromium } from 'playwright-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { serve, atRest, SEED_SCRIPT } from './common.mjs';
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
+const RESTS = process.argv[3] === 'rests', REST_S = +(process.argv[4] || 60), MAIN = RESTS ? 'rests-all.mp4' : 'journey.mp4';
+let REC = !RESTS;
 const FF = process.env.FFMPEG || '/opt/homebrew/bin/ffmpeg', FPS = 30, STEP = 1000 / FPS;
 const { srv, url } = await serve();
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -15,9 +18,9 @@ await page.addInitScript(SEED_SCRIPT);
 await page.clock.install({ time: new Date() });
 await page.goto(`${url}/index.html?debug=1`, { waitUntil: 'domcontentloaded' });
 await page.clock.pauseAt(new Date(Date.now() + 2000));     // from here time moves only when a frame is stepped
-const ff = spawn(FF, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-r', String(FPS), `${out}/journey.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+const ff = spawn(FF, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-r', String(FPS), `${out}/${MAIN}`], { stdio: ['pipe', 'inherit', 'inherit'] });
 let n = 0;
-const frame = async rec => { await page.clock.runFor(STEP); if (rec) { const b = await page.screenshot({ type: 'jpeg', quality: 95 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r)); n++; } };
+const frame = async rec => { await page.clock.runFor(STEP); if (rec && REC) { const b = await page.screenshot({ type: 'jpeg', quality: 95 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r)); n++; } };
 const st = () => page.evaluate(() => { const a = window.__cj; return a ? { intro: !!a.introActive, launch: a.introT0 !== undefined && !!a.scene, rest: !a.nav && !a.jumping && !a.tr && !a.locked && !!a.ready, act: a.act } : null; });
 // load: step the clock without recording until the launch itself begins
 let t0 = Date.now();
@@ -33,12 +36,19 @@ for (let k = 0; k < NAMES.length; k++) {
   await page.evaluate(() => window.__cj.advance(1));
   await hold(0.3);
   await until(() => page.evaluate(atRest), 90);
+  if (RESTS) {
+    if (k === 1 || k === 3) { REC = true; const f0 = n; await hold(REST_S); REC = false; marks.push({ name: k === 1 ? 'rest-cluster' : 'rest-projects', from: f0, to: n }); console.log(marks[marks.length - 1].name, 'frames', f0, '..', n); }
+    else await hold(1);
+    if (k === 3) break;
+    continue;
+  }
   marks.push({ name: NAMES[k], from: Math.max(0, a - 15), to: n + 30 });
   await hold(k === NAMES.length - 1 ? 6 : 2.5);
   console.log(NAMES[k], 'frames', a, '..', n);
 }
 ff.stdin.end(); await new Promise(r => ff.on('close', r));
 await browser.close(); srv.close();
-for (const m of marks) execFileSync(FF, ['-v', 'error', '-y', '-i', `${out}/journey.mp4`, '-vf', `trim=start_frame=${m.from}:end_frame=${m.to},setpts=PTS-STARTPTS`, '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-r', String(FPS), `${out}/${m.name}.mp4`]);
+for (const m of marks) execFileSync(FF, ['-v', 'error', '-y', '-i', `${out}/${MAIN}`, '-vf', `trim=start_frame=${m.from}:end_frame=${m.to},setpts=PTS-STARTPTS`, '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-r', String(FPS), `${out}/${m.name}.mp4`]);
+if (RESTS) fs.unlinkSync(`${out}/${MAIN}`);
 console.log('total frames', n, (n / FPS).toFixed(1) + ' s');
 console.log(errs.size ? [...errs].join('\n') : 'no errors');

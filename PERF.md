@@ -1309,6 +1309,25 @@ the last commit on every local and remote branch is the Phase 30 data (`fc91531`
 `reference/grab-push-and-rope-haul-previs.mp4` exists for them. Part 4 is built on the Phase 26
 one-hand grab and the Phase 27 haul as they stand.
 
+## The three changes after Phase 30: not applied
+
+Status as of 15 Dec 2026. None of the three is in the site. The message that carried them never
+reached a working session: both session transcripts for this project were searched, and the only
+mention of them is the one line in the part 4 brief. No commit, branch or stash holds them
+either (history goes straight from `fc91531`, the Phase 30 data, to Phase 31).
+
+| Change | Status | What the site does instead |
+| --- | --- | --- |
+| Push grab | Not applied | Transition 2 still uses the Phase 26 one-hand grab |
+| Scroll to start and steer | Not applied | The opening and scroll behave as built in Phases 20, 24 and 29; there is no steering |
+| Rope haul | Not applied | Transition 5 still uses the Phase 27 hand-over-hand haul |
+
+The only material on hand is `reference/grab-push-and-rope-haul-previs.mp4`, which shows the
+grab and the haul but carries no written spec, and shows nothing of scroll to start and steer.
+Nothing was built from it by guesswork. Phases 31 to 33 were built on the Phase 26 grab and the
+Phase 27 haul, so the flying, walking and rest work will need re-checking in transitions 2 and
+5 once the three changes are applied.
+
 ## Phase 31: how the astronaut travels
 
 **Flying (transitions 3 and 6).** One function, `flySet()`, turns progress into the lean, the
@@ -1402,3 +1421,37 @@ behaviour, figure back within 0.1 of its start and within 8° of its heading, fa
 3.3°/frame (tumble), fastest limb 7.9°/frame (the reaching arm as the light passes). The
 scheduler never repeated a behaviour. `input.mjs`, `isolation.mjs`, `cursor.mjs` pass.
 Judged from stills at Observer and Cluster only; not watched in motion.
+
+## Phase 33: five fixes
+
+| # | Fix | What changed |
+|---|---|---|
+| 1 | Trail | The comet trail now fades out by 3 units behind the pack (it also lays points every 0.3 units moved, so it no longer breaks into dashes at speed). The straight guide line drawn at the end of transition 3 is removed. |
+| 2 | Timeline in transition 4 | The whole timeline (curve, nodes, pause stars) fades over q 0.02 to 0.10, before the first gait frame forms. |
+| 3 | Skills lists | All three lists are drawn at the size the focused one has, whatever their distance, and unfocused lists dim to 60% instead of fading out. A list that would leave the frame is slid back inside a 12 px margin. |
+| 4 | Contact rest | The astronaut is placed by share of the view: 20% in from the left; 74% down on wide windows (left of the panel), 83% down on narrow ones (below it). Ring glints within 70 px of RETURN TO START fade out (fully back by 135 px) and cannot be hovered while faded. |
+| 5 | Phone width | The About copy at Observer is narrower in type (13 px, 84vw) with a shadow, so it ends above the camera card. Skills lists as in 3. |
+
+### Phone width (`perf/tools/phonecheck.mjs`, new)
+Every label, list, card and cue is measured against the frame at each rest. At 390×844 and
+430×932: everything inside the frame.
+
+What does not fit cleanly on a phone:
+- **Observer.** The About copy lies across the astronaut. There is no free column at 390 wide
+  with the figure at this size; the copy is legible over it because of the shadow.
+- **Skills.** The lists are inside the frame, but Languages and Tools sit over the act's copy
+  and the section rail on the right.
+- **Contact.** The panel spans the width; the astronaut stands below it at the left and its
+  helmet touches the panel's lower edge.
+- **Cluster.** The spill off the frame described in the brief was not reproduced at 360, 390 or
+  430 wide; nothing was changed there.
+
+### Not as written
+- **The trail cap is a fade, not a cut**: opacity falls from 0.8 to 3.0 units behind the pack.
+- A thin faint line is still visible for a few frames around q 0.58 in transition 3. It is the
+  tether, not the removed guide line.
+
+### Checks
+`transitions.mjs shots` for the end of transition 3 and the start of transition 4: no errors,
+no straight line, timeline gone by q 0.10. Desktop and phone stills at every rest in
+`perf/shots/p33-*`.
