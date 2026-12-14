@@ -73,6 +73,15 @@ if (mode === 'shots') {
     if (k >= 3) console.log(`  camera z: worst backward step ${back.toFixed(4)} at q=${backAt.toFixed(3)};  yaw range ${Math.min(...yaws).toFixed(2)}..${Math.max(...yaws).toFixed(2)} deg;  max |roll| ${Math.max(...rolls).toFixed(2)} deg`);
     else console.log(`  max |roll| ${Math.max(...rolls).toFixed(2)} deg (${(Math.max(...rolls) * Math.PI / 180).toFixed(3)} rad)`);
     console.log(`  camera to helmet: min ${minA.toFixed(2)} at q=${minAq.toFixed(3)}`);
+    if (k === 2) {
+      // Phase 40: once the arm has hold (q 0.19) the lens may only move away from the helmet
+      let worst = 0, at = 0, n = 0; for (let i = 1; i < R.length; i++) { if (R[i - 1].q < 0.19) continue; const dd = d3(R[i].cam, R[i].head) - d3(R[i - 1].cam, R[i - 1].head); if (dd < -1e-4) { n++; (R.badQ || (R.badQ = [])).push(R[i].q.toFixed(3) + ':' + dd.toFixed(4)); } if (dd < worst) { worst = dd; at = R[i].q; } }
+      const h = R.find(x => x.q >= 0.19);
+      console.log(`  camera to helmet after the hold: ${n ? 'FAIL, it decreases in ' + n + ' frames, worst step ' + worst.toFixed(4) + ' at q=' + at.toFixed(3) : 'never decreases'} (at the hold ${h ? d3(h.cam, h.head).toFixed(2) : '?'}, at the end ${d3(R[R.length - 1].cam, R[R.length - 1].head).toFixed(1)})`);
+      if (R.badQ && process.env.VERBOSE) console.log('    ' + R.badQ.join(' '));
+      let up = 0, upAt = 0; for (let i = 1; i < R.length; i++) { let dy = R[i].yaw - R[i - 1].yaw; if (dy > 180) dy -= 360; if (dy < -180) dy += 360; if (dy > up) { up = dy; upAt = R[i].q; } }
+      console.log(`  yaw: worst step back the other way ${up.toFixed(4)} deg at q=${upAt.toFixed(3)}`);
+    }
     const O = r.objs, clear = (name, c, rad) => { let m = 1e9, mq = 0; for (const x of R) { const d = d3(x.cam, c); if (d < m) { m = d; mq = x.q; } } console.log(`  clearance ${name}: min ${m.toFixed(1)} (radius ${rad.toFixed(1)}, ${(m / rad).toFixed(2)}x) at q=${mq.toFixed(3)}`); };
     if (k === 2 && O.planetoid) clear('planetoid', O.planetoid[0], 62);
     if ((k === 5 || k === 6) && O.islands) O.islands.forEach((I, i) => clear('platform ' + i, I[0], I[1]));
