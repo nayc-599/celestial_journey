@@ -166,3 +166,12 @@ What changed:
 **Asteroid check.** `node perf/tools/asteroids.mjs compare perf/after` against the 18 Phase 0 shots: mean difference ≤ 0.017 of 255 per pixel, at most 0.0003% of pixels differ by more than 8. The reference shots were re-captured from the Phase 0 code with a fixed random seed, because rock shapes are random per page load and the first set could not be reproduced.
 
 **Left for later phases.** The guide cables in Skills are rebuilt every frame, and the Observer constellation is about 70 separate line draws. Phase 6 and Phase 9 remove or rebuild both.
+
+## Phase 3: the home planetoid
+
+- **Surface.** Real lunar data from NASA's CGI Moon Kit (public domain, https://svs.gsfc.nasa.gov/4720): the LROC colour map and a normal map derived from the LOLA elevation model, both 2048 × 2048 WebP (478 KB and 697 KB). `perf/tools/moon-textures.mjs` rebuilds them; the colour is desaturated and pulled 30% toward `#a88d72`. `MeshStandardMaterial`, roughness 0.95, metalness 0.
+- **The swirls** were the old procedural texture pinching at the sphere's pole, which sat directly under the astronaut. The sphere is now turned so the map's poles sit on the limb, out of view in every act, and the map's undistorted centre faces the Observer camera.
+- **Close range.** The launch camera stands on the surface, where a 2048 map is soft. A two-octave grain in the shader breaks up the albedo there and fades out with distance, so the Observer shot shows only the map.
+- **Lighting.** The planetoid's three private lights are gone. The scene's key light lights it: in Observer it arrives from the cluster's direction (warm white); at Origin and in the launch it keeps the low raking angle the surface had, so the hero shot of the astronaut is unchanged; from the Cluster on it is the cool key it always was. The astronaut's Observer-only fill is now the travel light moved in front of the visor. **Real lights: 3** (key, act light, travel light) plus ambient, in every act.
+- **Atmosphere.** The 13% amber shell is replaced by a thin neutral rim that reaches 15% only at the limb.
+- **Framing.** Position and radius are untouched; the horizon sits where it does in `reference/act-2-observer.png`. Start-up no longer generates three 2048 canvas textures (about 0.5 s of main-thread work at load).

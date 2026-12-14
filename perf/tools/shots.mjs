@@ -18,7 +18,8 @@ const diff = async (A, B) => page.evaluate(([A, B]) => new Promise(res => {
     res({ meanAbs: +(sum / n).toFixed(3), pctChanged: +(100 * ch / n).toFixed(2) });
   });
 }), [A, B]);
-for (let a = 0; a < NAMES.length; a++) {
+const MAX = +(process.env.ACTS || NAMES.length);
+for (let a = 0; a < MAX; a++) {
   if (a > 0) { await page.evaluate(() => window.__cj.advance(1)); await page.waitForTimeout(300); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 }); }
   await page.waitForTimeout(a === 5 ? 9000 : 5000);
   const file = `act-${a + 1}.png`;
