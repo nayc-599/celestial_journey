@@ -1130,3 +1130,40 @@ Transition 5: 619 frames, worst 20.5 ms, step ratios 1.31 / 1.30, yaw −1.77° 
 ≤ 0.12°; the only backward camera travel is the pull-back after the exit. At quarter speed no
 body, limb or light jump (worst limb step 1.22°/frame). `input.mjs`, `isolation.mjs` pass.
 Not checked by eye in motion; the third-person part of the haul was not inspected in stills.
+
+## Phase 28: one consistent look
+
+**Shading.** Every lit material (astronaut, planetoid, project planets, ringed planet,
+platforms, props, station, asteroids) goes through one shader patch (`toonify`): four tones
+taken from how bright the lit pixel is against its own albedo, so each object keeps its colours
+and the light's tint; anything brighter than the top tone (windows, chest light, Melbourne's
+city lights, the planetoid's real-time sun terminator) passes through. A cool rim is added at
+grazing angles (astronaut 0.42, everything else 0.16). Textures are read from a coarse mip
+(as if 256 texels across; astronaut 80, planetoid and ringed planet 512) and normal and
+occlusion maps are turned to zero strength, so the weave and grain are gone and colour sits in
+broad areas. Rim and coarseness are uniforms and no shader feature was removed, so materials
+share programs exactly as before; an earlier version that removed the normal maps compiled one
+program mid-transition 4 (a 124 ms frame) and was dropped.
+
+**Outline: the screen-space edge pass, not inverted hulls.** The half-resolution depth pass
+the bloom already drew is now kept as a depth texture and drawn every frame (before, only
+while signal was on screen). The final grade pass reads it five times per pixel and darkens
+where the depth bends sharply on the nearer side; nothing bright gets a line, and lines fade
+out between 500 and 900 units. Cost: no extra geometry pass in any frame that already had
+signal on screen (every act at rest); five texture reads in the last full-screen pass. Frame
+times in headless Chrome (Metal, 1280×720) are unchanged: transitions 2 to 6 worst frame
+20.2 / 20.2 / 19.8 / 21.2 / 20.9 ms. Not measured on integrated graphics. Because the depth is
+half resolution the line is about 2 px wide and slightly stepped; on the low quality tier
+(quarter resolution) it is coarser.
+
+**Signal** is untouched. **Gait silhouettes** are baked at run time from the live model, so
+they come from the restyled astronaut; the tunnel was checked at q = 0.35. **Visor:** already a
+dark untextured material; it shows one small warm highlight. The grade, vignette and grain are
+unchanged.
+
+**Shots.** `reference/look-part3/`: before, after and side-by-side for all seven rests
+(1600×900). `input.mjs`, `isolation.mjs`, `walk.mjs --fast`, `modelcheck.mjs` pass.
+
+Honest limits: the ramp is clearest on the platforms, planets and asteroids; on the strongly
+lit astronaut at Observer most of the suit sits in the top tone, so it reads as simplified and
+outlined rather than fully cel-shaded. The ringed planet's bands are softer than before.

@@ -5898,10 +5898,11 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     const g = this._buildGen[i] || (this._buildGen[i] = this._builders[i].call(this));
     const _t = DEBUG ? performance.now() : 0;
     const done = g.next().done;
+    this.toonSweep();          // restyle what was just made before its shaders are warmed, so nothing compiles twice
     if (DEBUG) { const d = performance.now() - _t; (this.buildLog || (this.buildLog = [])).push([i, +d.toFixed(1)]); }
     if (!done) return false;
     this._buildGen[i] = null;
-    if (i === 4 && !this._propsBuilt) { this._propsBuilt = true; this._buildGen[i] = (function* () {})(); this.buildProps.apply(this, this._propArgs); this.fitHub(); return false; }
+    if (i === 4 && !this._propsBuilt) { this._propsBuilt = true; this._buildGen[i] = (function* () {})(); this.buildProps.apply(this, this._propArgs); this.fitHub(); this.toonSweep(); return false; }
     this.built[i] = true; this._sigDirty = true;
     if (i === 4 && !this.gait && !this._gaitGen && this.rig) { this._gaitGen = this.gaitBake(); const self = this; this.addJob((function* () {
       while (self._gaitGen && !self._gaitGen.next().done) yield;
@@ -7964,9 +7965,58 @@ LOGS = [
       if (o.isMesh && g && g.type === 'RingGeometry' && m && m.blending === window.THREE.AdditiveBlending && g.parameters && g.parameters.outerRadius - g.parameters.innerRadius < 0.06 * g.parameters.outerRadius) o.layers.enable(1);
     });
   }
+  // ── Phase 28: one look. Every lit (standard) material gets the same stepped ramp, a cool
+  // rim, and its texture read from a coarse mip (broad colour areas, no weave or grain). The
+  // ramp is taken from how bright the lit pixel is against its own albedo, so each object keeps
+  // its colours and the light's tint; anything brighter than the top tone (emissive windows,
+  // the chest light, city lights) passes through untouched.
+  toonify(mat, o) {
+    const done = this._toonSet || (this._toonSet = new WeakSet());
+    if (!mat || !mat.isMeshStandardMaterial || done.has(mat)) return;
+    o = o || {}; done.add(mat);
+    const inner = mat.onBeforeCompile, innerKey = mat.customProgramCacheKey, C = this.constructor;
+    const id = inner && inner !== C._noHook ? (inner._tid || (inner._tid = (C._tid = (C._tid || 0) + 1))) : 0;
+    if (C._noHook === undefined) C._noHook = (new (window.THREE.MeshStandardMaterial)()).onBeforeCompile;
+    // the texture is read as if it were only `o.px` texels across (256 unless told otherwise)
+    const im = mat.map && mat.map.image, sz = im ? Math.max(im.width || 0, im.height || 0) : 0;
+    // rim strength and texture coarseness are uniforms, so every restyled material with the same
+    // features still shares one program (as the stock materials did) and nothing new compiles late
+    const TU = { uToonRim: { value: o.rim === undefined ? 0.16 : o.rim }, uToonB: { value: sz ? Math.max(0, Math.log2(sz / (o.px || 256))) : 0 } };
+    const rim = 'uToonRim', bias = 'uToonB', visor = o.visor ? 1 : 0;
+    // surface detail is switched off by strength, not by removing the maps: the set of shader
+    // features (and so which materials share a program) stays exactly as it was before the restyle
+    if (mat.normalScale) mat.normalScale.set(0, 0); mat.aoMapIntensity = 0;
+    mat.onBeforeCompile = (sh, r) => {
+      if (inner) inner.call(mat, sh, r);
+      sh.uniforms.uToonRim = TU.uToonRim; sh.uniforms.uToonB = TU.uToonB;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uToonRim; uniform float uToonB;')
+        .replace('#include <map_fragment>', '#ifdef USE_MAP\n\tvec4 texelColor = texture2D( map, vUv, ' + bias + ' );\n\ttexelColor = mapTexelToLinear( texelColor );\n\tdiffuseColor *= texelColor;\n#endif')
+        .replace('#include <tonemapping_fragment>', [
+          '{ const vec3 TL = vec3(0.299, 0.587, 0.114);',
+          '  float tb = max(dot(diffuseColor.rgb, TL), 0.012), tl = dot(gl_FragColor.rgb, TL), tr = tl / tb;',
+          '  float tq = 0.085 + 0.175 * smoothstep(0.085, 0.115, tr) + 0.29 * smoothstep(0.30, 0.34, tr) + 0.37 * smoothstep(0.66, 0.72, tr);',
+          '  vec3 th = mix(diffuseColor.rgb, gl_FragColor.rgb / max(tr, 0.06), 0.6);',
+          '  gl_FragColor.rgb = mix(th * tq, gl_FragColor.rgb, smoothstep(1.25, 1.9, tr));',
+          '  float tf = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);',
+          '  gl_FragColor.rgb += vec3(0.38, 0.55, 0.95) * ' + rim + ' * smoothstep(0.60, 0.68, tf) * (0.35 + 0.65 * smoothstep(-0.2, 0.5, normalize(normal).y));',
+          visor ? '  gl_FragColor.rgb = vec3(0.012, 0.014, 0.022) + vec3(0.75, 0.86, 1.0) * 0.85 * smoothstep(0.955, 0.968, abs(dot(normalize(normal), normalize(vec3(-0.34, 0.46, 0.82))))) + vec3(0.38, 0.55, 0.95) * 0.10 * smoothstep(0.62, 0.7, tf);' : '',
+          '}', '#include <tonemapping_fragment>'].join('\n'));
+    };
+    mat.customProgramCacheKey = () => (innerKey ? innerKey.call(mat) : '') + '|toon' + id + '|' + visor;
+    mat.needsUpdate = true;
+  }
+  toonSweep() {
+    const A = this.astroModel, mark = new Set();
+    if (A) A.traverse(o => { if (o.isMesh && o.material) { mark.add(o.material); const m = o.material; this.toonify(m, { rim: 0.42, px: 80, visor: !m.map && m.color && m.color.r < 0.3 }); } });
+    this.scene.traverse(o => {
+      if (!o.isMesh || !o.material || mark.has(o.material)) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => this.toonify(m, { px: o === this.groundBody || o === this.planetBody ? 512 : 256 }));
+    });
+  }
   sigSweep() {
     this._sigDirty = false;
     this.markSignal(this.scene);
+    this.toonSweep();
     // layer 2: what can hide signal. Only solid meshes lay down depth for the bloom pass.
     this.scene.traverse(o => { const m = o.material; if (o.isMesh && m && !Array.isArray(m) && !m.transparent && m.depthWrite && m.depthTest && m.colorWrite) o.layers.enable(2); });
     const C = this.chest, G = this.gaitT;
@@ -7983,6 +8033,8 @@ LOGS = [
     const P = this.post = { w: 0, h: 0, bw: 0, div: 2, size: new T.Vector2(), black: new T.Color(0x000000), keep: new T.Color() };
     P.main = new T.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, opt)); P.main.samples = 4;
     P.src = new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, opt));
+    // Phase 28: the signal pass's depth is kept as a texture; the last pass reads it for the outline
+    P.src.depthTexture = new T.DepthTexture(4, 4); P.src.depthTexture.type = T.UnsignedIntType; P.src.depthTexture.minFilter = P.src.depthTexture.magFilter = T.NearestFilter;
     P.a1 = new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: false }, opt)); P.b1 = P.a1.clone();
     P.a2 = P.a1.clone(); P.b2 = P.a1.clone();
     r.info.autoReset = false;                    // a frame is several passes now: renderFrame() resets the counters once
@@ -7997,11 +8049,21 @@ LOGS = [
         '  c += (texture2D(tD, vUv + uDir * 3.230769).rgb + texture2D(tD, vUv - uDir * 3.230769).rgb) * 0.070270;',
         '  gl_FragColor = vec4(c, 1.0); }'].join('\n') });
     P.out = new T.ShaderMaterial({ depthTest: false, depthWrite: false,
-      uniforms: { tD: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0 }, uGrain: { value: 0.014 }, uSeed: { value: 0 }, uAsp: { value: 1 } }, vertexShader: vs,
+      uniforms: { tD: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0 }, uGrain: { value: 0.014 }, uSeed: { value: 0 }, uAsp: { value: 1 }, tZ: { value: null }, uPx: { value: new T.Vector2() }, uNF: { value: new T.Vector2(0.1, 2400) }, uEdge: { value: 1 } }, vertexShader: vs,
       fragmentShader: ['uniform sampler2D tD; uniform sampler2D tB1; uniform sampler2D tB2; uniform float uBloom; uniform float uGrain; uniform float uSeed; uniform float uAsp; varying vec2 vUv;',
+        'uniform sampler2D tZ; uniform vec2 uPx; uniform vec2 uNF; uniform float uEdge;',
+        'float lz(vec2 u){ float z = texture2D(tZ, u).x; return uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }',
         'float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'void main(){',
         '  vec3 c = texture2D(tD, vUv).rgb;',
+        // outline: where the depth bends sharply and this pixel is on the nearer side
+        '  if (uEdge > 0.0) {',
+        '    float zc = lz(vUv), zl = lz(vUv - vec2(uPx.x, 0.0)), zr = lz(vUv + vec2(uPx.x, 0.0)), zu = lz(vUv + vec2(0.0, uPx.y)), zd = lz(vUv - vec2(0.0, uPx.y));',
+        '    float lap = (abs(zl + zr - 2.0 * zc) + abs(zu + zd - 2.0 * zc)) / zc;',
+        '    float e = smoothstep(0.03, 0.09, lap) * step(zc * 1.004, 0.25 * (zl + zr + zu + zd)) * (1.0 - smoothstep(500.0, 900.0, zc));',
+        '    e *= 1.0 - smoothstep(0.5, 0.8, dot(c, vec3(0.299, 0.587, 0.114)));',        // nothing that shines gets a line
+        '    c = mix(c, vec3(0.012, 0.012, 0.03), 0.9 * e * uEdge);',
+        '  }',
         '  if (uBloom > 0.0) c += (texture2D(tB1, vUv).rgb * 0.62 + texture2D(tB2, vUv).rgb * 0.5) * uBloom;',
         // grade: indigo into the shadows, warmth into the highlights, blacks not quite black
         '  float l = dot(c, vec3(0.299, 0.587, 0.114));',
@@ -8049,7 +8111,8 @@ LOGS = [
     // 2. signal only, half resolution: the solid meshes lay down depth with colour writes
     // locked off (so matter hides what is behind it and never glows), then layer 1 draws
     const live = this.signalLive();
-    if (live) {
+    {
+      // the depth of everything solid is always laid down now: the outline reads it too
       const cb = r.state.buffers.color, fog = S.fog, fc = fog ? P.keep.copy(fog.color) : null, ac = r.autoClear, ca = r.getClearAlpha();
       const cc = P.keepC || (P.keepC = new T.Color()); r.getClearColor(cc);
       r.setRenderTarget(P.src); r.setClearColor(P.black, 1); r.clear();
@@ -8057,10 +8120,12 @@ LOGS = [
       cb.setMask(false); cb.setLocked(true);
       C.layers.set(2); r.render(S, C);
       cb.setLocked(false); cb.setMask(true);
-      if (fog) fog.color.copy(P.black);                 // distant signal fades to nothing, not to the backdrop colour
-      C.layers.set(1); r.render(S, C); C.layers.set(0);
-      if (fog) fog.color.copy(fc);
+      if (live) { if (fog) fog.color.copy(P.black);                 // distant signal fades to nothing, not to the backdrop colour
+        C.layers.set(1); r.render(S, C); if (fog) fog.color.copy(fc); }
+      C.layers.set(0);
       r.autoClear = ac; r.setClearColor(cc, ca);
+    }
+    if (live) {
       // 3. two blur levels
       const pass = (mat, to) => { P.quad.material = mat; r.setRenderTarget(to); r.render(P.scene, P.cam); };
       const B = P.blur.uniforms;
@@ -8073,6 +8138,7 @@ LOGS = [
     const O = P.out.uniforms;
     O.tD.value = P.main.texture; O.tB1.value = P.b1.texture; O.tB2.value = P.b2.texture;
     O.uBloom.value = live ? 1.9 : 0; O.uAsp.value = w / h;
+    O.tZ.value = P.src.depthTexture; O.uPx.value.set(1 / P.src.width, 1 / P.src.height); O.uNF.value.set(C.near, C.far); O.uEdge.value = this._noEdge ? 0 : 1;
     O.uGrain.value = (Q.fx || 0) >= 1 ? 0 : 0.014;
     if (!this.reducedMotion) O.uSeed.value = (O.uSeed.value + 17.13) % 289;
     P.quad.material = P.out; r.setRenderTarget(null); r.render(P.scene, P.cam);
