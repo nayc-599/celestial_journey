@@ -664,7 +664,7 @@ class Component {
     // The one wheel listener. It only normalises the delta, adds it to a running total and
     // cancels the page scroll; the frame loop (wheelTick) decides what that total means. No
     // layout reads here: the viewport height is cached on resize.
-    const W = this._wheel = { acc: 0, n: 0, t: -1e9, fresh: false, dir: 0, mag: 0 };
+    const W = this._wheel = { acc: 0, notch: 0, pend: 0, n: 0, t: -1e9, fresh: false, dir: 0, mag: 0 };
     this._vh = window.innerHeight;
     this.onWheel = e => {
       e.preventDefault();
@@ -684,20 +684,28 @@ class Component {
         else if (a >= 50 && a % 1 === 0 && (a % 100 === 0 || a % 120 === 0) && (gap > 50 || a === W.mag)) notches = a / (a % 100 === 0 ? 100 : 120);
       }
       W.mag = a;
-      // 7 notches, or one and a half viewport heights of trackpad travel, cover one transition
-      W.acc += notches ? Math.sign(dy) * Math.min(3, notches) / 7 : dy / (1.5 * Math.max(480, this._vh));
+      // everything is counted in viewport heights of travel: a trackpad's pixels directly, a
+      // wheel notch as a third of a viewport. How far that moves a transition is trDist()'s business.
+      if (notches) W.notch += Math.sign(dy) * Math.min(3, notches) / 3; else W.acc += dy / Math.max(480, this._vh);
       if (gap >= 400) W.fresh = true;
       W.t = t; W.dir = dy > 0 ? 1 : -1;
-      if (this.introActive) { W.acc = 0; W.fresh = false; } else W.n++;
+      if (this.introActive) { W.acc = 0; W.notch = 0; W.pend = 0; W.fresh = false; } else W.n++;
       if (this._slog) this._slog.ev.push([+t.toFixed(1), e.deltaY, mode, e.wheelDeltaY || 0, notches ? 1 : 0]);
     };
     // Once a frame: hand whatever the wheel gathered to the transition in flight, or let it
     // start one. Everything the old handler did per event happens here instead.
     this.wheelTick = now => {
-      if (!W.n) return;
-      const d = W.acc, fresh = W.fresh, dir = d > 0 ? 1 : (d < 0 ? -1 : W.dir);
+      if (!W.n && !W.pend) return;
+      // a notch is one big step: it is paid out over a few frames (about 90 ms) so it reads as a
+      // push, not a jump, and so the lead limit does not throw most of it away. Never more than
+      // half a viewport is waiting.
+      W.pend = Math.max(-0.5, Math.min(0.5, W.pend + W.notch)); W.notch = 0;
+      const out = Math.abs(W.pend) < 0.004 ? W.pend : W.pend * Math.min(1, (this._lastDt || 0.0167) * 22);
+      W.pend -= out;
+      const d = W.acc + out, fresh = W.fresh, dir = d > 0 ? 1 : (d < 0 ? -1 : W.dir);
       W.acc = 0; W.n = 0; W.fresh = false;
-      if (this.introActive || this.jumping) return;
+      if (!this.tr && !fresh) W.pend = 0;                 // nothing left over can start the next transition
+      if (this.introActive || this.jumping) { W.pend = 0; return; }
       // a transition in flight: every delta moves its playhead, either way
       if (this.tr) { this.trPush(d); return; }
       if (this.panelOpen || this._crossing) return;
@@ -722,16 +730,16 @@ class Component {
       e.preventDefault();
       if (this._slog) this._slog.ev.push([+performance.now().toFixed(1), this.touchY - e.touches[0].clientY, 9]);
       if (this.introActive || this.jumping) return;
-      // drag scrubs the transition: one full-height drag covers about half of it
+      // drag scrubs the transition, counted in viewport heights like the wheel
       const yT = e.touches[0].clientY;
-      if (this.tr) { this.trPush((this.touchY - yT) / (2 * Math.max(320, this._vh))); this.touchY = yT; return; }
+      if (this.tr) { this.trPush((this.touchY - yT) / Math.max(320, this._vh)); this.touchY = yT; return; }
       if (this.panelOpen || this._crossing) return;
       const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) > 14 ? this.trFor(dirT) : 0;
       if (this._nebPend) return;
       if (kT && this._touchFresh && this.nebLeave(dirT)) { this._touchFresh = false; return; }
       if (kT && this._touchFresh && !(this.orb && this.orb.drag)) {
         if (this.reducedMotion) { this._touchFresh = false; this.trCross(this.act + dirT); return; }
-        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / (2 * Math.max(320, this._vh))); this.touchY = yT; return; }
+        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / Math.max(320, this._vh)); this.touchY = yT; return; }
       }
       if (kT) return;
       if (this.inRingAct && this.inRingAct()) return;
@@ -7859,7 +7867,12 @@ LOGS = [
   // idle life (breathing, drift, the chest light's beat, the waveforms) runs on the clock.
   // Transition k runs from act k-1 to act k (0-based acts), so k = 2 is Observer -> Cluster.
   TRS = { 2: { a: 1, b: 2, dur: 6 }, 3: { a: 2, b: 3, dur: 8 }, 4: { a: 3, b: 4, dur: 7 },
-          5: { a: 4, b: 5, dur: 10, gain: 0.766 }, 6: { a: 5, b: 6, dur: 10 } };   // gain: transition 5 takes more scroll, so one wheel notch is one pull
+          5: { a: 4, b: 5, dur: 10, dist: 4.9 }, 6: { a: 5, b: 6, dur: 10 } };
+  // Scroll distance of a transition, in viewport heights of travel (a wheel notch is a third of
+  // one): one viewport per 3.5 s of film. Transition 5 is set by its haul instead: six pulls of
+  // about 0.6 viewport each (one swipe, or two notches) over the 73% of it that is the haul.
+  trDist(k) { const D = this.TRS[k]; return D.dist || D.dur / 3.5; }
+  TR_LEAD = 0.12;                               // the target may never be further than this from the picture
   BPM_DEFAULT = 72;
   TUN_N = 13;                                   // rings in the pulse tunnel
 
@@ -7973,7 +7986,10 @@ LOGS = [
   trPush(d) {
     const tr = this.tr; if (!tr) return;
     tr.auto = 0; tr.lastIn = performance.now(); tr.go = true;
-    tr.target = Math.max(0, Math.min(1, tr.target + d * (this.TRS[tr.k].gain || 1)));
+    // input moves the target directly, but never further than TR_LEAD from what is on screen:
+    // anything beyond that is thrown away, so a flick cannot queue up seconds of travel
+    const L = this.TR_LEAD, t = tr.target + d / this.trDist(tr.k);
+    tr.target = Math.max(0, tr.q - L, Math.min(1, tr.q + L, t));
   }
 
   trStep(dt, now) {
@@ -7991,23 +8007,19 @@ LOGS = [
       if (gate && tr.auto > 0 && tr.target <= 0.12 && t > 0.12) { t = 0.12; tr.auto = 0; }
       tr.target = Math.max(0, Math.min(1, t));
     } else if (idle && !tr.held) {
-      const lo = tr.k === 6 ? 0.06 : 0.2;
-      if (tr.target > 0.8) tr.auto = 1;
+      // magnets, only at the very ends: anywhere between, it holds exactly where it was left
+      const lo = tr.k === 6 ? 0.06 : 0.07;
+      if (tr.target > 0.93) tr.auto = 1;
       else if (tr.target < lo) tr.auto = -1;
       else if (tr.k === 6 && tr.target < 0.12) tr.target = Math.min(0.12, tr.target + dt / tr.dur);
     }
-    // Critically damped spring toward the target (w = 9). The speed it asks for goes through a
-    // smooth curve, x / sqrt(1 + x^2), that eases toward the cap of 1.6 / duration and never
-    // reaches it, so fast input slows into the limit instead of hitting it; for small errors the
-    // curve is the identity and this is exactly the plain spring.
-    const w = 9, vmax = 1.6 / tr.dur, g = 0.5 * w / vmax;
+    // A short critically damped spring toward the target (w = 11, about 120 ms to settle). There
+    // is no speed cap: how far ahead the target can be is limited instead (see trPush).
+    const w = 11;
     let n = Math.max(1, Math.ceil(dt / 0.012)); const h = dt / n;
     if (tr.pin !== undefined) { tr.q = tr.target = tr.pin; tr.v = 0; tr.auto = 0; n = 0; }   // test harness: hold a frame
-    const amax = 5 * vmax;                      // and the push toward that speed is eased the same way
     while (n-- > 0) {
-      const x = g * (tr.target - tr.q);
-      const a = 2 * w * (vmax * x / Math.sqrt(1 + x * x) - tr.v);
-      tr.v += amax * a / Math.sqrt(a * a + amax * amax) * h;
+      tr.v += (-2 * w * tr.v - w * w * (tr.q - tr.target)) * h;
       tr.q += tr.v * h;
     }
     if (tr.q > 1) { tr.q = 1; tr.v = 0; } else if (tr.q < 0) { tr.q = 0; tr.v = 0; }

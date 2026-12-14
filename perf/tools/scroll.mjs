@@ -100,6 +100,20 @@ const analyse = (k, L) => {
       lags.push(f[0] - fr[ti][0]);
     }
   }
+  // dips ("it stops a little"): input still arriving, yet the picture's speed falls below 20% of
+  // its own running average (350 ms). Dips where the hand itself had slowed that much are the
+  // picture following the hand, and are counted apart.
+  let dips = 0, dipsOwn = 0, dipWorst = 1, avgV = 0, avgIn = 0, e2 = 0, lastT = fr[0][0];
+  for (let i = 1; i < fr.length; i++) {
+    const f = fr[i], h = Math.max(1, f[0] - fr[i - 1][0]), v = Math.abs(f[5]);
+    let inp = 0, first = false; while (e2 < ev.length && ev[e2][0] <= f[0]) { inp += Math.abs(ev[e2][1]); if (e2 === 0 || ev[e2][0] - ev[e2 - 1][0] > 150) lastT = ev[e2][0]; e2++; }
+    const inRate = inp / h, a = Math.min(1, h / 350);
+    // not dips: the hard stop at an act, the hold-to-send gate in transition 6, and the first
+    // 200 ms of a new gesture (the picture was standing still because the hand was)
+    const stop = f[2] >= 0.999 || f[2] <= 0.001 || (k === 6 && (Math.abs(f[2] - 0.24) < 0.002 || Math.abs(f[2] - 0.12) < 0.002)) || f[0] - lastT < 200;
+    if (!stop && live[i] && avgV > 0.08 && v < 0.2 * avgV) { dips++; dipWorst = Math.min(dipWorst, v / avgV); if (inRate >= 0.2 * avgIn) dipsOwn++; }
+    avgV += (v - avgV) * a; avgIn += (inRate - avgIn) * a;
+  }
   lags.sort((a, b) => a - b);
   const ft = fr.map(f => f[4]).slice(1), sorted = ft.slice().sort((a, b) => a - b);
   // settle: last input event to the picture resting on its target (ignoring the glide home)
@@ -107,7 +121,7 @@ const analyse = (k, L) => {
   let settle = 0; for (let i = fr.length - 1; i > 0; i--) { if (Math.abs(fr[i][5]) > 0.02) { settle = fr[i][0] - lastEv; break; } }
   const r = x => +x.toFixed(1);
   return { frames: fr.length, events: ev.length, seconds: r((fr[fr.length - 1][0] - fr[0][0]) / 1000),
-    stallMs: r(stall), stallAt: +stallAt.toFixed(3), lagMedian: r(lags[lags.length >> 1] || 0), lagMax: r(lags[lags.length - 1] || 0), lagOver150: lags.filter(x => x > 150).length,
+    dips, dipsOwn, stallMs: r(stall), stallAt: +stallAt.toFixed(3), lagMedian: r(lags[lags.length >> 1] || 0), lagMax: r(lags[lags.length - 1] || 0), lagOver150: lags.filter(x => x > 150).length,
     clipFrames: clip, clipMaxMs: r(clipMax), peakSpeed: +vmaxSeen.toFixed(2), jumpMax: +jerk.toFixed(2), jumpAt: +jerkAt.toFixed(3), jumps: jerks,
     frameAvg: r(ft.reduce((a, b) => a + b, 0) / ft.length), frameP95: r(sorted[Math.floor(sorted.length * 0.95)]), frameWorst: r(sorted[sorted.length - 1]),
     over17: ft.filter(x => x > 17.7).length, over20: ft.filter(x => x > 20).length, over33: ft.filter(x => x > 33).length, settleMs: r(settle) };
@@ -128,7 +142,7 @@ for (const k of KS) {
     const L = await page.evaluate(() => { const l = window.__cj._slog; window.__cj._slog = null; return l; });
     const a = analyse(k, L);
     out.runs.push({ k, input: name, leftAt: mid, ...a, log: L });
-    console.log(`T${k} ${name.padEnd(20)} ${String(a.seconds).padStart(5)} s  stall ${String(a.stallMs).padStart(6)} ms  lag med ${String(a.lagMedian).padStart(6)} max ${String(a.lagMax).padStart(7)} (>150: ${String(a.lagOver150).padStart(3)})  capped ${String(a.clipFrames).padStart(3)} fr / ${String(a.clipMaxMs).padStart(6)} ms  jump ${a.jumpMax} (${a.jumps})  frames ${a.frameAvg}/${a.frameP95}/${a.frameWorst}  >17.7:${a.over17} >20:${a.over20} >33:${a.over33}  settle ${a.settleMs} ms  left at ${mid}`);
+    console.log(`T${k} ${name.padEnd(20)} ${String(a.seconds).padStart(5)} s  lag med ${String(a.lagMedian).padStart(6)} max ${String(a.lagMax).padStart(7)}  dips ${a.dips} (hand steady: ${a.dipsOwn})  stall ${a.stallMs} ms  peak ${a.peakSpeed}  frames ${a.frameAvg}/${a.frameP95}/${a.frameWorst}  >20:${a.over20} >33:${a.over33}  left at ${mid}`);
   }
 }
 fs.mkdirSync(new URL('../data/', import.meta.url), { recursive: true });

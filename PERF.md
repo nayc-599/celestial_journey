@@ -894,3 +894,37 @@ Nothing was removed from the site. Skipped by request: Phase 16 matter upgrades.
 - `assets copy/` is tracked in git and duplicates `images/`; it is excluded from the deploy but still in the repository.
 - A logbook jump builds its destination synchronously: one frame of about 150 ms on the first jump to an unbuilt act.
 - Webcam sync has not been tried on a real person in this work; its code was not changed.
+
+# Part 3
+
+## Phase 20: a scroll model attached to the hand
+
+Replaced the Phase 12 model (distance rule plus a speed cap) with: input moves the target directly; the target may never be more than 0.12 of a transition from the picture (the rest is discarded); a plain critically damped spring, ω = 11, no speed cap; magnets only above 0.93 and below 0.07 (hold anywhere between). Kept: hard stop at each act, 400 ms new-gesture gate, hold-to-send in transition 6, reduced motion, Next and arrow keys at the transition's duration.
+
+A wheel notch is one large step, so it is paid out over about 90 ms (never more than half a viewport waiting). Without that, a single notch in transition 2 is 0.19 of the transition and the lead limit would throw away a third of it.
+
+**Scroll distances** (one viewport of travel per 3.5 s of film; a notch is a third of a viewport)
+
+| Transition | Film | Distance | Notches |
+|---|---|---|---|
+| 2 Observer → Cluster | 6 s | 1.71 viewports | 5.1 |
+| 3 Cluster → Experience | 8 s | 2.29 | 6.9 |
+| 4 Experience → Projects | 7 s | 2.00 | 6.0 |
+| 5 Projects → Skills | 10 s | **4.9** | 14.7 |
+| 6 Skills → Contact | 10 s | 2.86 | 8.6 |
+
+Transition 5 does not follow the 3.5 s rule. Item 7 (one swipe, or about two notches, per pull) decides it: the haul is 73% of the transition and has six pulls of about 0.6 viewport each. The 3.5 s rule would make a pull one notch.
+
+**Measured** (`scroll.mjs p20`, 20 runs: transitions 2–6 × wheel, slow swipe, fast flick, touch; synthetic input)
+
+| | Phase 12 model | Now |
+|---|---|---|
+| Lag, median | 0.3–2.5 s | 150–183 ms |
+| Lag, max | up to 4.6 s | 218–661 ms |
+| Dips with the hand steady (speed under 20% of its running average while input arrives) | not measured | 0 |
+| Dips in all | not measured | 6, all where the hand itself had slowed as much |
+| Worst frame | 25.4 ms | 22.7 ms, none over 33 ms |
+
+Not counted as dips: the hard stop at an act, the hold-to-send gate, and the first 200 ms of a new gesture. The largest lag values are at those same places. A fast wheel spin or flick is cut by the lead limit by design: the picture can cross a transition in about 1.5 s at most (a 30-notch spin crosses transition 2 in 2.8 s and stops at the act).
+
+`input.mjs` was rewritten for this model (it assumed "7 notches is one transition") and now asserts each step: holds where left, back to rest, one act per flick, leftover momentum ignored, keys, touch. Pass, also with reduced motion. `isolation.mjs` pass; `transitions.mjs log 3 5` unchanged.
