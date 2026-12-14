@@ -660,44 +660,77 @@ class Component {
     ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(ev =>
       window.addEventListener(ev, this.firstGesture, { once: true, passive: true }));
 
+    // The one wheel listener. It only normalises the delta, adds it to a running total and
+    // cancels the page scroll; the frame loop (wheelTick) decides what that total means. No
+    // layout reads here: the viewport height is cached on resize.
+    const W = this._wheel = { acc: 0, n: 0, t: -1e9, fresh: false, dir: 0, mag: 0 };
+    this._vh = window.innerHeight;
     this.onWheel = e => {
       e.preventDefault();
+      const t = e.timeStamp, gap = t - W.t, mode = e.deltaMode;
+      // lines and pages to pixels: three lines are one wheel notch (100 px); a page is half a
+      // viewport of travel
+      const dy = mode === 1 ? e.deltaY * 33.333 : (mode === 2 ? e.deltaY * 0.5 * this._vh : e.deltaY);
+      const a = Math.abs(dy), wd = Math.abs(e.wheelDeltaY || 0);
+      // A wheel notch or a trackpad stream? Notches come as whole steps: line or page mode, or a
+      // legacy wheelDelta in steps of 120 that is not simply 3x the pixel delta (which is what a
+      // trackpad reports), or a 100/120 px step that stands alone or repeats exactly. A stream is
+      // everything else: many small, varying deltas a few milliseconds apart.
+      let notches = 0;
+      if (mode === 1) notches = a / 100;
+      else if (mode === 0 && !e.ctrlKey && Math.abs(e.deltaX) < 1 && a > 0) {
+        if (wd >= 120 && wd % 120 === 0 && Math.abs(wd - 3 * a) > 1) notches = wd / 120;
+        else if (a >= 50 && a % 1 === 0 && (a % 100 === 0 || a % 120 === 0) && (gap > 50 || a === W.mag)) notches = a / (a % 100 === 0 ? 100 : 120);
+      }
+      W.mag = a;
+      // 7 notches, or one and a half viewport heights of trackpad travel, cover one transition
+      W.acc += notches ? Math.sign(dy) * Math.min(3, notches) / 7 : dy / (1.5 * Math.max(480, this._vh));
+      if (gap >= 400) W.fresh = true;
+      W.t = t; W.dir = dy > 0 ? 1 : -1;
+      if (this.introActive) { W.acc = 0; W.fresh = false; } else W.n++;
+      if (this._slog) this._slog.ev.push([+t.toFixed(1), e.deltaY, mode, e.wheelDeltaY || 0, notches ? 1 : 0]);
+    };
+    // Once a frame: hand whatever the wheel gathered to the transition in flight, or let it
+    // start one. Everything the old handler did per event happens here instead.
+    this.wheelTick = now => {
+      if (!W.n) return;
+      const d = W.acc, fresh = W.fresh, dir = d > 0 ? 1 : (d < 0 ? -1 : W.dir);
+      W.acc = 0; W.n = 0; W.fresh = false;
       if (this.introActive || this.jumping) return;
-      const nowW = performance.now(), gapW = nowW - (this._lastDeltaT || 0);
-      this._lastDeltaT = nowW;
       // a transition in flight: every delta moves its playhead, either way
-      if (this.tr) { this.trPush(this.wheelShare(e)); return; }
+      if (this.tr) { this.trPush(d); return; }
       if (this.panelOpen || this._crossing) return;
       // at rest in an act: only a new gesture (400 ms clear of the last delta) starts the next
       // transition, so momentum left over from an arrival can never run on into the next one
       if (this._nebPend) return;
-      const kW = this.trFor(e.deltaY > 0 ? 1 : -1);
+      const kW = this.trFor(dir);
       if (kW) {
-        if (gapW < 400 || nowW - (this._arrT || 0) < 150) return;
-        if (this.nebLeave(e.deltaY > 0 ? 1 : -1)) return;
-        if (this.reducedMotion) { this.trCross(this.act + (e.deltaY > 0 ? 1 : -1)); return; }
-        if (this.trBegin(kW, e.deltaY > 0 ? 0 : 1)) this.trPush(this.wheelShare(e));
+        if (!fresh || now - (this._arrT || 0) < 150) return;
+        if (this.nebLeave(dir)) return;
+        if (this.reducedMotion) { this.trCross(this.act + dir); return; }
+        if (this.trBegin(kW, dir > 0 ? 0 : 1)) this.trPush(d);
         return;
       }
       if (this.inRingAct && this.inRingAct()) return;   // drag act: NEXT, keys or the rail only
       if (this.locked) { this.armRest(); return; }
       if (!this.noteInput()) return;
-      this.advance(e.deltaY > 0 ? 1 : -1);
+      this.advance(dir);
     };
     this.onTouchStart = e => { this.touchY = this.touchY0 = e.touches[0].clientY; this.touchUsed = false; this._touching = true; this._touchFresh = !this.tr; if (!this.tr && (this.locked || !this.ready)) this.armRest(); };
     this.onTouchMove = e => {
       e.preventDefault();
+      if (this._slog) this._slog.ev.push([+performance.now().toFixed(1), this.touchY - e.touches[0].clientY, 9]);
       if (this.introActive || this.jumping) return;
       // drag scrubs the transition: one full-height drag covers about half of it
       const yT = e.touches[0].clientY;
-      if (this.tr) { this.trPush((this.touchY - yT) / (2 * Math.max(320, window.innerHeight))); this.touchY = yT; return; }
+      if (this.tr) { this.trPush((this.touchY - yT) / (2 * Math.max(320, this._vh))); this.touchY = yT; return; }
       if (this.panelOpen || this._crossing) return;
       const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) > 14 ? this.trFor(dirT) : 0;
       if (this._nebPend) return;
       if (kT && this._touchFresh && this.nebLeave(dirT)) { this._touchFresh = false; return; }
       if (kT && this._touchFresh && !(this.orb && this.orb.drag)) {
         if (this.reducedMotion) { this._touchFresh = false; this.trCross(this.act + dirT); return; }
-        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / (2 * Math.max(320, window.innerHeight))); this.touchY = yT; return; }
+        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / (2 * Math.max(320, this._vh))); this.touchY = yT; return; }
       }
       if (kT) return;
       if (this.inRingAct && this.inRingAct()) return;
@@ -3185,6 +3218,7 @@ class Component {
     this.camTarget = new T.Vector3(0, 0, 0);
     this.camLook = new T.Vector3(0, 0, 0);
     this.onResize = () => {
+      this._vh = window.innerHeight;
       camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
       this.sizeRail();
@@ -4783,7 +4817,10 @@ class Component {
       if (this.chest) { this.chest.holder.visible = on; this.chest.patch.material.opacity = this.chest.spr.material.opacity = on ? 0.004 : 0; this.chest.on = 0; }
     }
     // a scrubbed transition moves its own playhead first; it sets p for everything below
+    this.wheelTick(now);
     if (this.tr) this.trStep(dt, now);
+    // ?debug=1 scroll log: __cj._slog = { ev: [], fr: [] } starts it (see perf/tools/scroll.mjs)
+    if (this._slog) { const t = this.tr; this._slog.fr.push([+now.toFixed(1), t ? t.k : 0, t ? +t.target.toFixed(5) : -1, t ? +t.q.toFixed(5) : -1, +rawMs.toFixed(1), t ? +(t.v * t.dur).toFixed(3) : 0, +(this._fpW || 0).toFixed(2), this.camera.position.x, this.camera.position.y, this.camera.position.z, this.camera.rotation.y, this.camera.rotation.x]); }
     // p is driven by discrete act navigation (goTo) or by the transition's playhead
     const p = this.p;
     const L = this.liveActs(), G0 = L[0] || L[1];
@@ -7649,18 +7686,6 @@ LOGS = [
     tr.target = Math.max(0, Math.min(1, tr.target + d));
   }
 
-  // Signed share of one transition for a wheel event: 7 notches of a mouse wheel, or about
-  // one and a half full-height trackpad swipes, cover it.
-  wheelShare(e) {
-    let dy = e.deltaY;
-    if (e.deltaMode === 1) return Math.sign(dy) * Math.min(3, Math.abs(dy) / 3) / 7;
-    if (e.deltaMode === 2) return Math.sign(dy) / 3;
-    if (Math.abs(dy) >= 60 && Math.abs(dy) % 1 === 0 && !e.ctrlKey && Math.abs(e.deltaX) < 1 && (Math.abs(dy) % 100 === 0 || Math.abs(dy) % 120 === 0)) {
-      return Math.sign(dy) * Math.min(3, Math.abs(dy) / 100) / 7;
-    }
-    return dy / (1.5 * Math.max(480, window.innerHeight));
-  }
-
   trStep(dt, now) {
     const tr = this.tr; if (!tr) return;
     const idle = now - tr.lastIn > 150 && !this._touching;
@@ -7681,13 +7706,18 @@ LOGS = [
       else if (tr.target < lo) tr.auto = -1;
       else if (tr.k === 6 && tr.target < 0.12) tr.target = Math.min(0.12, tr.target + dt / tr.dur);
     }
-    // critically damped spring toward the target, with a hard speed cap per transition
-    const w = 6, vmax = 1.6 / tr.dur;
+    // Critically damped spring toward the target (w = 9). The speed it asks for goes through a
+    // smooth curve, x / sqrt(1 + x^2), that eases toward the cap of 1.6 / duration and never
+    // reaches it, so fast input slows into the limit instead of hitting it; for small errors the
+    // curve is the identity and this is exactly the plain spring.
+    const w = 9, vmax = 1.6 / tr.dur, g = 0.5 * w / vmax;
     let n = Math.max(1, Math.ceil(dt / 0.012)); const h = dt / n;
     if (tr.pin !== undefined) { tr.q = tr.target = tr.pin; tr.v = 0; tr.auto = 0; n = 0; }   // test harness: hold a frame
+    const amax = 5 * vmax;                      // and the push toward that speed is eased the same way
     while (n-- > 0) {
-      tr.v += (-2 * w * tr.v - w * w * (tr.q - tr.target)) * h;
-      if (tr.v > vmax) tr.v = vmax; else if (tr.v < -vmax) tr.v = -vmax;
+      const x = g * (tr.target - tr.q);
+      const a = 2 * w * (vmax * x / Math.sqrt(1 + x * x) - tr.v);
+      tr.v += amax * a / Math.sqrt(a * a + amax * amax) * h;
       tr.q += tr.v * h;
     }
     if (tr.q > 1) { tr.q = 1; tr.v = 0; } else if (tr.q < 0) { tr.q = 0; tr.v = 0; }
@@ -8129,8 +8159,11 @@ LOGS = [
       a.quaternion.copy(A.aq).slerp(tr.qTravel, s(q, 0.0, 0.1)).slerp(B.aq, s(q, 0.84, 0.99));
     } else if (tr.k === 5) {
       // eased haul with eight gentle surges, one per pull; forward speed never reaches zero
-      const u = Math.max(0, Math.min(1, (q - 0.26) / 0.64)), sm = u * u * (3 - 2 * u);
-      const f = sm - 0.011 * Math.sin(Math.PI * 16 * sm);
+      // (driven by progress alone, so every bit of scroll moves it: a short ramp in and out, a
+      // steady haul between, and surges of +-35% so the slowest moment still moves at 65%)
+      const u = Math.max(0, Math.min(1, (q - 0.26) / 0.64)), r = 0.12, vm = 1 / (1 - r);
+      const sm = u < r ? vm * u * u / (2 * r) : (u > 1 - r ? 1 - vm * (1 - u) * (1 - u) / (2 * r) : vm * (u - r / 2));
+      const f = sm - 0.35 / (Math.PI * 16) * Math.sin(Math.PI * 16 * sm);
       tr.haulS = sm; tr.haulF = f;
       a.position.copy(A.astro).lerp(B.astro, f);
       scale = A.scale + (B.scale - A.scale) * f;

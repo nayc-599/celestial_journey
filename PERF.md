@@ -523,3 +523,90 @@ than 8. Background, ambient and key light are identical whether Projects is reac
 or by jump. The grade in Phase 16 starts from a known state.
 
 **Amber.** Kept on the Origin star, the About Me constellation and the cluster's gold stars.
+
+## Phase 12: scroll feel
+
+**How it was measured.** `node perf/tools/scroll.mjs <label>`. With `?debug=1`, setting
+`__cj._slog = { ev: [], fr: [] }` logs every wheel and touch event (deltaY, deltaMode, legacy
+wheelDelta, timestamp) and, per frame, the target progress, the rendered progress, the speed,
+the frame time and the camera. Four inputs per transition: a notched mouse wheel (12 notches
+of 100 px), slow trackpad swipes (60 Hz stream, 13 px peak, momentum tail), fast flicks (up to
+150 px per event, long tail) and touch drags of 560 px. Trackpad streams are dispatched inside
+the page at 60 Hz carrying `wheelDeltaY = -3 x deltaY` as a real trackpad does; the automation
+channel can only send about 20 events a second and stamps each as a wheel notch. All numbers
+are from headless Chrome on an Apple M-series GPU, not the target hardware.
+
+**What the first run found.**
+- **The playhead sat on the hard cap almost all the time.** Any normal scroll asks for more
+  than 1.6 / duration, so 70 to 88% of the frames of a wheel or trackpad run were clipped at
+  exactly the cap, and the picture moved at one fixed speed whatever the hand did.
+- **It reached the cap in one frame.** The largest speed change between two frames was 0.59 to
+  0.76 of the cap (wheel and flick). That is the "wall".
+- **It trails the input by seconds, not milliseconds.** Median 0.4 to 2.5 s, worst 4.6 s. This
+  is the distance rule and the cap together: 1.5 swipes arrive in about 2 s, and the cap makes
+  a transition last at least 3.75 to 6.25 s. It is over 150 ms in every run.
+- **No stalls** (longest 17 ms, one frame) and no frame over 33 ms. Frames over 20 ms: 0 to 3
+  per run, 21 to 23 ms, on the frame a finger touches down.
+- **First person.** The camera itself does not shake (no yaw or pitch change, position second
+  difference follows the surge only). But forward travel per unit of progress swung between
+  0.09x and 2.5x of its mean: the haul eased in from zero exactly as the helmet shot began, and
+  each surge dipped to about 0.45x. That reads as the motion stopping.
+- **Separate finding:** the first transition after a logbook jump can open with one long frame
+  (162 ms measured) because the next act is built on the spot. Not a scroll problem; unchanged.
+
+**What changed.**
+1. **One wheel listener that only accumulates.** It converts lines (3 lines = one 100 px notch)
+   and pages (half a viewport) to pixels, adds a share to a running total and calls
+   `preventDefault`. No layout reads: the viewport height is cached on resize. The frame loop
+   (`wheelTick`) does everything else once per frame.
+2. **Notch or stream is decided per gesture, not per number.** A notch is line mode, or a
+   legacy `wheelDelta` in steps of 120 that is not just 3x the pixel delta (this catches a
+   mouse wheel on macOS, which reports 4 to 40 px per notch and used to need dozens of notches),
+   or a 100/120 px step that stands alone or repeats. Everything else is a stream. Before, a
+   flick that happened to contain a delta of exactly 120 was counted as a notch (2.3x too far).
+   Distances are unchanged: 7 notches, or 1.5 viewport heights of trackpad travel.
+3. **Spring at w = 9 with a soft cap.** The speed the spring asks for goes through
+   `x / sqrt(1 + x^2)`, which eases toward 1.6 / duration and never reaches it, and the push
+   toward that speed is eased the same way (limit 5 caps per second). For small errors it is
+   exactly the critically damped spring. Magnets, the hard stop at each act and the transition 6
+   hold are untouched. No overshoot of the target in any run (max 0).
+4. **Haul.** It was already driven by progress, not by counting events. What made it seem to
+   stop was its shape, so: a short ramp in and out with a steady haul between (was one long
+   smoothstep), and surges of +-35% (were +-55%), so the slowest moment of a pull still moves
+   at 65% of the mean. In first person the swing is now 0.19x to 1.7x; the 0.19x is the ramp in
+   at the start of the helmet shot, which Phase 13 moves.
+
+**Before → after.**
+
+| Transition | Input | Stall | Lag median / max (ms) | Frames at the cap | Largest one-frame speed change (share of cap) | Frame avg / p95 / worst (ms) | >20 ms | >33 ms |
+|---|---|---|---|---|---|---|---|---|
+| 3 | mouse wheel | 0 → 1.7 | 966.7 / 1533.8 → 949.3 / 1516.7 | 280 of 332 → 193 of 334 | 0.06 → 0.15 | 16.6 / 17.6 / 22.4 → 16.6 / 17.5 / 20.7 | 1 → 1 | 0 → 0 |
+| 3 | slow trackpad swipe | 16.4 → 0 | 1316.8 / 2800.7 → 1450.3 / 2784 | 276 of 343 → 110 of 341 | 0.17 → 0.1 | 16.7 / 17.5 / 18.2 → 16.7 / 17.5 / 18.2 | 0 → 0 | 0 → 0 |
+| 3 | fast trackpad flick | 0 → 0 | 2517.2 / 4550.5 → 2516.2 / 4532.9 | 280 of 333 → 194 of 334 | 0.76 → 0.13 | 16.7 / 17.4 / 18.2 → 16.7 / 17.3 / 17.8 | 0 → 0 | 0 → 0 |
+| 3 | touch drag | 0 → 0 | 400 / 944.6 → 433.2 / 944.9 | 202 of 386 → 0 of 383 | 0.08 → 0.09 | 16.7 / 17.3 / 22 → 16.7 / 17.4 / 21.9 | 2 → 2 | 0 → 0 |
+| 5 | mouse wheel | 0 → 0 | 933.7 / 1551.1 → 933.2 / 1649.8 | 336 of 387 → 249 of 389 | 0.59 → 0.13 | 16.7 / 17.4 / 18 → 16.7 / 17.4 / 18.1 | 0 → 0 | 0 → 0 |
+| 5 | slow trackpad swipe | 16 → 0 | 1933.1 / 3682.8 → 1950 / 3665.7 | 332 of 396 → 222 of 395 | 0.19 → 0.1 | 16.7 / 17.5 / 18.1 → 16.7 / 17.8 / 18.4 | 0 → 0 | 0 → 0 |
+| 5 | fast trackpad flick | 0 → 0 | 2516.3 / 4566.7 → 2517.3 / 4549.2 | 337 of 387 → 250 of 389 | 0.7 → 0.13 | 16.7 / 17.3 / 18.2 → 16.7 / 17.5 / 18.3 | 0 → 0 | 0 → 0 |
+| 5 | touch drag | 0 → 0 | 516.5 / 1083 → 649.9 / 1282.9 | 308 of 400 → 0 of 408 | 0.09 → 0.11 | 16.7 / 17.3 / 21.9 → 16.7 / 17.3 / 22.3 | 2 → 3 | 0 → 0 |
+| 6 | mouse wheel | 0 → 0 | 949.4 / 1649.5 → 933.3 / 1649.6 | 355 of 405 → 268 of 408 | 0.59 → 0.13 | 16.7 / 17.4 / 18.1 → 16.7 / 17.5 / 18 | 0 → 0 | 0 → 0 |
+| 6 | slow trackpad swipe | 16.4 → 0 | 2083.6 / 3983.2 → 2083.3 / 3950.8 | 351 of 414 → 258 of 413 | 0.2 → 0.1 | 16.7 / 17.4 / 17.8 → 16.7 / 17.2 / 17.8 | 0 → 0 | 0 → 0 |
+| 6 | fast trackpad flick | 0 → 0 | 2516.3 / 4583 → 2516.9 / 4583.7 | 356 of 405 → 269 of 408 | 0.65 → 0.13 | 16.7 / 17.3 / 17.7 → 16.7 / 17.2 / 17.7 | 0 → 0 | 0 → 0 |
+| 6 | touch drag | 0 → 0 | 566.5 / 1650 → 633.2 / 1733 | 299 of 442 → 0 of 445 | 0.1 → 0.11 | 16.7 / 17.3 / 21.9 → 16.7 / 17.2 / 21.9 | 3 → 4 | 0 → 0 |
+
+Reading it: the one-frame speed change fell from up to 0.76 of the cap to 0.09 to 0.15 in
+every run, and touch drags no longer reach the cap at all. "Frames at the cap" (within 1% of
+it) fell by a quarter to two thirds but is not zero: a flick still queues far more travel than
+the cap allows. **The lag is not fixed and cannot be under the current rules.** It is the
+1.5-swipe distance multiplied by the speed cap, both of which this prompt keeps. If it still
+feels disconnected, the lever is to limit how far the target may run ahead of the picture
+(then a transition needs steady scrolling rather than two swipes), which would change the v2
+distance rule, so I have not done it.
+
+**Lenis: not used.** Lenis smooths wheel deltas into a scroll position; the smoothing here is
+already a spring on the playhead, and nothing measured points at delta smoothing (no stalls, no
+jumps left). It would not shorten the lag, and it adds a dependency and about 10 KB. I could
+not judge "feel" by hand: these are measurements with synthetic input.
+
+Regression: `input.mjs` and `input.mjs --reduced` pass; `transitions.mjs log` for 2 to 6: no
+backward camera step, worst delta ratio 1.33, yaw and roll as before.
+
