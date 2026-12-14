@@ -349,3 +349,59 @@ first eases home and starts transition 6 after 1.0 s; `input.mjs`, `input.mjs --
 - The ringed planet is a still backdrop for the whole act: body, bands and glint points are
   set when its fade level changes and not touched again; no rotation, notes, sky text, orbit
   controls or contact block.
+
+## Phase 10: make it mine, and make the visitor the astronaut
+
+**1. Home is Melbourne.** The home rock's shader takes the real subsolar point (declination
+from the day of the year, longitude from UTC with the equation of time) in a geography laid
+over the rock, with Melbourne placed on the open surface to the left of the astronaut in the
+Observer shot. Seen from more than about 30 units up, the rock is lit by that sun and has a
+night side with a cluster of warm lights at Melbourne. Within 8 units of the surface (the
+launch and the Origin shot) the surface keeps the scene lighting it had. Checked at six
+Melbourne times with `__cj.sunUpdate(ms)`: day at 12:00 and 18:00, dusk with lights at 20:45,
+night with lights at 23:00 and 03:00, dawn at 06:00. `37.91°S 145.13°E · CLAYTON` shows under
+the clock while at rest in Origin.
+
+**2. Pose overlay.** A 2D canvas drawn after the frame from the rig's own bone matrices:
+14 keypoints, 14 bone lines, and ELBOW R, KNEE L, KNEE R angles measured in 3D. It is at full
+strength at rest in About Me, gone by q = 0.07 of transition 2, and shown between 0.86 and 1
+of transition 5 with one KNEE label. Outside those moments it returns after two comparisons.
+
+**3. Observer sync (opt-in webcam).** `node perf/tools/webcam.mjs`:
+
+| Case | Result |
+| --- | --- |
+| Idle in About Me | `getUserMedia` calls: 0; no library or model requested |
+| Camera allowed (Chrome's fake device) | state `on`, track `live`, model loaded; 5 requests after the click, all GET with no body, to cdn.jsdelivr.net and huggingface.co (library, wasm, model); localStorage, sessionStorage, IndexedDB and cookies all empty |
+| 0.4 s after leaving About Me | state `idle`, track `ended` |
+| Permission denied | card hidden, journey continues at 72 bpm |
+| No camera | card hidden, journey continues at 72 bpm |
+| No `mediaDevices` at all | card never built |
+
+Pulse estimator on synthetic traces (12.5 s at 30 Hz with jitter): 66 bpm clean → 66, accepted;
+92 bpm noisy → 92, accepted; noise only, drift only, and a weak 58 bpm in heavy noise → all
+rejected. A reading is used only when two successive one-second windows both pass and agree
+within 5 bpm. Arm mapping on synthetic landmarks: arms down → upper arm Z −1.45 (the clamp);
+T pose → 0; overhead → +0.75 (the clamp); a 90° elbow → forearm Y ±1.57.
+
+Not verified: the fake camera shows no person, so the mirror and the pulse reading have not
+been seen working on a real face and body. That needs a person in front of a real camera.
+
+**4. Pulse heartbeat.** PRJ-001 swells by 3% with a 30% glow lift on the shared beat (measured
+scale range 1.000 to 1.030), starting at q = 0.80 of transition 4 as its ring closes. Hovering
+it shows the trace and `72 BPM` (or the visitor's rate). Off under reduced motion.
+
+**5. Look-around.** Transition 4 pinned at q = 0.5: pointer still, yaw 0.00°; pointer moving
+at the top-right corner, yaw −2.82° and pitch +1.84° with roll 0.00°; 3 s after it stops, yaw
+0.00°. Phone tilt is wired where the browser gives orientation without a permission prompt
+(not iOS Safari), and is untested on a device.
+
+**6. Suit audio.** Breathing (one synthesised 5 s breath, looped) from About Me onward, and a
+two-thump heartbeat triggered at the same phase points as the chest light, silent until the
+light is on. In transition 5's first person the background's low-pass drops from 18 kHz to
+520 Hz and both suit sounds come up; all three are back by the exit (checked at q = 0.4 and
+0.93). Levels were set by calculation against the background bed, not by ear.
+
+**Regression after Phase 10** (1280×720, auto-play): worst frames 19.6 / 19.3 / 19.7 / 20.0 /
+19.2 ms for transitions 2 to 6; yaw ranges −0.36°, −1.82°, −1.75°, 0.06° for 3 to 6; no
+backward camera steps; `walk.mjs --fast` and `input.mjs` report no errors.

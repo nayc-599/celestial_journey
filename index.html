@@ -276,6 +276,7 @@ a:hover { color:#ffd39b; }
     <div id="hintRef" style="margin-top:10px; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:#ffb347; opacity:0; transition:opacity .3s ease; white-space:nowrap;"></div>
   </div>
 
+  <div id="coordRef" style="position:fixed; z-index:3; right:32px; top:50px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.22em; color:rgba(255,179,71,0.62); opacity:0; transition:opacity 0.8s ease;">37.91°S 145.13°E · CLAYTON</div>
   <div id="clockRef" style="position:fixed; z-index:3; right:32px; top:30px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.22em; color:#ffb347;"></div>
 
   <div id="audioRef" style="position:fixed; z-index:6; left:32px; bottom:30px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .5s ease, color .25s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.42); white-space:nowrap;">AUDIO ON</div>
@@ -606,7 +607,7 @@ class Component {
     };
     this.onUp = () => { this.orb.drag = false; };
     this.onHover = e => {
-      this.mx = e.clientX; this.my = e.clientY;
+      this.mx = e.clientX; this.my = e.clientY; this._lookT = performance.now();
       if (!inRingAct() || !this.glints) { return; }
       const r = this.canvasRef.current.getBoundingClientRect();
       let hit = -1;
@@ -860,8 +861,33 @@ class Component {
     if (this.renderer) { this.renderer.dispose(); if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement); }
   }
 
+  // Where the sun stands over the home rock right now: the real subsolar point (declination from
+  // the day of the year, longitude from UTC and the equation of time), in the rock's geography.
+  // `at` (ms, debug only) looks at another moment.
+  sunUpdate(at) {
+    const G = this._geo, U = this._homeU;
+    if (!G || !U) return;
+    if (at !== undefined) this._sunAt = at;
+    const d = new Date(this._sunAt !== undefined && this._sunAt !== null ? this._sunAt : Date.now());
+    const N = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
+    const B = 2 * Math.PI * (N - 81) / 364;
+    const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);          // minutes
+    const hrs = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+    const lat = -23.44 * Math.cos(2 * Math.PI * (N + 10) / 365) * Math.PI / 180;
+    const dl = (-15 * (hrs - 12 + eot / 60) - G.lon0) * Math.PI / 180;
+    U.uSunL.value.copy(G.x0).multiplyScalar(Math.cos(lat) * Math.cos(dl)).addScaledVector(G.y0, Math.cos(lat) * Math.sin(dl)).addScaledVector(G.n, Math.sin(lat));
+    U.uSunW.value.copy(U.uSunL.value).applyQuaternion(G.q);
+  }
+
   updateClock() {
+    if (this.act <= 1 || this.tr || this.nav) this.sunUpdate();
     if (!this.clockRef.current) return;
+    // the home coordinates sit under the clock for as long as the visitor is at Origin
+    if (!this._coordEl) this._coordEl = document.getElementById('coordRef');
+    if (this._coordEl) {
+      const on = this.act === 0 && !this.introActive && !this.nav && !this.jumping && !this.tr ? '1' : '0';
+      if (this._coordOn !== on) { this._coordEl.style.opacity = on; this._coordOn = on; }
+    }
     try {
       const s = new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Melbourne', hour12: false });
       this.clockRef.current.textContent = 'MELBOURNE ' + s;
@@ -1137,9 +1163,12 @@ class Component {
       src.buffer = buf; src.loop = true;
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      src.connect(gain); gain.connect(ctx.destination);
+      // heard through a helmet in first person: a low-pass that is wide open the rest of the time
+      const helm = ctx.createBiquadFilter(); helm.type = 'lowpass'; helm.frequency.value = 18000; helm.Q.value = 0.5;
+      src.connect(helm); helm.connect(gain); gain.connect(ctx.destination);
       src.start(0);
-      this.aSrc = src; this.aGain = gain;
+      this.aSrc = src; this.aGain = gain; this.aHelm = helm;
+      this.suitAudioInit(ctx, gain);
       // Fire-and-forget: without real user activation resume() can stay PENDING indefinitely
       // (not reject), which would stall this async function before it reveals the control.
       if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
@@ -1149,6 +1178,57 @@ class Component {
       }
       this.applyVolume(2);          // 2s fade in
     } catch (e) { /* audio is optional; the journey runs without it */ }
+  }
+
+  // Sound from inside the suit: slow breathing and a soft heartbeat. Both are synthesised here
+  // with the rest of the audio (there is nothing to fetch) and go through the same master gain,
+  // so the audio toggle and the panel ducking cover them too.
+  suitAudioInit(ctx, master) {
+    const sr = ctx.sampleRate;
+    // one 5 s breath (12 a minute): in, a short hold, a longer out, a rest
+    const BL = 5, bb = ctx.createBuffer(1, sr * BL, sr), bd = bb.getChannelData(0);
+    let lp = 0, lp2 = 0;
+    for (let i = 0; i < bd.length; i++) {
+      const t = i / sr;
+      const inn = t < 1.7 ? Math.pow(Math.sin(Math.PI * t / 1.7), 1.5) : 0;
+      const out = t > 2.1 && t < 4.4 ? Math.pow(Math.sin(Math.PI * (t - 2.1) / 2.3), 1.2) : 0;
+      const n = Math.random() * 2 - 1, k = inn > 0 ? 0.16 : 0.085;       // the in-breath is the brighter of the two
+      lp += (n - lp) * k; lp2 += (lp - lp2) * 0.3;
+      bd[i] = lp2 * (inn * 0.8 + out);
+    }
+    const bs = ctx.createBufferSource(); bs.buffer = bb; bs.loop = true;
+    const bg = ctx.createGain(); bg.gain.value = 0;
+    bs.connect(bg); bg.connect(master); bs.start(0);
+    // one heartbeat thump: a low sine that drops in pitch and dies away in about 130 ms
+    const TL = 0.16, tb = ctx.createBuffer(1, Math.ceil(sr * TL), sr), td = tb.getChannelData(0);
+    let ph = 0;
+    for (let i = 0; i < td.length; i++) { const t = i / sr; ph += 2 * Math.PI * (38 + 34 * Math.exp(-t * 30)) / sr; td[i] = Math.sin(ph) * Math.exp(-t * 26) * Math.min(1, t * 400); }
+    const hg = ctx.createGain(); hg.gain.value = 0; hg.connect(master);
+    this.suit = { breath: bg, heart: hg, thump: tb, ph: 0, lvl: -1, hlvl: -1, cut: -1 };
+  }
+
+  // per frame, only once audio exists: levels follow the journey, thumps follow the chest light
+  suitAudioTick(time) {
+    const S = this.suit, ctx = this.actx;
+    if (!S || !ctx || ctx.state !== 'running') return;
+    const fp = this.tr ? (this._fpW || 0) : 0, t = ctx.currentTime;
+    // breathing from About Me onward, closer in first person
+    const lvl = this.act >= 1 && !this.introActive ? 0.14 + 0.3 * fp : 0;
+    if (Math.abs(lvl - S.lvl) > 0.02) { S.lvl = lvl; S.breath.gain.setTargetAtTime(lvl, t, 0.4); }
+    // the heartbeat is the chest light's: silent until it is lit
+    const hl = this.chest && this.chest.on > 0.5 ? 0.22 + 0.3 * fp : 0;
+    if (Math.abs(hl - S.hlvl) > 0.02) { S.hlvl = hl; S.heart.gain.setTargetAtTime(hl, t, 0.3); }
+    const cut = fp > 0.004 ? 18000 * Math.pow(520 / 18000, fp) : 18000;
+    if (Math.abs(cut - S.cut) > 1) { S.cut = cut; this.aHelm.frequency.setTargetAtTime(cut, t, 0.05); }
+    if (hl <= 0) { S.ph = (time * this.bpm() / 60) % 1; return; }
+    const ph = (time * this.bpm() / 60) % 1, was = S.ph; S.ph = ph;
+    const hit = c => (was < c && ph >= c) || (ph < was && (was < c || ph >= c));
+    const a = hit(0.12) ? 1 : (hit(0.34) ? 0.55 : 0);
+    if (a) {
+      const s = ctx.createBufferSource(), g = ctx.createGain();
+      s.buffer = S.thump; g.gain.value = a; s.playbackRate.value = a < 1 ? 1.18 : 1;
+      s.connect(g); g.connect(S.heart); s.start();
+    }
   }
 
   // conservative overall level, ducked to 40% while a dossier or log panel is open
@@ -3553,6 +3633,416 @@ class Component {
     return d.dot(r) >= 0 ? 1 : -1;
   }
 
+  // ── The visitor can look around ──
+  // In the follow and first-person stretches of transitions 4, 5 and 6 the pointer (or the tilt
+  // of a phone) turns the view by up to 3 degrees of yaw and 2 of pitch. Only the visitor drives
+  // it: about a second after they stop it springs back to centre.
+  lookAround(tr, dt, now) {
+    const K = this._look || (this._look = { y: 0, p: 0, vy: 0, vp: 0, tx: 0, ty: 0 });
+    let gx = 0, gy = 0;
+    if (tr.k >= 4 && !this.reducedMotion) {
+      if (!K.bound) {
+        K.bound = true;
+        // phones: tilt, where the browser hands it over without a permission prompt
+        if (this.mobile && window.DeviceOrientationEvent && typeof window.DeviceOrientationEvent.requestPermission !== 'function') {
+          this._onTilt = e => {
+            if (!this.tr || e.gamma === null || e.beta === null) return;
+            if (K.g0 === undefined || performance.now() - (K.tiltT || 0) > 4000) { K.g0 = e.gamma; K.b0 = e.beta; }
+            const dx = Math.max(-1, Math.min(1, (e.gamma - K.g0) / 18)), dy = Math.max(-1, Math.min(1, (e.beta - K.b0) / 18));
+            if (Math.abs(dx - K.tx) + Math.abs(dy - K.ty) > 0.03) { K.tx = dx; K.ty = dy; K.tiltT = this._lookT = performance.now(); K.tilt = true; }
+          };
+          window.addEventListener('deviceorientation', this._onTilt, { passive: true });
+        }
+      }
+      const w = this.ss5(tr.q, 0.1, 0.22) * (1 - this.ss5(tr.q, 0.8, 0.92));
+      if (w > 0 && now - (this._lookT || 0) < 1100) {
+        if (K.tilt && now - (K.tiltT || 0) < 1100) { gx = K.tx; gy = K.ty; }
+        else if (this.mx !== undefined) { gx = this.mx / (this._vw || window.innerWidth) * 2 - 1; gy = this.my / (this._vh || window.innerHeight) * 2 - 1; }
+        gx *= w; gy *= w;
+      }
+    }
+    const w0 = 5, h = Math.min(0.05, dt), ty = -gx * 3 * Math.PI / 180, tp = -gy * 2 * Math.PI / 180;
+    K.vy += (w0 * w0 * (ty - K.y) - 2 * w0 * K.vy) * h; K.y += K.vy * h;
+    K.vp += (w0 * w0 * (tp - K.p) - 2 * w0 * K.vp) * h; K.p += K.vp * h;
+    if (Math.abs(K.y) < 1e-5 && Math.abs(K.p) < 1e-5) return;
+    // yaw about the world's up, pitch about the camera's own right: no roll is introduced
+    const T = window.THREE, Q = this._lookQ || (this._lookQ = new T.Quaternion()), UP = this._lookUp || (this._lookUp = new T.Vector3(0, 1, 0));
+    this.camera.quaternion.premultiply(Q.setFromAxisAngle(UP, K.y));
+    this.camera.rotateX(K.p);
+  }
+
+  // ── Observer sync: the opt-in webcam mirror and pulse ──
+  // Nothing here runs, loads or touches the camera until the visitor clicks the card. Every
+  // frame is processed in this page: no frame, landmark or reading is sent anywhere or stored.
+  // The stream is stopped the moment the visitor leaves About Me. Any failure hides the card
+  // and the journey carries on with its defaults.
+  SYNC_LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
+  SYNC_MODEL = 'https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite/resolve/main/pose_landmarker_lite.task';
+
+  // per frame; while idle and outside About Me this is three comparisons
+  syncTick(now, dt) {
+    const Y = this._sync;
+    const here = this.act === 1 && !this.tr && !this.nav && !this.jumping && !this.introActive && !!this.rig;
+    if (!Y) {
+      if (!here || this._syncDead || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      this.syncBuild();
+      return;
+    }
+    if (Y.state !== 'idle' && !here) this.syncStop();
+    const show = here && !this._syncDead && !this.panelOpen;
+    if (show !== Y.shown) { Y.shown = show; Y.el.style.opacity = show ? '1' : '0'; Y.el.style.pointerEvents = show ? 'auto' : 'none'; }
+    // hand the arms back smoothly whenever the mirror is not feeding them
+    const M = this.mirrorPose;
+    if (M) {
+      const live = Y.state === 'on' && now - Y.poseT < 600;
+      M.w += ((live ? 1 : 0) - M.w) * Math.min(1, dt * (live ? 4 : 6));
+      if (!live && M.w < 0.002) M.w = 0;
+    }
+    if (Y.state === 'on') this.syncFrame(now, dt);
+  }
+
+  syncBuild() {
+    const mono = "font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase;";
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed; z-index:4; left:8vw; bottom:6vh; width:min(300px,70vw); opacity:0; pointer-events:none; transition:opacity .6s ease; cursor:pointer; ' +
+      'border:1px solid rgba(255,179,71,0.28); background:rgba(4,5,10,0.82); padding:12px 14px; ' + mono + ' color:#ffb347;';
+    el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
+    el.innerHTML =
+      '<div data-k="head" style="display:flex; align-items:center; gap:8px;"><span data-k="dot" style="width:6px; height:6px; border-radius:50%; background:#ffb347; opacity:0.5;"></span><span data-k="title">Sync with the observer</span><span data-k="stop" style="margin-left:auto; display:none; color:rgba(242,241,238,0.6);">Stop</span></div>' +
+      '<div data-k="note" style="margin-top:8px; font-size:9px; letter-spacing:0.14em; line-height:1.7; color:rgba(242,241,238,0.55);">Your camera is processed on this device. Nothing is uploaded or stored.</div>' +
+      '<div data-k="live" style="display:none; margin-top:10px;">' +
+        '<canvas data-k="inset" width="176" height="132" style="display:block; width:132px; height:99px; border:1px solid rgba(125,220,232,0.25); background:#04050a;"></canvas>' +
+        '<div style="display:flex; align-items:center; gap:10px; margin-top:9px;"><span data-k="bpm" style="color:#7ddce8; white-space:nowrap;">You · -- bpm</span><canvas data-k="wave" width="120" height="22" style="width:120px; height:22px;"></canvas></div>' +
+      '</div>';
+    document.body.appendChild(el);
+    const q = k => el.querySelector('[data-k="' + k + '"]');
+    const Y = this._sync = { el: el, state: 'idle', shown: false, title: q('title'), dot: q('dot'), stop: q('stop'), note: q('note'), live: q('live'),
+      inset: q('inset'), bpmEl: q('bpm'), wave: q('wave'), poseT: 0, ts: [], gs: [], lastEst: 0, lastVT: -1, lastDet: 0, cand: 0, wavePts: null };
+    const go = e => { e.stopPropagation(); if (Y.state === 'idle') this.syncStart(); else if (Y.state === 'on') this.syncStop(); };
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
+    this._syncVis = () => { if (document.hidden && this._sync && this._sync.state !== 'idle') this.syncStop(); };
+    document.addEventListener('visibilitychange', this._syncVis);
+  }
+
+  syncFail() {
+    this.syncStop();
+    this._syncDead = true;
+    const Y = this._sync;
+    if (Y) { Y.shown = false; Y.el.style.opacity = '0'; Y.el.style.pointerEvents = 'none'; }
+  }
+
+  async syncStart() {
+    const Y = this._sync;
+    if (!Y || Y.state !== 'idle') return;
+    Y.state = 'starting'; const run = Y.run = (Y.run || 0) + 1;
+    Y.title.textContent = 'Starting camera';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
+      if (Y.run !== run || Y.state !== 'starting') { stream.getTracks().forEach(t => t.stop()); return; }
+      Y.stream = stream;
+      stream.getTracks().forEach(t => t.addEventListener('ended', () => { if (this._sync && this._sync.stream === stream) this.syncStop(); }));
+      const v = Y.video = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      await v.play();
+      if (Y.run !== run || Y.state !== 'starting') return;
+      // the camera is live from here: say so before anything else happens
+      Y.dot.style.background = '#ff5a4a'; Y.dot.style.opacity = '1'; Y.dot.style.boxShadow = '0 0 8px #ff5a4a';
+      Y.title.textContent = 'Camera on · this device only'; Y.stop.style.display = ''; Y.live.style.display = ''; Y.note.style.display = 'none';
+      if (!this._syncLm) {
+        const lib = await import(this.SYNC_LIB + '/vision_bundle.mjs');
+        const files = await lib.FilesetResolver.forVisionTasks(this.SYNC_LIB + '/wasm');
+        const make = d => lib.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: this.SYNC_MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+        try { this._syncLm = await make('GPU'); } catch (e) { this._syncLm = await make('CPU'); }
+      }
+      if (Y.run !== run || Y.state !== 'starting') return;
+      if (!this.mirrorPose) this.mirrorPose = { w: 0, pose: { upperArmL: { x: 0, y: 0, z: 0 }, upperArmR: { x: 0, y: 0, z: 0 }, foreArmL: { x: 0, y: 0, z: 0 }, foreArmR: { x: 0, y: 0, z: 0 } }, vel: {} };
+      Y.ts.length = 0; Y.gs.length = 0; Y.cand = 0; Y.lastVT = -1; Y.poseT = 0;
+      Y.patch = Y.patch || document.createElement('canvas'); Y.patch.width = 24; Y.patch.height = 8;
+      Y.pctx = Y.patch.getContext('2d', { willReadFrequently: true });
+      Y.state = 'on';
+    } catch (e) {
+      if (Y.run === run) this.syncFail();       // denied, no camera, or the model would not load
+    }
+  }
+
+  // Ends the stream and frees the frame buffers. The accepted pulse, a single number, stays.
+  syncStop() {
+    const Y = this._sync;
+    if (!Y) return;
+    Y.run = (Y.run || 0) + 1;
+    if (Y.stream) { Y.stream.getTracks().forEach(t => t.stop()); Y.stream = null; }
+    if (Y.video) { Y.video.pause(); Y.video.srcObject = null; Y.video = null; }
+    Y.ts.length = 0; Y.gs.length = 0; Y.lm = null; Y.wavePts = null;
+    Y.inset.getContext('2d').clearRect(0, 0, Y.inset.width, Y.inset.height);
+    Y.wave.getContext('2d').clearRect(0, 0, Y.wave.width, Y.wave.height);
+    Y.state = 'idle';
+    Y.dot.style.background = '#ffb347'; Y.dot.style.opacity = '0.5'; Y.dot.style.boxShadow = 'none';
+    Y.title.textContent = 'Sync with the observer'; Y.stop.style.display = 'none'; Y.live.style.display = 'none'; Y.note.style.display = '';
+  }
+
+  syncFrame(now, dt) {
+    const Y = this._sync, v = Y.video;
+    if (!v || v.readyState < 2 || !v.videoWidth) return;
+    const fresh = v.currentTime !== Y.lastVT;
+    try {
+      if (fresh && now - Y.lastDet > 60) {                       // pose at about 15 Hz
+        Y.lastDet = now;
+        const r = this._syncLm.detectForVideo(v, now);
+        Y.lm = r.landmarks && r.landmarks[0] ? r.landmarks[0] : null;
+        const wl = r.worldLandmarks && r.worldLandmarks[0];
+        if (wl) { Y.goal = this.mirrorFromLandmarks(wl, Y.goal); if (Y.goal.ok) Y.poseT = now; }
+      }
+    } catch (e) { this.syncFail(); return; }
+    // spring the astronaut's arm targets toward the visitor's, critically damped
+    const M = this.mirrorPose, G = Y.goal;
+    if (M && G && G.ok) {
+      const w0 = 9, h = Math.min(0.05, dt);
+      for (const k in M.pose) {
+        const p = M.pose[k], g = G[k], vv = M.vel[k] || (M.vel[k] = { x: 0, y: 0, z: 0 });
+        if (!g) continue;
+        for (const ax of ['x', 'y', 'z']) { vv[ax] += (w0 * w0 * (g[ax] - p[ax]) - 2 * w0 * vv[ax]) * h; p[ax] += vv[ax] * h; }
+      }
+    }
+    if (!fresh) return;
+    Y.lastVT = v.currentTime;
+    // inset: the visitor, mirrored, with the same keypoint drawing the astronaut wears
+    const c = Y.inset.getContext('2d'), W = Y.inset.width, H = Y.inset.height;
+    c.save(); c.translate(W, 0); c.scale(-1, 1); c.globalAlpha = 0.8; c.drawImage(v, 0, 0, W, H); c.restore();
+    const L = Y.lm;
+    if (L) {
+      const P = i => [(1 - L[i].x) * W, L[i].y * H];
+      c.lineWidth = 1; c.strokeStyle = 'rgba(255,179,71,0.9)'; c.beginPath();
+      [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]].forEach(b => {
+        if ((L[b[0]].visibility || 0) < 0.5 || (L[b[1]].visibility || 0) < 0.5) return;
+        const A = P(b[0]), B = P(b[1]); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]);
+      });
+      c.stroke();
+      c.fillStyle = '#04050a'; c.strokeStyle = '#7ddce8';
+      [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach(i => { if ((L[i].visibility || 0) < 0.5) return; const A = P(i); c.beginPath(); c.arc(A[0], A[1], 2, 0, 6.2832); c.fill(); c.stroke(); });
+      // pulse: mean green over a forehead patch and both cheeks, placed from the eyes and nose
+      const vw = v.videoWidth, vh = v.videoHeight;
+      const ex = (L[2].x + L[5].x) / 2 * vw, ey = (L[2].y + L[5].y) / 2 * vh, d = Math.hypot((L[2].x - L[5].x) * vw, (L[2].y - L[5].y) * vh);
+      let ux = ex - L[0].x * vw, uy = ey - L[0].y * vh; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      if (d > 12 && (L[0].visibility || 0) > 0.6) {
+        const s = d * 0.55, pc = Y.pctx;
+        const spots = [[ex + ux * d * 0.95, ey + uy * d * 0.95], [ex - ux * d * 0.75 - uy * d * 0.8, ey - uy * d * 0.75 + ux * d * 0.8], [ex - ux * d * 0.75 + uy * d * 0.8, ey - uy * d * 0.75 - ux * d * 0.8]];
+        spots.forEach((p, i) => pc.drawImage(v, p[0] - s / 2, p[1] - s / 2, s, s, i * 8, 0, 8, 8));
+        const px = pc.getImageData(0, 0, 24, 8).data; let g = 0;
+        for (let i = 1; i < px.length; i += 4) g += px[i];
+        Y.ts.push(now / 1000); Y.gs.push(g / (px.length / 4));
+        while (Y.ts.length && Y.ts[0] < now / 1000 - 13) { Y.ts.shift(); Y.gs.shift(); }
+        c.strokeStyle = 'rgba(125,220,232,0.7)';
+        spots.forEach(p => c.strokeRect((1 - (p[0] + s / 2) / vw) * W, (p[1] - s / 2) / vh * H, s / vw * W, s / vh * H));
+      }
+    }
+    if (now - Y.lastEst > 1000 && Y.ts.length > 60) {
+      Y.lastEst = now;
+      const E = this.rppgEstimate(Y.ts, Y.gs);
+      if (E) {
+        Y.wavePts = E.wave;
+        // accept only a clear peak that two successive windows agree on
+        if (E.ok && Y.cand && Math.abs(E.bpm - Y.cand) <= 5) {
+          this.pulseBpm = Math.round((E.bpm + Y.cand) / 2);
+          Y.bpmEl.textContent = 'You · ' + this.pulseBpm + ' bpm';
+        }
+        Y.cand = E.ok ? E.bpm : 0;
+        if (!this.pulseBpm) Y.bpmEl.textContent = 'You · reading';
+      }
+      const wc = Y.wave.getContext('2d'), WW = Y.wave.width, WH = Y.wave.height, pts = Y.wavePts;
+      wc.clearRect(0, 0, WW, WH);
+      if (pts) {
+        let mx = 1e-6; for (let i = 0; i < pts.length; i++) mx = Math.max(mx, Math.abs(pts[i]));
+        wc.strokeStyle = this.pulseBpm ? '#7ddce8' : 'rgba(125,220,232,0.45)'; wc.lineWidth = 1; wc.beginPath();
+        for (let i = 0; i < pts.length; i++) { const x = i / (pts.length - 1) * WW, y = WH / 2 - pts[i] / mx * (WH / 2 - 2); if (i) wc.lineTo(x, y); else wc.moveTo(x, y); }
+        wc.stroke();
+      }
+    }
+  }
+
+  // Shoulder and elbow angles from pose world landmarks (metres; x to the image's right, y down,
+  // z away from the camera), as bone angles for the astronaut's arms. It is a mirror: the
+  // visitor's left arm drives the astronaut's right. Clamped to the bones' working ranges.
+  mirrorFromLandmarks(wl, out) {
+    out = out || {};
+    out.ok = false;
+    const base = this.POSES[1] || {};
+    const arm = (sh, el, wr, slot, outward) => {
+      const S = wl[sh], E = wl[el], W = wl[wr];
+      if (!S || !E || !W || (S.visibility || 0) < 0.5 || (E.visibility || 0) < 0.5) return;
+      let ux = E.x - S.x, uy = E.y - S.y, uz = E.z - S.z; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const elev = Math.asin(Math.max(-1, Math.min(1, -uy)));              // + raised above the shoulder line
+      const fwd = Math.asin(Math.max(-1, Math.min(1, -uz))) * 0.8;         // + toward the camera
+      let flex = 0.3;
+      if ((W.visibility || 0) >= 0.5) {
+        let fx = W.x - E.x, fy = W.y - E.y, fz = W.z - E.z; const fl = Math.hypot(fx, fy, fz) || 1;
+        flex = Math.acos(Math.max(-1, Math.min(1, (ux * fx + uy * fy + uz * fz) / fl)));
+      }
+      const right = slot === 'R', sg = right ? 1 : -1;
+      const UA = this.RANGE['upperArm' + slot], FA = this.RANGE['foreArm' + slot], cl = (v, r) => Math.max(r[0], Math.min(r[1], v));
+      const ua = out['upperArm' + slot] || (out['upperArm' + slot] = { x: 0, y: 0, z: 0 }), fa = out['foreArm' + slot] || (out['foreArm' + slot] = { x: 0, y: 0, z: 0 });
+      const bu = base['upperArm' + slot] || ua, bf = base['foreArm' + slot] || fa;
+      ua.x = bu.x; ua.y = cl(sg * fwd, UA[1]); ua.z = cl(elev, UA[2]);
+      fa.x = bf.x; fa.y = cl(sg * flex, FA[1]); fa.z = bf.z;
+      out.ok = true;
+    };
+    arm(11, 13, 15, 'R');      // visitor's left
+    arm(12, 14, 16, 'L');      // visitor's right
+    return out;
+  }
+
+  // Heart rate from the green-channel trace: resample to 30 Hz, detrend, band-pass 0.7 to 3 Hz
+  // (second-order Butterworth high- and low-pass, run forward and backward), then the dominant
+  // frequency of the last 10 to 12 s. `ok` only when the peak clearly stands out from the band.
+  rppgEstimate(ts, gs) {
+    const n0 = ts.length, span = ts[n0 - 1] - ts[0];
+    if (span < 10) return null;
+    const FS = 30, t1 = ts[n0 - 1], dur = Math.min(12, span), N = Math.floor(dur * FS), x = new Float32Array(N);
+    let j = 0;
+    for (let i = 0; i < N; i++) {
+      const t = t1 - dur + i / FS;
+      while (j < n0 - 2 && ts[j + 1] < t) j++;
+      const a = ts[j], b = ts[j + 1], f = b > a ? Math.max(0, Math.min(1, (t - a) / (b - a))) : 0;
+      x[i] = gs[j] + (gs[j + 1] - gs[j]) * f;
+    }
+    // detrend: remove the least-squares line
+    let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (let i = 0; i < N; i++) { sx += i; sy += x[i]; sxx += i * i; sxy += i * x[i]; }
+    const m = (N * sxy - sx * sy) / (N * sxx - sx * sx), c0 = (sy - m * sx) / N;
+    for (let i = 0; i < N; i++) x[i] -= m * i + c0;
+    const biquad = (type, fc) => {
+      const w = 2 * Math.PI * fc / FS, cs = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2), a0 = 1 + al;
+      const b = type === 'hp' ? [(1 + cs) / 2, -(1 + cs), (1 + cs) / 2] : [(1 - cs) / 2, 1 - cs, (1 - cs) / 2];
+      return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * cs / a0, (1 - al) / a0];
+    };
+    const run = (k, rev) => {
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let ii = 0; ii < N; ii++) {
+        const i = rev ? N - 1 - ii : ii, xi = x[i], y = k[0] * xi + k[1] * x1 + k[2] * x2 - k[3] * y1 - k[4] * y2;
+        x2 = x1; x1 = xi; y2 = y1; y1 = y; x[i] = y;
+      }
+    };
+    const hp = biquad('hp', 0.7), lp = biquad('lp', 3.0);
+    run(hp, false); run(hp, true); run(lp, false); run(lp, true);
+    // spectrum across the band in 1 bpm steps, Hann-windowed
+    let best = 0, bestF = 0, total = 0; const P = [];
+    for (let bpm = 42; bpm <= 180; bpm++) {
+      const w = 2 * Math.PI * (bpm / 60) / FS; let re = 0, im = 0;
+      for (let i = 0; i < N; i++) { const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)), v = x[i] * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); }
+      const p = re * re + im * im; P.push(p); total += p;
+      if (p > best) { best = p; bestF = bpm; }
+    }
+    // the peak must hold a good share of the band and stand well above anything that is not
+    // itself or its own second harmonic
+    let near = 0, rival = 0;
+    for (let i = 0; i < P.length; i++) {
+      const b = 42 + i;
+      if (Math.abs(b - bestF) <= 5) near += P[i];
+      else if (Math.abs(b - bestF * 2) > 8 && Math.abs(b - bestF) > 10 && P[i] > rival) rival = P[i];
+    }
+    const share = total > 0 ? near / total : 0, ok = bestF >= 45 && bestF <= 170 && share > 0.45 && best > rival * 2.5;
+    const wave = new Float32Array(120), st = Math.max(0, N - 150);
+    for (let i = 0; i < 120; i++) wave[i] = x[Math.min(N - 1, st + Math.floor(i * 1.25))];
+    return { bpm: bestF, ok: ok, share: share, ratio: rival > 0 ? best / rival : 99, wave: wave };
+  }
+
+  // ── The observer is observed: a pose-estimation overlay on the astronaut in About Me ──
+  // Keypoints, bone lines and three live joint angles, projected from the real rig bones after
+  // the frame is rendered. Present at rest in About Me, gone as the grab begins in transition 2,
+  // and flashed once on the landing in transition 5. Outside those moments it is two comparisons.
+  poseOverlay(dt) {
+    const tr = this.tr;
+    let want = 0, direct = false, landing = false;
+    if (this.rig && !this.introActive) {
+      if (tr) {
+        direct = true;
+        if (tr.k === 2) want = 1 - this.ss5(tr.q, 0.0, 0.07);
+        else if (tr.k === 5) { want = this.ss5(tr.q, 0.86, 0.895) * (1 - this.ss5(tr.q, 0.955, 1)); landing = true; }
+      } else if (this.act === 1 && !this.nav && !this.jumping && !this.panelOpen) want = 1;
+    }
+    const O = this._po || (this._po = { w: 0, cv: null, dirty: null });
+    O.w = direct ? want : O.w + (want - O.w) * Math.min(1, (dt || 0.016) * (want > O.w ? 2.2 : 9));
+    if (O.w < 0.004) {
+      if (O.cv && O.on) { O.cv.style.display = 'none'; O.on = false; }
+      O.w = 0;
+      return;
+    }
+    const T = window.THREE, R = this.rig, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const vw = this._vw || window.innerWidth, vh = this._vh || window.innerHeight;
+    if (!O.cv) {
+      const cv = O.cv = document.createElement('canvas');
+      cv.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; display:none;';
+      document.body.appendChild(cv);
+      O.ctx = cv.getContext('2d');
+      O.v = new T.Vector3(); O.pts = {}; O.w3 = {};
+      O.joints = ['head', 'neck', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].filter(k => R[k]);
+      O.joints.forEach(k => { O.pts[k] = [0, 0]; O.w3[k] = new T.Vector3(); });
+      O.bones = [['head', 'neck'], ['neck', 'upperArmL'], ['neck', 'upperArmR'], ['upperArmL', 'foreArmL'], ['foreArmL', 'handL'],
+        ['upperArmR', 'foreArmR'], ['foreArmR', 'handR'], ['upperArmL', 'thighL'], ['upperArmR', 'thighR'], ['thighL', 'thighR'],
+        ['thighL', 'shinL'], ['shinL', 'footL'], ['thighR', 'shinR'], ['shinR', 'footR']].filter(b => O.pts[b[0]] && O.pts[b[1]]);
+      O.angles = [['ELBOW R', 'upperArmR', 'foreArmR', 'handR', 1], ['KNEE L', 'thighL', 'shinL', 'footL', -1], ['KNEE R', 'thighR', 'shinR', 'footR', 1]]
+        .filter(a => O.pts[a[1]] && O.pts[a[2]] && O.pts[a[3]]);
+    }
+    const cv = O.cv, c = O.ctx;
+    if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); O.dirty = null; }
+    if (!O.on) { cv.style.display = 'block'; O.on = true; }
+    if (O.dirty) c.clearRect(O.dirty[0], O.dirty[1], O.dirty[2], O.dirty[3]); else c.clearRect(0, 0, cv.width, cv.height);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, ok = true;
+    for (let i = 0; i < O.joints.length; i++) {
+      const k = O.joints[i], e = R[k].matrixWorld.elements, w = O.w3[k].set(e[12], e[13], e[14]);
+      if (k === 'head') {                          // the bone sits at the base of the skull: lift to the helmet's centre
+        const l = (0.11 * this.astro.scale.x) / (Math.hypot(e[4], e[5], e[6]) || 1);
+        w.x += e[4] * l; w.y += e[5] * l; w.z += e[6] * l;
+      }
+      O.v.copy(w).project(this.camera);
+      if (O.v.z > 1) { ok = false; break; }
+      const p = O.pts[k]; p[0] = (O.v.x * 0.5 + 0.5) * vw * dpr; p[1] = (-O.v.y * 0.5 + 0.5) * vh * dpr;
+      if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+    }
+    if (!ok) { O.dirty = null; return; }
+    const a = O.w, small = (y1 - y0) < 90 * dpr;
+    c.lineWidth = dpr; c.lineCap = 'round';
+    c.strokeStyle = 'rgba(255,179,71,' + (0.78 * a).toFixed(3) + ')';
+    c.beginPath();
+    for (let i = 0; i < O.bones.length; i++) { const A = O.pts[O.bones[i][0]], B = O.pts[O.bones[i][1]]; c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); }
+    c.stroke();
+    // keypoints: a cyan ring with a dark centre, so they read over the white suit
+    const r = (small ? 1.6 : 3) * dpr;
+    c.fillStyle = 'rgba(4,5,10,' + (0.85 * a).toFixed(3) + ')'; c.strokeStyle = 'rgba(125,220,232,' + a.toFixed(3) + ')';
+    for (let i = 0; i < O.joints.length; i++) { const p = O.pts[O.joints[i]]; c.beginPath(); c.arc(p[0], p[1], r, 0, 6.2832); c.fill(); c.stroke(); }
+    // joint angles, measured in 3D between the two bones that meet at the joint
+    c.font = (small ? 9 : 10) * dpr + "px 'Space Grotesk', ui-monospace, monospace"; c.textBaseline = 'middle';
+    let pad = 14 * dpr, lastL = -1e9, lastR = -1e9;
+    for (let i = 0; i < O.angles.length; i++) {
+      const G = O.angles[i];
+      if (landing && G[0] !== 'KNEE R') continue;
+      const A3 = O.w3[G[1]], J3 = O.w3[G[2]], B3 = O.w3[G[3]], J = O.pts[G[2]], A = O.pts[G[1]], B = O.pts[G[3]];
+      const ux = A3.x - J3.x, uy = A3.y - J3.y, uz = A3.z - J3.z, wx = B3.x - J3.x, wy = B3.y - J3.y, wz = B3.z - J3.z;
+      const deg = Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1)))) * 57.2958;
+      if (!small) {
+        const a0 = Math.atan2(A[1] - J[1], A[0] - J[0]), a1 = Math.atan2(B[1] - J[1], B[0] - J[0]);
+        let d = a1 - a0; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832;
+        c.strokeStyle = 'rgba(125,220,232,' + (0.8 * a).toFixed(3) + ')';
+        c.beginPath(); c.arc(J[0], J[1], 11 * dpr, a0, a0 + d, d < 0); c.stroke();
+      }
+      // labels stand outside the figure, on whichever side the joint is nearer, with a leader
+      const side = J[0] < (x0 + x1) / 2 ? -1 : 1, lx = (side < 0 ? x0 : x1) + side * (small ? 10 : 20) * dpr;
+      let ly = J[1] - (small ? 6 : 0) * dpr;
+      const last = side < 0 ? lastL : lastR;
+      if (Math.abs(ly - last) < 15 * dpr) ly = last + 15 * dpr;
+      if (side < 0) lastL = ly; else lastR = ly;
+      c.strokeStyle = 'rgba(255,179,71,' + (0.5 * a).toFixed(3) + ')';
+      c.beginPath(); c.moveTo(J[0] + side * r * 1.6, J[1]); c.lineTo(lx - side * 10 * dpr, ly); c.lineTo(lx + side * 8 * dpr, ly); c.stroke();
+      const txt = (landing ? 'KNEE' : G[0]) + ' ' + deg.toFixed(0) + '\u00b0';
+      c.textAlign = side > 0 ? 'left' : 'right';
+      c.fillStyle = 'rgba(125,220,232,' + a.toFixed(3) + ')';
+      c.fillText(txt, lx + side * 12 * dpr, ly);
+      pad = Math.max(pad, (c.measureText(txt).width + 60 * dpr));
+      if (ly > y1) y1 = ly;
+    }
+    O.dirty = [Math.floor(x0 - pad), Math.floor(y0 - 24 * dpr), Math.ceil(x1 - x0 + pad * 2), Math.ceil(y1 - y0 + 48 * dpr)];
+  }
+
   // (6) what the head turns toward, or null for "the way it is going"
   lookTarget(now) {
     const tr = this.tr;
@@ -4267,6 +4757,11 @@ class Component {
     // p is driven by discrete act navigation (goTo) or by the transition's playhead
     const p = this.p;
     const L = this.liveActs(), G0 = L[0] || L[1];
+    if (G0 && this._geo) {
+      // sun-lit only from a distance: on the surface the launch lighting is left as it was
+      const alt = this.camera.position.distanceTo(this._geo.c) - this._geo.R;
+      this._homeU.uHome.value = this.smooth(alt, 8, 30);
+    }
     // warm the acts ahead while the visitor is reading this one
     if (!this._ahead && !this.nav && !this.jumping && !this.tr) this.buildAhead();
     // the act ahead is prepared while the visitor rests in the one before it
@@ -4418,7 +4913,7 @@ class Component {
 
     // camera: a transition owns it outright; at rest the act's own framing does
     if (!this.tr) this.legacyCam(p, time, dt, now, tv, false);
-    else this.trCam(this.tr, time);
+    else { this.trCam(this.tr, time); this.lookAround(this.tr, dt, now); }
     this.chestUpdate(time);
 
     // window.__poseDebug(act, true) override — recomputed fresh every frame from the astro's
@@ -4625,10 +5120,15 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         // atmospheric depth: nearer bodies brighter with a stronger glow, further ones dimmer and softer
         const near = Math.max(0, Math.min(1, (S.dep + 18) / 36));
         const dim = 0.5 + 0.5 * near;
-        s.userData.glow.scale.setScalar(s.userData.glowR * puls * (0.7 + 0.5 * arc) * (0.6 + 0.62 * near));
+        // Pulse (PRJ-001) has a heartbeat at the shared rate: a small swell of the body and its
+        // glow. In transition 4 it starts as its ring closes, in step with the chest light.
+        let hb = 0;
+        if (i === 0 && !this.reducedMotion) hb = (this.tr && this.tr.k === 4 ? this.ss5(this.tr.q, 0.80, 0.84) : 1) * this.beatAt(time);
+        if (i === 0) s.scale.setScalar(1 + 0.03 * hb);
+        s.userData.glow.scale.setScalar(s.userData.glowR * (i === 0 ? 0.92 + 0.2 * hb : puls) * (0.7 + 0.5 * arc) * (0.6 + 0.62 * near));
         const sk = this.tr && this.trSig ? this.trSig[i] : 1;
         const so = this.tr && this.tr.k === 4 ? sk : sigOn * sk;      // transition 4 fades each body itself
-        s.userData.glow.material.opacity = so * (0.42 + 0.58 * near);
+        s.userData.glow.material.opacity = Math.min(1, so * (0.42 + 0.58 * near) * (1 + 0.3 * hb));
         s.userData.body.rotation.y += dt * (Math.PI * 2 / S.spin);
         const sp = s.userData.sphere;
         sp.material.opacity = so; sp.material.transparent = so < 0.999;
@@ -4890,6 +5390,9 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     this.updateCursorHint();
     if (this._warmQ && !this.nav && !this.jumping && !this.tr) this.warmStep();
     this.renderer.render(this.scene, this.camera);
+    this.poseOverlay(dt);
+    this.syncTick(now, dt);
+    if (this.suit) this.suitAudioTick(time);
   }
 
   updateTrail(packW, dt) {
@@ -5185,9 +5688,37 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     // Close-range regolith grain. The 2048 maps go soft when the camera stands on the surface
     // for the launch, so two octaves of noise break up the albedo there. Each octave fades out
     // as its cells approach a pixel, so from Observer distance the map is untouched.
+    // Home is Melbourne. Seen from a distance the rock is lit by the real sun for the time on the
+    // HUD clock, with a small cluster of city lights where Melbourne sits. Up close (the launch
+    // and the Origin shot) uHome is 0 and the surface keeps the scene lighting it always had.
+    const HU = this._homeU = { uSunL: { value: new T.Vector3(0, 0, 1) }, uSunW: { value: new T.Vector3(0, 0, 1) }, uHome: { value: 0 },
+      uCity: { value: new T.Vector3() }, uC1: { value: new T.Vector3() }, uC2: { value: new T.Vector3() } };
     body.material.onBeforeCompile = sh => {
+      for (const k in HU) sh.uniforms[k] = HU[k];
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjN = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', [
+        'vec3 hN = normalize(vObjN);',
+        'float hDay = smoothstep(-0.10, 0.16, dot(hN, uSunL));',
+        'float hNl = max(dot(normal, normalize((viewMatrix * vec4(uSunW, 0.0)).xyz)), 0.0);',
+        'vec3 hLit = diffuseColor.rgb * (vec3(0.050, 0.058, 0.085) + vec3(1.30, 1.20, 1.08) * hNl * hDay);',
+        'gl_FragColor.rgb = mix(gl_FragColor.rgb, hLit, uHome);',
+        'vec2 hq = vec2(dot(hN, uC1), dot(hN, uC2));',
+        'float hr = length(hq) / 0.06;',
+        'if (hr < 1.7 && dot(hN, uCity) > 0.0) {',
+        '  vec2 hg = hq * 170.0, hid = floor(hg);',
+        '  float hh = pH(hid);',
+        '  vec2 hj = (vec2(pH(hid + 3.1), pH(hid + 7.7)) - 0.5) * 0.6;',
+        '  float hd = exp(-hr * hr * 2.4);',
+        '  float hw = max(fwidth(hg.x), fwidth(hg.y));',
+        '  float hdot = smoothstep(0.24 + hw, 0.06, length(fract(hg) - 0.5 - hj)) * step(1.0 - hd * 0.8, hh);',
+        '  gl_FragColor.rgb += vec3(1.0, 0.68, 0.34) * (hdot * (0.55 + 0.55 * hh) + hd * 0.05) * (1.0 - hDay) * (0.35 + 0.65 * uHome);',
+        '}',
+        '#include <tonemapping_fragment>'].join('\n'));
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', [
         '#include <common>',
+        'uniform vec3 uSunL; uniform vec3 uSunW; uniform float uHome; uniform vec3 uCity; uniform vec3 uC1; uniform vec3 uC2;',
+        'varying vec3 vObjN;',
         'float pH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
         'float pN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
         '  return mix(mix(pH(i), pH(i + vec2(1.0, 0.0)), f.x), mix(pH(i + vec2(0.0, 1.0)), pH(i + vec2(1.0, 1.0)), f.x), f.y); }'
@@ -5200,7 +5731,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         'diffuseColor.rgb *= 1.0 + gr * 0.34;'
       ].join('\n'));
     };
-    body.material.customProgramCacheKey = () => 'planetoid-grain';
+    body.material.customProgramCacheKey = () => 'planetoid-grain-home';
     body.position.set(S.x, S.y - 1.28 - RAD, S.z);
     // undistorted centre of the map (geometry +z) faces the Observer camera; poles go sideways
     {
@@ -5212,6 +5743,21 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     }
     body.matrixAutoUpdate = false; body.updateMatrix();
     g.add(body);
+    {
+      // Geography in the body's own frame. In the Observer shot local z faces the camera, -x
+      // runs up the screen and y to its right, and the whole visible cap is only about 0.3 rad
+      // across. Melbourne is placed on the open rock to the left of the astronaut, and the
+      // north pole follows from its latitude.
+      const m = new T.Vector3(-0.07, 0.04, 0.996).normalize(), up = new T.Vector3(-1, 0, 0);
+      const u = up.clone().addScaledVector(m, -up.dot(m)).normalize();
+      const co = (90 + 37.91) * Math.PI / 180;
+      const n = m.clone().multiplyScalar(Math.cos(co)).addScaledVector(u, Math.sin(co)).normalize();
+      const x0 = m.clone().addScaledVector(n, -m.dot(n)).normalize(), y0 = new T.Vector3().crossVectors(n, x0);
+      this._geo = { n: n, x0: x0, y0: y0, lon0: 145.13, q: body.quaternion.clone(), c: body.position.clone(), R: RAD };
+      HU.uCity.value.copy(m);
+      HU.uC1.value.copy(y0); HU.uC2.value.crossVectors(m, y0).normalize();
+      this.sunUpdate();
+    }
     // no atmosphere on a bare rock: only a thin rim, 15% at the very limb, so the dark side
     // still separates from the sky
     const rim = new T.Mesh(new T.SphereGeometry(RAD * 1.006, seg(96), seg(60)), new T.ShaderMaterial({
@@ -6155,6 +6701,30 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       if (!on) continue;
       const v = V3.copy(this.pauseStars[i].position).project(this.camera);
       this.placeEl(r, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h);
+    }
+
+    // Pulse, hovered: an rPPG-style trace and the shared rate beside the planet
+    if (this.signals) {
+      const on = this.act === 4 && this.hoverProj === 0 && !this.tr && !this.nav && !this.reducedMotion;
+      let E = this._pulseTag;
+      if (on && !E) {
+        E = this._pulseTag = document.createElement('div');
+        E.style.cssText = "position:fixed; left:0; top:0; z-index:3; pointer-events:none; opacity:0; transition:opacity .35s ease; display:flex; align-items:center; gap:9px; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; color:#ffb347; white-space:nowrap;";
+        E.innerHTML = '<canvas width="150" height="26" style="width:112px; height:20px;"></canvas><span></span>';
+        document.body.appendChild(E);
+        E._cv = E.firstChild; E._tx = E.lastChild;
+      }
+      if (E && on !== E._on) { E._on = on; E.style.opacity = on ? '1' : '0'; }
+      if (on) {
+        const sg = this.signals[0], v = V3.copy(sg.position).project(this.camera);
+        const e = this._ptv || (this._ptv = new (window.THREE.Vector3)());
+        e.copy(sg.position).addScaledVector(this.hubRight, sg.userData.cfg.r).project(this.camera);
+        const rr = Math.abs(e.x - v.x) * 0.5 * w;
+        E.style.transform = 'translate(' + Math.round((v.x * 0.5 + 0.5) * w - 56) + 'px,' + Math.round((-v.y * 0.5 + 0.5) * h + rr + 16) + 'px)';
+        this.drawWave(E._cv, time);
+        const bt = Math.round(this.bpm()) + ' BPM';
+        if (E._bt !== bt) { E._tx.textContent = bt; E._bt = bt; }
+      }
     }
 
     // hover reticles on the project signals
@@ -7108,7 +7678,7 @@ LOGS = [
     this._as = this.astro.scale.x;
     this._astroActFor = act; this._astroT0 = undefined; this._astroFrom = null; this._poseActFor = act;
     this._wasNeb = act === 5; this.settle = null;
-    if (act === 5) { this.nebArmed = true; }
+    if (act === 5) this.nebArmed = false;      // the act's own arming runs on its first frame
     if (this.rig && this.rig.head) this.rig.head.scale.setScalar(1);
     this.knotsPassed = act === tr.b ? Math.max(this.knotsPassed, tr.a + 1) : Math.min(this.knotsPassed, tr.a);
     this.anchorActive = -1;
@@ -7144,7 +7714,7 @@ LOGS = [
       this._as = R.scale;
       this._astroActFor = act; this._astroT0 = undefined; this._astroFrom = null;
       this._wasNeb = act === 5; this.settle = null;
-      if (act === 5) { this.nebArmed = true; }
+      if (act === 5) this.nebArmed = false;      // the act's own arming runs on its first frame
       const lo = Math.min(from, act);
       this.setSlot(lo, act > from, false);
       this.knotsPassed = act > from ? Math.max(this.knotsPassed, lo + 1) : Math.min(this.knotsPassed, lo);
@@ -7344,6 +7914,7 @@ LOGS = [
     // transition 5: the helmet
     const qx = tr.qx || 0.6;
     const fp = tr.k === 5 && !end ? s(q, 0.245, 0.285) * (1 - s(q, qx - 0.03, qx + 0.004)) : 0;
+    this._fpW = fp;
     const wipe = tr.k === 5 && !end ? Math.max(1 - Math.abs(q - 0.25) / 0.028, 1 - Math.abs(q - qx) / 0.028, 0) : 0;
     set(E.wipe, 'wipe', wipe <= 0 ? 0 : wipe * wipe * (3 - 2 * wipe));
     if (set(E.helm, 'helm', fp) > 0) {
