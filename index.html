@@ -1378,17 +1378,29 @@ class Component {
   // where the real model is loading or already loaded.
   loadAstronautModel() {
     const T = window.THREE;
-    const revealAstroFallback = () => { if (this.astroProcedural) this.astroProcedural.forEach(o => { o.visible = true; }); };
+    // The fallback is never shown silently: every path into it says why on the console, and with
+    // ?debug=1 a red banner stays on screen for as long as the stand-in is in use.
+    const revealAstroFallback = (why, err) => {
+      if (this.astroProcedural) this.astroProcedural.forEach(o => { o.visible = true; });
+      this.astroFallback = why || 'unknown reason';
+      console.error('[astronaut] THE REAL MODEL IS NOT SHOWN. The procedural stand-in is in use. Reason: ' + this.astroFallback, err || '');
+      if (/[?&]debug=1/.test(location.search) && !document.getElementById('cj-astro-warn')) {
+        const el = document.createElement('div'); el.id = 'cj-astro-warn';
+        el.style.cssText = 'position:fixed; left:50%; top:12px; transform:translateX(-50%); z-index:99999; max-width:80vw; padding:10px 16px; background:#7a0c0c; color:#fff; border:1px solid #ff8a8a; font:600 13px/1.4 system-ui, sans-serif; pointer-events:none;';
+        el.textContent = 'ASTRONAUT MODEL FAILED TO LOAD: showing the stand-in. ' + this.astroFallback + ' (see console)';
+        document.body.appendChild(el);
+      }
+    };
     if (this.modelTried) { this.astroModelReady = true; return; }
     this.modelTried = true;
-    if (!T.GLTFLoader) { revealAstroFallback(); this.astroModelReady = true; return; }
+    if (!T.GLTFLoader) { revealAstroFallback('GLTFLoader script is missing'); this.astroModelReady = true; return; }
     // relative path: resolves the same way served locally or from GitHub Pages
     const url = 'assets/astronaut.glb';
     // Marks the load as "settled" regardless of outcome, so runIntro()'s wait ends the moment
     // there's an answer rather than always riding out the full 4s cap.
     const resolve = () => { this.astroModelReady = true; };
     let loader;
-    try { loader = new T.GLTFLoader(); } catch (e) { console.error('[astronaut] GLTFLoader unavailable, keeping procedural fallback:', e); revealAstroFallback(); resolve(); return; }
+    try { loader = new T.GLTFLoader(); } catch (e) { revealAstroFallback('GLTFLoader could not be created', e); resolve(); return; }
     // The model's geometry is Draco-compressed (see perf/tools/optimize-astronaut.mjs); the decoder
     // is the r128 build matching vendor/three.min.js.
     if (T.DRACOLoader) {
@@ -1399,14 +1411,15 @@ class Component {
         this._draco = draco;
       } catch (e) { console.error('[astronaut] DRACOLoader unavailable:', e); }
     }
-    loader.load(url, gltf => {
+    let tries = 0;
+    const onLoad = gltf => {
       try {
         const m = gltf.scene;
         // normalise: never trust the export's scale or pivot. Logged unconditionally so an
         // enormous, tiny or invisible model has an immediate cause to check.
         const box = new T.Box3().setFromObject(m);
         const size = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3());
-        if (!(size.y > 0.0001)) { console.error('[astronaut] degenerate bounding box, keeping procedural fallback'); revealAstroFallback(); resolve(); return; }
+        if (!(size.y > 0.0001)) { revealAstroFallback('the model has an empty bounding box'); resolve(); return; }
         const s = this.astroHeight / size.y;
         const holder = new T.Group();
         m.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);   // recentre on the procedural pivot (tumble's own origin)
@@ -1440,11 +1453,24 @@ class Component {
         this._astroFront = (this._astroFrontSign || 1) >= 0 ? 1 : -1;
         // Phase 25: the `floating` clip is the base layer; the pose system is written over it
         const fclip = (gltf.animations || []).find(c => c.name === 'floating');
-        if (this.rig) this.fingersInit(m);
-        if (fclip && this.rig) this.floatInit(m, fclip);
-      } catch (e) { console.error('[astronaut] failed to normalise loaded model, keeping procedural fallback:', e); revealAstroFallback(); }
+        // the finger and floating layers are extras: if either fails the model still shows
+        try { if (this.rig) this.fingersInit(m); } catch (e) { this.fingers = null; console.error('[astronaut] finger set-up failed; the model is shown without finger curl:', e); }
+        try { if (fclip && this.rig) this.floatInit(m, fclip); } catch (e) { this.float = null; console.error('[astronaut] floating clip set-up failed; the model is shown without it:', e); }
+      } catch (e) {
+        // once the model is in the scene it stays: only a failure before that point falls back
+        if (this.astroModel) console.error('[astronaut] set-up after the model was added failed; the model is still shown:', e);
+        else revealAstroFallback('the loaded file could not be set up (' + (e && e.message) + ')', e);
+      }
       resolve();
-    }, ev => { if (ev && ev.loaded) this._glbLoaded = ev.loaded, this._glbTotal = ev.lengthComputable && ev.total ? ev.total : 2038408; }, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); revealAstroFallback(); resolve(); });
+    };
+    const onProgress = ev => { if (ev && ev.loaded) this._glbLoaded = ev.loaded, this._glbTotal = ev.lengthComputable && ev.total ? ev.total : 2038408; };
+    // A failed download or a file that does not parse (for instance one caught half-written
+    // while it was being rebuilt) is tried once more, past any cache, before falling back.
+    const onError = err => {
+      if (tries++ < 1) { console.warn('[astronaut] ' + url + ' failed to load or parse; trying once more.', err); setTimeout(() => loader.load(url + '?retry=' + Date.now(), onLoad, onProgress, onError), 1200); return; }
+      revealAstroFallback(url + ' failed to load or parse, twice (' + ((err && (err.message || (err.target && err.target.status))) || 'no detail') + ')', err); resolve();
+    };
+    loader.load(url, onLoad, onProgress, onError);
   }
 
   // Maps the loaded skeleton's bone names onto semantic slots by loose, case-insensitive
@@ -4178,8 +4204,16 @@ class Component {
       }
       f.b.quaternion.copy(q0); f.b.updateMatrixWorld(true);
       const max = f.finger === 'thumb' ? [0.45, 0.6, 0.7][f.joint - 1] : [1.25, 1.45, 1.05][f.joint - 1];
+      if (f.finger === 'middle' && f.joint === 1) (this.palmBone || (this.palmBone = {}))[f.side] = f.b;
       F[f.side].push({ b: f.b, rest: q0.clone(), axis: new T.Vector3(bi === 0 ? 1 : 0, bi === 1 ? 1 : 0, bi === 2 ? 1 : 0), max: (max || 1) * bs, q: new T.Quaternion() });
     });
+  }
+  // a point in the palm: three-fifths of the way from the wrist to the middle finger's knuckle
+  palmAt(side, out) {
+    const w = this.rig['hand' + side], k = this.palmBone && this.palmBone[side];
+    w.getWorldPosition(out); if (!k) return out;
+    const v = this._pv || (this._pv = new (window.THREE.Vector3)());
+    return out.lerp(k.getWorldPosition(v), 0.6);
   }
   applyFingers() {
     const F = this.fingers; if (!F || this._boneToolFreeze) return;
@@ -4249,7 +4283,30 @@ class Component {
       const loose = 0.18 * s(q, 0.02, 0.2) * (1 - s(q, 0.7, 1));
       if (side === 'L') { cl = fist * (1 - s(q, 0.72, 1)) ; cr = loose; } else { cr = fist * (1 - s(q, 0.72, 1)); cl = loose; }
     }
-    if (tr && tr.k === 5 && tr.curlL !== undefined) { cl = tr.curlL; cr = tr.curlR; }
+    if (tr && tr.k === 5 && tr.curlL !== undefined) {
+      cl = tr.curlL; cr = tr.curlR;
+      // Phase 27: both wrists are put on the line itself. The line is taken from a point low in
+      // front of the chest (below the bottom of the helmet's view) to the mast; each hand slides
+      // out along it to reach and back toward the chest to pull, half a cycle apart. From inside
+      // the helmet the gloves rise into the lower third to grip and sink out of it as they pull.
+      const q = tr.q, s = this.ss5.bind(this), hw = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
+      if (hw > 0.001 && this.rig && this.rig.head && tr.mast) {
+        const T = window.THREE, sc = this.astro.scale.x || 1;
+        const H = this._h5 || (this._h5 = { e: new T.Vector3(), f: new T.Vector3(), r: new T.Vector3(), u: new T.Vector3(), n: new T.Vector3(), d: new T.Vector3(), t: new T.Vector3() });
+        this.astro.updateMatrixWorld(true);
+        this.rig.head.getWorldPosition(H.e); H.e.y += 0.11 * sc;
+        H.f.copy(tr.mast).sub(H.e).normalize(); H.r.set(0, 1, 0).cross(H.f).normalize().multiplyScalar(-1); H.u.copy(H.f).cross(H.r).normalize().multiplyScalar(-1);
+        if (H.u.y < 0) { H.u.multiplyScalar(-1); }
+        H.n.copy(H.e).addScaledVector(H.u, -0.33 * sc).addScaledVector(H.f, 0.30 * sc);
+        H.d.copy(tr.mast).sub(H.n).normalize();
+        const c = Math.cos(Math.PI * 6 * (tr.haulS || 0));
+        // left hand forward when c = +1 (the same phase the arm pose and the grip use)
+        H.t.copy(H.n).addScaledVector(H.d, (0.24 + 0.19 * c) * sc).addScaledVector(H.r, -0.055 * sc);
+        this.reachArm('L', H.t, hw);
+        H.t.copy(H.n).addScaledVector(H.d, (0.24 - 0.19 * c) * sc).addScaledVector(H.r, 0.055 * sc);
+        this.reachArm('R', H.t, hw);
+      }
+    }
     C.L = cl; C.R = cr;
     this.applyFingers();
   }
@@ -4302,7 +4359,7 @@ class Component {
     if (!tr) return this.act === 5 ? [0.3, 0.3] : [1, 1];
     const q = tr.q;
     if (tr.k === 2) return [0.25 + 0.75 * s(q, 0.62, 0.85), s(q, 0.66, 0.9)];
-    if (tr.k === 5) { const out = s(q, 0.6, 0.72), land = s(q, 0.86, 0.97); return [(0.4 + 0.6 * out) * (1 - 0.7 * land), out * (1 - 0.7 * land)]; }
+    if (tr.k === 5) { const out = s(q, 0.6, 0.72), land = s(q, 0.86, 0.97); return [(0.4 + 0.6 * out) * (1 - 0.7 * land), s(q, 0.8, 0.9) * (1 - 0.7 * land)]; }
     if (tr.k === 6) { const up = s(q, 0.12, 0.3); return [0.3 + 0.7 * up, 0.3 + 0.7 * up]; }
     return [1, 1];
   }
@@ -9088,8 +9145,29 @@ LOGS = [
       const from = S.v2;
       if (this.rig && this.rig.handL && this.rig.handR) { this.rig.handL.getWorldPosition(from); this.rig.handR.getWorldPosition(S.v3); from.lerp(S.v3, 0.5); }
       else from.copy(a.position);
+      // Phase 27: during the haul the line runs mast -> front palm -> rear palm -> a slack end at
+      // the hip. Each palm pulls the line onto itself by how closed that hand is, so it passes
+      // through the fists and an open, reaching hand just slides along it.
+      const hwL = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
       const n = 40; lineN = n;
-      this.lineSet(L, n, (i, o) => o.copy(from).lerp(tr.mast, cast * i / (n - 1)), fade * s(q, 0.01, 0.04));
+      if (hwL > 0.001 && this.rig && this.rig.handL && this.rig.handR && this.curl) {
+        const G = tr.hl || (tr.hl = { a: new T.Vector3(), b: new T.Vector3(), t: new T.Vector3(), d: new T.Vector3(), a0: new T.Vector3(), b0: new T.Vector3() });
+        const pa = this.palmAt('L', G.a), pb = this.palmAt('R', G.b);
+        let ca = this.curl.L, cb = this.curl.R;
+        G.d.copy(tr.mast).sub(from).normalize();
+        let A1 = pa, B1 = pb;
+        if (pb.dot(G.d) > pa.dot(G.d)) { A1 = pb; B1 = pa; const c = ca; ca = cb; cb = c; }        // A1 is the hand nearer the mast
+        G.t.set(-0.22 * sc, -0.42 * sc, 0.12 * sc * (this._astroFrontSign || 1)).applyQuaternion(a.quaternion).add(a.position).lerp(from, 1 - hwL);
+        const onSeg = (p, u, v, o) => { const uv = S.v3.copy(v).sub(u), k = Math.max(0, Math.min(1, S.v4.copy(p).sub(u).dot(uv) / Math.max(1e-6, uv.lengthSq()))); return o.copy(u).addScaledVector(uv, k); };
+        const kA = Math.min(1, ca / 0.6) * hwL, kB = Math.min(1, cb / 0.6) * hwL;
+        onSeg(A1, G.t, tr.mast, G.a0).lerp(A1, kA);
+        onSeg(B1, G.t, G.a0, G.b0).lerp(B1, kB);
+        this.lineSet(L, n, (i, o) => {
+          if (i < 4) return o.copy(G.t).lerp(G.b0, i / 4);
+          if (i < 10) return o.copy(G.b0).lerp(G.a0, (i - 4) / 6);
+          return o.copy(G.a0).lerp(tr.mast, cast * (i - 10) / (n - 11));
+        }, fade * s(q, 0.01, 0.04));
+      } else this.lineSet(L, n, (i, o) => o.copy(from).lerp(tr.mast, cast * i / (n - 1)), fade * s(q, 0.01, 0.04));
       this.trPlat = s(q, 0.0, 0.12);                           // the platform is there to be aimed at
     } else if (tr.k === 6) {
       // rigid lock to the figure; the offset is in world axes and scales with the figure
@@ -9175,6 +9253,13 @@ LOGS = [
         H.foreArmL.x = 0; H.foreArmL.y = -(K.el - K.elA * c); H.foreArmL.z = 0;
         H.foreArmR.x = 0; H.foreArmR.y = K.el + K.elA * c; H.foreArmR.z = 0;
         mix(H, hw);
+        // Phase 27, the grip, from the same progress as the arms. A hand's cycle is: pull (fist),
+        // let go over the first 0.1 of its reach, reach open, close over the last 0.15 of the reach,
+        // so it is already a fist when its pull starts and the line is never in neither hand.
+        const ph = ((3 * (tr.haulS || 0)) % 1 + 1) % 1, sm3 = x => x * x * (3 - 2 * x);
+        const cyc = p => { if (p < 0.5) return 1; const ru = (p - 0.5) / 0.5; return ru < 0.1 ? 1 - sm3(ru / 0.1) : (ru > 0.85 ? sm3((ru - 0.85) / 0.15) : 0); };
+        tr.curlL = hw * (0.05 + 0.95 * cyc(ph)); tr.curlR = hw * (0.05 + 0.95 * cyc((ph + 0.5) % 1));
+      } else { tr.curlL = 0; tr.curlR = 0;
       }
       mix(B.LAND, s(q, 0.78, 0.86) * (1 - s(q, 0.86, 0.94)));
       mix(B.ABSORB, s(q, 0.86, 0.94) * (1 - s(q, 0.92, 1.0)));
