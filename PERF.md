@@ -1547,3 +1547,33 @@ button has nothing to open.
 - **The webcam with a person.** The sync was not run against a live camera in part 4.
 - Also unchecked: the deployed build (nothing was deployed), Safari and Firefox, and the
   motion as seen by a person at full speed.
+
+# Part 5: the three changes after Phase 30 (Phases 36 to 38)
+
+Reference: `reference/grab-push-and-rope-haul-previs.mp4` (the brief names it
+`grab-and-haul-previs.mp4`; the owner confirmed this is the file).
+
+## Phase 36: the grab is a push
+
+- **Hand.** Always the left (on the right of the picture). Before, it was whichever hand was
+  nearer the lens; that was already the left at the Observer rest.
+- **Direction.** The orbit already swung to the camera's left (yaw falls by 149.9° to the
+  Cluster heading), so nothing was reversed. The rule is now fixed in code: the yaw can only
+  fall, whatever the two headings are.
+- **The arm pushes.** The elbow is bent when the fist closes (reach 0.74 of the arm) and
+  straightens through the swing to 0.98; before, it was at 0.97 throughout. The fist closes at
+  the bottom edge as in Phase 26, then rises about a fifth of the frame during the swing so the
+  push is in view. The same hand gives the push off.
+- **Balance.** The free right arm swings out level with the shoulder, the knees bend further
+  behind, and the lean into the turn is larger (spine 0.22, hips 0.20 rad; were 0.14 and 0.12).
+- End heading, path and clearances are unchanged: camera to helmet 1.83 at the closest,
+  planetoid clearance 1.83× its radius.
+
+### Not as written
+- **The fist does not stay at the bottom edge during the swing.** At the edge only the wrist
+  was in frame and the push could not be seen.
+
+### Checks
+`transitions.mjs log 2`: no errors, worst frame 20.7 ms, step ratios 1.30 / 1.31, roll 4.6°.
+`slowcheck.mjs 2`: no jumps; body 0.65°/frame, limb 3.01°/frame (left forearm, as the fist
+closes). Compared with the previs in stills at nine points; not watched in motion.
