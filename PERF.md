@@ -1300,3 +1300,68 @@ The build still reports `assets/Nay-Chi-Moe-Htet-CV.pdf` as referenced but not f
 - Motion was judged from numbers and stills, not watched: the haul, the swim turn and the
   step-turn most of all. The third-person haul was not inspected.
 - `ASTRONAUT_RIG.md` and the v2 prompt file are not in the repo; `assets copy/` is tracked.
+
+# Part 4
+
+**Starting point.** The part 4 brief says it continues "the three changes made after Phase 30
+(the push grab, scroll to start, and the rope haul)". Those changes are not in this repository:
+the last commit on every local and remote branch is the Phase 30 data (`fc91531`), and only
+`reference/grab-push-and-rope-haul-previs.mp4` exists for them. Part 4 is built on the Phase 26
+one-hand grab and the Phase 27 haul as they stand.
+
+## Phase 31: how the astronaut travels
+
+**Flying (transitions 3 and 6).** One function, `flySet()`, turns progress into the lean, the
+burst phase, the brake and the settling bob; nothing in it reads the clock.
+
+| | Transition 3 | Transition 6 |
+|---|---|---|
+| Lean, head first | 65°, in over q 0.14 to 0.235 (1.0 s) | 65°, in over q 0.30 to 0.40 (1.0 s) |
+| Bursts | 4 between q 0.15 and 0.80 | 3 between q 0.32 and 0.80 |
+| Speed swing per burst | about ±30% in the tunnel, less on the timeline | about ±25% |
+| Swings upright, arms out | q 0.79 to 0.87 | q 0.78 to 0.86 |
+| Swim-turn to camera | q 0.88 to 1 (was 0.84 to 1) | q 0.9 to 1 (unchanged) |
+
+- The lean, a ±4° roll and the bob go on the figure's inner node, so its heading and the camera
+  rules are untouched. The camera never rolls.
+- A stroke takes 0.75 s at auto-play speed: each hand sweeps from ahead of the helmet, out round
+  the side, to the hip, rests there through the glide and comes forward close to the chest. The
+  arms are placed by a new closed-form two-bone solver (`reachArm2`), from the bind pose.
+- Legs: knees fold just before each stroke and snap straight as it starts; they trail while it
+  speeds up and fold forward while it slows, from the burst's own acceleration (a function of
+  progress). The Phase 8 inertia is also felt 2.2× as strongly while it flies.
+- It turns its head to four rings as they flare (rings 3, 7, 16 and 19) and tucks arms and knees
+  for one tight ring.
+- Arriving: upright, arms out and forward, knees forward, a bob of 0.07 of its height that dies
+  away, then the Phase 25 swim-turn.
+
+**Camera, transition 3.** Three-quarters behind: a fixed world offset of 1.4 up and 6.2 behind,
+times the figure's scale, heading unchanged. Eased in over q 0.08 to 0.26 and out to the
+Experience rest over q 0.48 to 0.62.
+
+**Walking (transition 4).** While the frames are up (q 0.08 to 0.68, blended over 1.0 s at each
+end) the legs and arms play the same `gaitPose()` cycle the silhouettes were baked from. The
+phase is the figure's distance along the frames, so frame k is passed at phase k mod 8, faster
+scrolling walks faster and scrolling back walks backward. Bob 0.022 and hip sway 0.02 of its
+height. The floating layer drops to a quarter while it walks. Framing unchanged (0.65 / 1.35).
+
+**Transition 5** has no free travel (cast, haul, landing), so nothing was added there.
+
+### Not as written
+- **Sideways camera offset.** 3.6 right at 6.2 behind is 30° off the view axis. With the heading
+  fixed that put the figure 16% in from the left edge at 16:9, over the pulse readout, and out
+  of frame on a phone. The offset is limited to 0.55 of the view's half-width at that distance:
+  3.0 at 16:9, 3.6 from about 2.2:1, 0.8 on a phone in portrait. The previs gets its framing by
+  also turning the camera about 19° toward the figure, which the no-turn rule rules out.
+- **One tight ring.** The tunnel had nothing tight to tuck for. Ring 13 of 21 is now 0.42 of
+  the others' radius (3.6 units), as in the previs. This changes the tunnel's look.
+- **Stride.** One gait cycle per 8 frames is 40 units per cycle for a figure about 2.4 tall, so
+  the feet slide; that follows from matching the frames.
+
+### Checks
+`transitions.mjs log 2 3 4 5 6`: no errors, worst frame 19.9 to 21.8 ms, no backward camera step
+in 3, 4 or 6, roll 0° in 3 and 6. Step ratios cam / astro: 3: 1.22 / 1.24, 4: 1.31 / 1.34,
+5: 1.41 / 1.41, 6: 1.33 / 1.24. `slowcheck.mjs 3,4,5,6` (0.25×): no body or limb jump flagged;
+fastest limb 3.5°/frame at quarter speed (a forearm folding for the tight ring). It flags
+"light" steps of 3 to 8% after transition 3 has ended; these are at the Experience rest and I
+have not traced them. `input.mjs`, `isolation.mjs` pass.

@@ -51,7 +51,7 @@ for (const k of ks) {
     const S = series[key]; let flagged = [];
     for (let i = 0; i < S.length; i++) { const nb = S.slice(Math.max(0, i - 8), i).concat(S.slice(i + 1, i + 9)); if (S[i] > ABS[key] && S[i] > 4 * Math.max(med(nb), 0.02)) flagged.push({ q: +r[i + 1].q.toFixed(3), step: +S[i].toFixed(2), nb: +med(nb).toFixed(2), bone: key === 'limb' ? slots[who[i]] : '' }); }
     const worst = Math.max(...S), wi = S.indexOf(worst);
-    out.push(`  ${key}: worst step ${worst.toFixed(2)} ${UNIT[key]}/frame at q=${r[wi + 1].q.toFixed(3)}; jumps flagged: ${flagged.length}` + (flagged.length ? '  ' + flagged.slice(0, 6).map(f => `q=${f.q} ${f.bone} ${f.step} (around it ${f.nb})`).join('; ') : ''));
+    out.push(`  ${key}: worst step ${worst.toFixed(2)} ${UNIT[key]}/frame at q=${r[wi + 1].q.toFixed(3)}${key === 'limb' ? ' (' + slots[who[wi]] + ')' : ''}; jumps flagged: ${flagged.length}` + (flagged.length ? '  ' + flagged.slice(0, 6).map(f => `q=${f.q} ${f.bone} ${f.step} (around it ${f.nb})`).join('; ') : ''));
   }
   // fastest whole-body turn: shortest time to turn 45 and 90 degrees, converted to 1x
   const fastest = deg => { let best = Infinity, at = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { if (ang(r[i].body, r[j].body) >= deg) { const d = (r[j].t - r[i].t) / 1000 / RATE; if (d < best) { best = d; at = r[i].q; } break; } } return best === Infinity ? 'none' : `${best.toFixed(2)} s from q=${at.toFixed(3)}`; };

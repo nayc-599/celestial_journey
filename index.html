@@ -4230,7 +4230,7 @@ class Component {
   // Puts a wrist on a point: the forearm and upper arm are turned toward it in turn (a few
   // passes), then blended in at weight w over the pose that was already written. Returns how
   // far the wrist still is from the point, in world units.
-  reachArm(side, target, w, pole) {
+  reachArm(side, target, w, pole, pw) {
     if (w <= 0.001 || !this.rig) return 0;
     const T = window.THREE, R = this.rig, up = R['upperArm' + side], fo = R['foreArm' + side], ha = R['hand' + side];
     const K = this._rk || (this._rk = { a: new T.Vector3(), b: new T.Vector3(), c: new T.Vector3(), q: new T.Quaternion(), pw: new T.Quaternion(), u0: new T.Quaternion(), f0: new T.Quaternion() });
@@ -4250,8 +4250,11 @@ class Component {
       const e = fo.getWorldPosition(K.c).sub(K.a); e.addScaledVector(ax, -e.dot(ax));
       const pp = (K.p || (K.p = new T.Vector3())).copy(pole); pp.addScaledVector(ax, -pp.dot(ax));
       if (e.lengthSq() > 1e-8 && pp.lengthSq() > 1e-8) {
+        // (Phase 31: pw scales the swivel, and with pw given an almost straight arm, whose elbow
+        // direction is not defined, is left as it is)
+        const bent = pw === undefined ? 1 : pw * this.smooth(e.length() / Math.max(1e-6, K.b.distanceTo(K.a)), 0.04, 0.16);
         e.normalize(); pp.normalize();
-        const ang = Math.atan2((K.x || (K.x = new T.Vector3())).copy(e).cross(pp).dot(ax), e.dot(pp));
+        const ang = bent * Math.atan2((K.x || (K.x = new T.Vector3())).copy(e).cross(pp).dot(ax), e.dot(pp));
         K.q.setFromAxisAngle(ax, ang); up.parent.getWorldQuaternion(K.pw);
         up.quaternion.premultiply(K.pw).premultiply(K.q).premultiply(K.pw.invert()); up.updateMatrixWorld(true);
       }
@@ -4259,6 +4262,39 @@ class Component {
     const miss = ha.getWorldPosition(K.b).distanceTo(target);
     if (w < 0.999) { K.q.copy(up.quaternion); up.quaternion.copy(K.u0).slerp(K.q, w); K.q.copy(fo.quaternion); fo.quaternion.copy(K.f0).slerp(K.q, w); up.updateMatrixWorld(true); }
     return miss;
+  }
+  // Phase 31: the same job solved in closed form (two bones, law of cosines), for the flying
+  // arms. The elbow goes on the side `pole` points to and can never fold the wrong way, which
+  // the turn-by-turn version above did whenever the arm passed through straight.
+  reachArm2(side, target, pole, pw) {
+    const T = window.THREE, R = this.rig, up = R['upperArm' + side], fo = R['foreArm' + side], ha = R['hand' + side];
+    const K = this._rk2 || (this._rk2 = { s: new T.Vector3(), e: new T.Vector3(), h: new T.Vector3(), n: new T.Vector3(), p: new T.Vector3(), a: new T.Vector3(), b: new T.Vector3(), q: new T.Quaternion(), pw: new T.Quaternion() });
+    this.astro.updateMatrixWorld(true);
+    up.getWorldPosition(K.s); fo.getWorldPosition(K.e); ha.getWorldPosition(K.h);
+    const l1 = K.s.distanceTo(K.e), l2 = K.e.distanceTo(K.h);
+    K.n.copy(target).sub(K.s); let d = K.n.length(); if (d < 1e-6) return; K.n.multiplyScalar(1 / d);
+    d = Math.max(Math.abs(l1 - l2) + 0.02 * l1, Math.min((l1 + l2) * 0.995, d));
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    // elbow side: the pole's (the written pose's own, if the pole lies along the arm)
+    K.p.copy(pole).addScaledVector(K.n, -pole.dot(K.n)).normalize();
+    K.a.copy(K.e).sub(K.s); K.a.addScaledVector(K.n, -K.a.dot(K.n));
+    if (K.a.lengthSq() > 1e-8) { K.a.normalize(); if (K.p.lengthSq() < 0.5) K.p.copy(K.a); }
+    if (K.p.lengthSq() < 1e-8) return;
+    K.p.normalize();
+    const turn = (bone, from, to) => {
+      K.q.setFromUnitVectors(from.normalize(), to.normalize()); bone.parent.getWorldQuaternion(K.pw);
+      bone.quaternion.premultiply(K.pw).premultiply(K.q).premultiply(K.pw.invert()); bone.updateMatrixWorld(true);
+    };
+    // Both bones are turned from their bind pose, not from the written pose: the written arm
+    // hangs at the side and the stroke starts overhead, and the shortest turn between two nearly
+    // opposite directions spins about an axis that changes from frame to frame.
+    const u0 = (K.u0 || (K.u0 = new T.Quaternion())).copy(up.quaternion), f0 = (K.f0 || (K.f0 = new T.Quaternion())).copy(fo.quaternion);
+    up.quaternion.copy(up.userData.restQ); fo.quaternion.copy(fo.userData.restQ); up.updateMatrixWorld(true);
+    fo.getWorldPosition(K.e);
+    turn(up, K.a.copy(K.e).sub(K.s), K.b.copy(K.n).multiplyScalar(a).addScaledVector(K.p, h));
+    fo.getWorldPosition(K.e); ha.getWorldPosition(K.h);
+    turn(fo, K.a.copy(K.h).sub(K.e), K.b.copy(K.s).addScaledVector(K.n, d).sub(K.e));
+    if (pw < 0.999) { const w = pw; K.q.copy(up.quaternion); up.quaternion.copy(u0).slerp(K.q, w); K.q.copy(fo.quaternion); fo.quaternion.copy(f0).slerp(K.q, w); up.updateMatrixWorld(true); }
   }
   // transition 2: where the lens is and which way it looks at progress q (the same numbers trCam uses)
   t2Lens(tr, q, pos, quat) {
@@ -4329,8 +4365,53 @@ class Component {
         this.reachArm('R', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, 0.55));
       }
     }
+    if (tr && tr.fly && (tr.k === 3 || tr.k === 4 || tr.k === 6)) {
+      const w = this.flyArms(tr);
+      if (w > 0) { cl = Math.max(cl, 0.22 * w); cr = Math.max(cr, 0.22 * w); }
+    }
     C.L = cl; C.R = cr;
     this.applyFingers();
+  }
+  // Phase 31: the arms of the flying motion, placed in the body's own frame. A stroke sweeps
+  // each hand from ahead of the helmet, out round the side, to the hip; it rests there through
+  // the glide and comes forward again close to the chest. Tucked: hands on the chest. Braking:
+  // both arms out and forward.
+  flyArms(tr) {
+    const f = tr.fly, wa = Math.max(f.w || 0, f.brake || 0);
+    if (wa <= 0.001 || !this.rig || !this.rig.upperArmL) return 0;
+    const T = window.THREE, R = this.rig, sc = this.astro.scale.x || 1;
+    const K = this._fa || (this._fa = { q: new T.Quaternion(), up: new T.Vector3(), fr: new T.Vector3(), out: new T.Vector3(), sL: new T.Vector3(), sR: new T.Vector3(), d0: new T.Vector3(), ax: new T.Vector3(), t: new T.Vector3(), b: new T.Vector3(), p: new T.Vector3() });
+    this.astro.updateMatrixWorld(true);
+    this.astroTumble.getWorldQuaternion(K.q);
+    K.up.set(0, 1, 0).applyQuaternion(K.q); K.fr.set(0, 0, this._astroFrontSign || 1).applyQuaternion(K.q);
+    R.upperArmL.getWorldPosition(K.sL); R.upperArmR.getWorldPosition(K.sR);
+    if (!this._armLen) { const a = R.foreArmL.getWorldPosition(new T.Vector3()), b = R.handL.getWorldPosition(new T.Vector3()); this._armLen = (K.sL.distanceTo(a) + a.distanceTo(b)) / sc; }
+    const L = this._armLen * sc, sm = x => x * x * (3 - 2 * x), sf = f.sf || 0.5;
+    const bw = (f.brake || 0) / wa, live = (f.w || 0) > 0.001 ? (f.env || 0) : 0;
+    for (const side of ['L', 'R']) {
+      const sg = side === 'L' ? 1 : -1, sh = side === 'L' ? K.sL : K.sR;
+      K.out.copy(K.sL).sub(K.sR).normalize().multiplyScalar(sg);
+      const ph = ((f.ph || 0) + (side === 'R' ? 0.03 * live : 0)) % 1;
+      // 0 ahead of the helmet .. 1 back at the hip
+      let th, rec = 0, m = 0;
+      const hold = sf + 0.10;
+      if (ph < sf) th = sm(ph / sf);
+      else if (ph < hold) { th = 1; m = sm((ph - sf) / (hold - sf)); }
+      else { const u = (ph - hold) / (1 - hold); th = 1 - sm(u); rec = Math.sin(Math.PI * u); rec *= rec; m = 1; }
+      th *= live;
+      const ang = th * Math.PI * 0.9;
+      K.d0.copy(K.up).multiplyScalar(0.9).addScaledVector(K.fr, 0.42).addScaledVector(K.out, 0.14).normalize();
+      K.ax.copy(K.out).multiplyScalar(1 - m).addScaledVector(K.fr, m).addScaledVector(K.out, 0.25).normalize();
+      K.t.copy(K.d0).multiplyScalar(Math.cos(ang)).addScaledVector(K.ax, Math.sin(ang)).normalize().multiplyScalar(L * (0.96 - 0.30 * rec * live)).add(sh);
+      if (f.tuck > 0.001) K.t.lerp(K.b.copy(sh).addScaledVector(K.fr, 0.34 * L).addScaledVector(K.up, -0.2 * L).addScaledVector(K.out, -0.2 * L), f.tuck);
+      if (bw > 0.001) K.t.lerp(K.b.copy(K.out).multiplyScalar(0.8).addScaledVector(K.fr, 0.5).addScaledVector(K.up, 0.32).normalize().multiplyScalar(L * 0.94).add(sh), bw);
+      // blended by where the hand goes, not by turning the bones part of the way: the written pose
+      // has the arm down and the stroke starts with it overhead, and half way between those two
+      // rotations is not a pose
+      if (wa < 0.999) K.t.lerp(R['hand' + side].getWorldPosition(K.b), 1 - wa);
+      this.reachArm2(side, K.t, K.p.copy(K.fr).multiplyScalar(-0.8).addScaledVector(K.out, 0.45).addScaledVector(K.up, -0.15), wa);
+    }
+    return wa;
   }
 
   // ── Phase 25: the floating layer ──
@@ -4382,8 +4463,10 @@ class Component {
     const q = tr.q;
     if (tr.k === 2) return [0.25 + 0.75 * s(q, 0.62, 0.85), s(q, 0.66, 0.9)];
     if (tr.k === 5) { const out = s(q, 0.6, 0.72), land = s(q, 0.86, 0.97); return [(0.4 + 0.6 * out) * (1 - 0.7 * land), s(q, 0.8, 0.9) * (1 - 0.7 * land)]; }
-    if (tr.k === 6) { const up = s(q, 0.12, 0.3); return [0.3 + 0.7 * up, 0.3 + 0.7 * up]; }
-    return [1, 1];
+    const fl = tr.fly, fw = fl ? Math.max(fl.w, fl.brake || 0) : 0;
+    if (tr.k === 6) { const up = s(q, 0.12, 0.3); return [(0.3 + 0.7 * up) * (1 - 0.5 * fw), (0.3 + 0.7 * up) * (1 - 0.85 * fw)]; }
+    if (tr.k === 4) { const w = tr.walk || 0; return [1 - 0.75 * w, 1 - 0.75 * w]; }
+    return [1 - 0.5 * fw, 1 - 0.85 * fw];
   }
 
   floatUpdate(dt, time) {
@@ -4501,7 +4584,9 @@ class Component {
     S.tmp.copy(S.vel).applyQuaternion(S.tq).multiplyScalar(0.0065 / sc);
     const kdr = Math.min(1, dt / 0.3);
     DR.x += (cl(S.tmp.x) - DR.x) * kdr; DR.y += (cl(S.tmp.y) - DR.y) * kdr; DR.z += (cl(S.tmp.z) - DR.z) * kdr;
-    const aZ = IN.z + DR.z * fgA, aY = IN.y + DR.y * fgA, lZ = IN.z + DR.z * fgB;
+    // (Phase 31: while it flies the same inertia is felt about twice as strongly)
+    const fb = this.tr && this.tr.fly ? 1 + 1.2 * (this.tr.fly.w || 0) : 1;
+    const aZ = IN.z * fb + DR.z * fgA, aY = IN.y * fb + DR.y * fgA, lZ = IN.z * fb + DR.z * fgB;
     // (4d) turns: the head leads, the shoulders follow, the hips come last, about 80 ms apart.
     // The root's turn is taken as the shoulders'; from its turning rate the head is put 80 ms
     // ahead and the hips 80 ms behind. In zero gravity the body also leans into the turn and the
@@ -5323,7 +5408,15 @@ class Component {
     // (Phase 25: smooth noise, four slow frequencies per axis, instead of one sine each: about
     // +-6 deg pitch, +-8 deg yaw and +-5 deg roll at rest, scaled by how freely it is floating)
     const fg = this._fg === undefined ? 1 : this._fg;
-    this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg, this.nz(time, 2) * 0.14 * fg, this.nz(time, 3) * 0.087 * fg);
+    {
+      // Phase 31: the lean, the roll and the walk's bob go on the inner node, so the root's
+      // heading (which the camera rules are written against) is untouched
+      const fl = this.tr && this.tr.fly, fs = (this._astroFrontSign || 1), ww = this.tr && this.tr.k === 4 ? (this.tr.walk || 0) : 0;
+      const calm = 1 - 0.65 * Math.max(fl ? fl.w : 0, ww);
+      this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg * calm + (fl ? fl.lean * fs : 0), this.nz(time, 2) * 0.14 * fg * calm + (fl ? fl.roll : 0), this.nz(time, 3) * 0.087 * fg * calm);
+      const wp = ww ? this.tr.walkPh : 0;
+      this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0), 0);
+    }
     if (!this.tr) this.astro.position.y += Math.sin(time * 0.42 + 1.0) * 0.02;
     // reaching arm in Act 3 (procedural fallback only — superseded by applyRigPose below when a
     // per-act pose is in effect, since that call comes last and nothing after it overwrites it)
@@ -8196,6 +8289,7 @@ LOGS = [
   trDist(k) { const D = this.TRS[k]; return D.dist || D.dur / 3.5; }
   TR_LEAD = 0.12;                               // the target may never be further than this from the picture
   BPM_DEFAULT = 72;
+  TUN_TIGHT = 12;                               // the one tight ring (Phase 31): 0.42 of the others' radius
   TUN_N = 21;                                   // rings in the pulse tunnel (13 before the corridor was spread)
 
   // smootherstep: zero velocity and zero acceleration at both ends
@@ -8452,15 +8546,16 @@ LOGS = [
       g.setAttribute('aAng', new T.BufferAttribute(ang, 1));
       g.setAttribute('aK', new T.BufferAttribute(kk, 1));
       const U = this.tunU = { uC0: { value: new T.Vector3() }, uD: { value: new T.Vector3(0, 0, -1) }, uU: { value: new T.Vector3(1, 0, 0) }, uV: { value: new T.Vector3(0, 1, 0) },
-        uGap: { value: 5.5 }, uR: { value: 8.5 }, uA: { value: new Float32Array(NR) }, uCur: { value: new T.Vector2(-9999, -9999) }, uView: { value: new T.Vector2(1, 1) },
+        uGap: { value: 5.5 }, uR: { value: 8.5 }, uTight: { value: this.TUN_TIGHT }, uA: { value: new Float32Array(NR) }, uCur: { value: new T.Vector2(-9999, -9999) }, uView: { value: new T.Vector2(1, 1) },
         uCol: { value: new T.Color(accent) } };
       const m = new T.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, depthTest: true, blending: T.AdditiveBlending,
         vertexShader: ['attribute float aAng; attribute float aK;',
-          'uniform vec3 uC0; uniform vec3 uD; uniform vec3 uU; uniform vec3 uV; uniform float uGap; uniform float uR;',
+          'uniform vec3 uC0; uniform vec3 uD; uniform vec3 uU; uniform vec3 uV; uniform float uGap; uniform float uR; uniform float uTight;',
           'uniform float uA[' + NR + ']; uniform vec2 uCur; uniform vec2 uView; varying float vA;',
           'void main(){',
           '  vec3 rad = cos(aAng) * uU + sin(aAng) * uV;',
-          '  vec3 p = uC0 + uD * (aK * uGap) + rad * uR;',
+          '  float rr = uR * (abs(aK - uTight) < 0.5 ? 0.42 : 1.0);',
+          '  vec3 p = uC0 + uD * (aK * uGap) + rad * rr;',
           '  vec4 c = projectionMatrix * viewMatrix * vec4(p, 1.0);',
           '  float w = 0.0;',
           '  if (c.w > 0.0) {',
@@ -9093,21 +9188,34 @@ LOGS = [
       this.faceQ(toCam, tr.qFace);
       a.quaternion.copy(A.aq).slerp(tr.qFace, E(0, 0.16)).slerp(B.aq, E(0.84, 1, true));
     } else if (tr.k === 3) {
+      // Phase 31: it flies. Four bursts between q 0.15 and 0.80, each a stroke and a glide.
+      const f = this.flySet(tr, q, 0.14, 0.235, 0.15, 0.80, 4, 0.79, 0.87);
+      const sb = Math.sin(2 * Math.PI * f.ph);
       if (q <= 0.12) a.position.copy(A.astro).lerp(tr.p1, s(q, 0, 0.12));
-      else if (q <= 0.62) this.byZ(tr.pts, this.t3z(tr, (q - 0.12) / 0.5), a.position);
-      else this.cometCurve.getPointAt(Math.max(0.0001, Math.min(0.9999, s(q, 0.62, 0.94))), a.position);
+      else if (q <= 0.62) this.byZ(tr.pts, this.t3z(tr, (q - 0.12) / 0.5 - 0.016 * sb * s(q, 0.17, 0.23) * (1 - s(q, 0.50, 0.56))), a.position);
+      else this.cometCurve.getPointAt(Math.max(0.0001, Math.min(0.9999, s(q, 0.62, 0.94) - 0.006 * sb * s(q, 0.66, 0.72) * (1 - s(q, 0.74, 0.79)))), a.position);
+      { // where it is among the rings: it looks at four of them as they flare and tucks for the tight one
+        const Tn = tr.tun, x = S.v1.copy(a.position).sub(Tn.c0).dot(Tn.d) / Tn.gap, g = (c, w) => Math.exp(-(x - c) * (x - c) / (w * w));
+        f.tuck = q > 0.12 && q < 0.62 ? g(this.TUN_TIGHT, 3.2) : 0;
+        f.head = q > 0.12 && q < 0.62 ? (g(3, 1.6) - g(7, 1.6) + g(16, 1.6) - g(19.5, 1.4)) * (1 - f.tuck) : 0;
+      }
       scale = A.scale + (B.scale - A.scale) * s(q, 0.12, 0.5);
       // Phase 25: the star and tunnel headings are fixed when the transition is set up. They
       // used to be re-aimed every frame from the figure's own position, and once it had passed
       // the star (or stopped at the end of the path) the aim flipped by over 100 deg in a frame.
       this.cometCurve.getTangentAt(Math.max(0.0001, Math.min(0.9999, s(q, 0.62, 0.94))), S.v3);
       this.faceQ(S.v3, tr.qCross);
-      a.quaternion.copy(A.aq).slerp(tr.qStar, E(0.0, 0.08)).slerp(tr.qFly, E(0.13, 0.24, true)).slerp(tr.qCross, E(0.57, 0.67, true)).slerp(B.aq, E(0.84, 1, true));
+      a.quaternion.copy(A.aq).slerp(tr.qStar, E(0.0, 0.08)).slerp(tr.qFly, E(0.13, 0.24, true)).slerp(tr.qCross, E(0.57, 0.67, true)).slerp(B.aq, E(0.88, 1, true));
     } else if (tr.k === 4) {
       const e = s(q, 0.2, 0.8);
       a.position.copy(A.astro).lerp(B.astro, e);
       scale = A.scale + (B.scale - A.scale) * e;
       a.quaternion.copy(A.aq).slerp(tr.qTravel, E(0.0, 0.15, true)).slerp(B.aq, E(0.84, 0.99, true));
+      // Phase 31: it walks. The phase comes from how far along the frames it is (frame k shows
+      // phase k mod 8), so the legs follow the scroll in both directions.
+      tr.walk = tr.gt ? s(q, 0.08, 0.18) * (1 - s(q, 0.56, 0.68)) : 0;
+      if (tr.gt) { const sa = S.v1.copy(a.position).sub(tr.gt.c0).dot(tr.gt.dir) / tr.gt.len; tr.walkPh = (((sa / 8) % 1) + 1) % 1; }
+      { const f = tr.fly || (tr.fly = { w: 0, ph: 0, env: 0, lean: 0, roll: 0, tuck: 0, head: 0, sf: 0.5, bob: 0 }); f.brake = s(q, 0.72, 0.80) * (1 - s(q, 0.80, 0.88)) * 0.7; }
     } else if (tr.k === 5) {
       // the haul: six gentle surges, one per pull; forward speed never reaches zero
       // (driven by progress alone, so every bit of scroll moves it: a short ramp in and out, a
@@ -9120,7 +9228,9 @@ LOGS = [
       a.quaternion.copy(A.aq).slerp(tr.qBack, E(0.0, 0.12, true)).slerp(B.aq, this.stepE(tr, q, 0.9, 1));
       tr.mastDist = a.position.distanceTo(tr.mast);
     } else if (tr.k === 6) {
-      const e = s(q, 0.26, 0.9);
+      // Phase 31: three bursts on the way out to the ringed world
+      const f = this.flySet(tr, q, 0.30, 0.40, 0.32, 0.80, 3, 0.78, 0.86);
+      const e = s(q, 0.26, 0.9) - 0.008 * Math.sin(2 * Math.PI * f.ph) * s(q, 0.36, 0.44) * (1 - s(q, 0.68, 0.76));
       a.position.copy(A.astro).lerp(B.astro, e);
       scale = A.scale + (B.scale - A.scale) * e;
       { const st = this.stepE(tr, q, 0.0, 0.14), su = this._stepU;
@@ -9129,6 +9239,24 @@ LOGS = [
     if (this._stepU > 0) { const u = this._stepU, l1 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.04) / 0.46))), l2 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.5) / 0.46))); a.position.y -= 0.045 * scale * (l1 * l1 + l2 * l2); }
     this._as = scale;
     a.scale.setScalar(scale);
+  }
+
+  // Phase 31, flying. Everything is read from q: the lean (in over [inA, inB], out as it swings
+  // upright over [brA, brB]), n bursts between q0 and q1 (ph counts them; a stroke takes the
+  // first `sf` of each), the brake (arms out) and the small bob it settles with.
+  flySet(tr, q, inA, inB, q0, q1, n, brA, brB) {
+    const s = this.ss5.bind(this), f = tr.fly || (tr.fly = { tuck: 0, head: 0 });
+    const up = s(q, brA, brB);
+    f.w = s(q, inA, inB) * (1 - up);
+    f.ph = n * Math.max(0, Math.min(1, (q - q0) / (q1 - q0)));
+    f.env = s(q, q0, q0 + 0.03) * (1 - s(q, q1 - 0.03, q1));
+    f.sf = Math.min(0.7, 0.75 / (this.TRS[tr.k].dur * (q1 - q0) / n));     // a stroke takes 0.75 s at the film's own speed
+    f.brake = up * (1 - s(q, brB, Math.min(1, brB + (brB - brA) * 1.2)));
+    f.lean = (65 * Math.PI / 180) * f.w * (1 - 0.1 * f.tuck);
+    f.roll = 0.075 * Math.sin(2 * Math.PI * 1.3 * (q - q0) / (q1 - q0)) * f.w;
+    const x = Math.max(0, Math.min(1, (q - brB + 0.02) / (1 - brB + 0.02)));
+    f.bob = 0.07 * Math.sin(2 * Math.PI * 1.5 * x) * (1 - x) * (1 - x) * s(x, 0, 0.12);
+    return f;
   }
 
   // transition 3: the figure's z along the flight. Speed ramps linearly at both ends so the
@@ -9163,11 +9291,15 @@ LOGS = [
       }
     } else if (tr.k === 3) {
       const v = Math.max(0, Math.min(1, (q - 0.12) / 0.5));
-      const sv = Math.sin(Math.PI * v), bump = sv * sv;
-      const gap = tr.gapA + (tr.gapB - tr.gapA) * s(v, 0, 1) - (tr.gapA - 13) * bump;
-      const z = v <= 0 ? A.cam.z : (v >= 1 ? B.cam.z : this.t3z(tr, v) + gap);
-      const kz = (z - A.cam.z) / (B.cam.z - A.cam.z);
-      C.position.set(A.cam.x + (B.cam.x - A.cam.x) * kz, A.cam.y + (B.cam.y - A.cam.y) * kz, z);
+      // Phase 31: three-quarters behind. A fixed world offset from the figure (right, up, behind),
+      // scaled with it; the heading never changes. The sideways part is held to 0.55 of the
+      // half-width of the view at that distance, so the figure stays in frame on any window.
+      const F = S.v1.set(Math.min(3.6, 0.55 * 6.2 * Math.tan(C.fov * Math.PI / 360) * C.aspect), 1.4, 6.2).multiplyScalar(sc).add(a.position);
+      F.z = this.softZ(F.z, B.cam.z);
+      const wi = s(q, 0.08, 0.26), wo = s(q, 0.48, 0.62);
+      C.position.copy(A.cam).lerp(F, wi);
+      C.position.x += (B.cam.x - C.position.x) * wo; C.position.y += (B.cam.y - C.position.y) * wo;
+      C.position.z += (B.cam.z - C.position.z) * s(q, 0.54, 0.62);
       C.quaternion.copy(A.quat).slerp(B.quat, s(v, 0, 1));
       // the tunnel: per-ring brightness only; the shader does the rest
       {
@@ -9350,9 +9482,13 @@ LOGS = [
       mix(B.OPEN, s(q, 0.66, 0.8) * (1 - s(q, 0.8, 1)));
     } else if (tr.k === 3) {
       mix(B.LIGHT, s(q, 0.02, 0.1) * (1 - s(q, 0.13, 0.21)));
-      mix(this.TRANSIT, s(q, 0.16, 0.26) * (1 - s(q, 0.56, 0.66)));           // transit pose through the flight
+      this.flyPose(tr, out, mix);
     } else if (tr.k === 4) {
-      mix(this.TRANSIT, s(q, 0.1, 0.26) * (1 - s(q, 0.74, 0.9)));
+      // Phase 31: the baked gait cycle on the real legs while the frames are up, then a short
+      // float and a brake
+      if (tr.walk > 0.0005 && this.gait) mix(this.gaitPose(tr.walkPh, this.gait.sg), tr.walk);
+      mix(this.TRANSIT, s(q, 0.58, 0.68) * (1 - s(q, 0.72, 0.80)) * 0.8);
+      this.flyPose(tr, out, mix);
     } else if (tr.k === 5) {
       mix(B.CAST, s(q, 0.02, 0.10) * (1 - s(q, 0.11, 0.19)));
       const hw = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
@@ -9378,10 +9514,45 @@ LOGS = [
     } else if (tr.k === 6) {
       mix(B.SEND, s(q, 0.04, 0.14) * (1 - s(q, 0.3, 0.42)));
       mix(B.ABSORB, s(q, 0.18, 0.26) * (1 - s(q, 0.26, 0.34)) * 0.7);          // the crouch before pushing off
-      mix(this.TRANSIT, s(q, 0.32, 0.46) * (1 - s(q, 0.76, 0.9)));
+      this.flyPose(tr, out, mix);
     }
     return out;
   }
+  // Phase 31: the body and legs of the flying motion (the arms are placed in poseOverlays)
+  flyPose(tr, out, mix) {
+    const f = tr.fly; if (!f) return;
+    mix(this.FLY, f.w);
+    const k = f.w * f.env;
+    if (k > 0.001) {
+      const ph = f.ph % 1, acc = Math.sin(2 * Math.PI * ph);
+      const bump = (c, w) => { const d = Math.abs(((ph - c + 0.5) % 1 + 1) % 1 - 0.5); return Math.exp(-d * d / (2 * w * w)); };
+      const kick = bump(0.14, 0.07), prep = bump(0.95, 0.08);
+      // the kick: knees fold just before the stroke and snap straight as it starts
+      out.thighL.z += k * (0.26 * prep - 0.20 * kick); out.thighR.z += k * (0.18 * prep + 0.10 * kick);
+      out.shinL.z -= k * 0.55 * prep; out.shinR.z -= k * 0.40 * prep;
+      // limbs trail under acceleration and float forward as it slows
+      out.thighL.z -= k * 0.14 * acc; out.thighR.z -= k * 0.14 * acc;
+      const slow = Math.max(0, -acc);
+      out.shinL.z -= k * 0.26 * slow; out.shinR.z -= k * 0.30 * slow;
+      out.spine.x += k * 0.06 * acc;
+    }
+    if (f.head) { out.neck.y += 0.30 * f.head * f.w; out.head.y += 0.42 * f.head * f.w; out.spine.y += 0.10 * f.head * f.w; }
+    if (f.tuck > 0.001) { const t = f.tuck * f.w; out.thighL.z += 0.75 * t; out.thighR.z += 0.7 * t; out.shinL.z -= 0.9 * t; out.shinR.z -= 0.85 * t; out.spine.x += 0.2 * t; }
+    mix(this.BRAKE, f.brake);
+  }
+  FLY = {
+    hips: { x: -0.08, y: 0, z: 0 }, spine: { x: -0.16, y: 0, z: 0 }, neck: { x: -0.30, y: 0, z: 0 }, head: { x: -0.36, y: 0, z: 0 },
+    upperArmL: { x: -0.10, y: 0.28, z: -1.18 }, foreArmL: { x: 0.05, y: -0.30, z: 0.03 }, handL: { x: 0, y: 0, z: 0 },
+    upperArmR: { x: 0.10, y: -0.24, z: -1.10 }, foreArmR: { x: 0.04, y: 0.34, z: -0.05 }, handR: { x: 0, y: 0, z: 0 },
+    thighL: { x: -0.08, y: 0.04, z: -0.16 }, shinL: { x: 0, y: 0, z: -0.16 }, footL: { x: 0.42, y: 0, z: 0 },
+    thighR: { x: 0.10, y: -0.04, z: -0.04 }, shinR: { x: 0, y: 0, z: -0.30 }, footR: { x: 0.36, y: 0, z: 0 }
+  };
+  // braking: knees and feet float forward, the trunk rocks back (the arms go out in poseOverlays)
+  BRAKE = {
+    hips: { x: 0.06, y: 0, z: 0 }, spine: { x: -0.14, y: 0, z: 0 }, neck: { x: 0.06, y: 0, z: 0 },
+    thighL: { x: -0.10, y: 0, z: 0.72 }, shinL: { x: 0, y: 0, z: -0.62 }, footL: { x: -0.10, y: 0, z: 0 },
+    thighR: { x: 0.12, y: 0, z: 0.52 }, shinR: { x: 0, y: 0, z: -0.88 }, footR: { x: -0.06, y: 0, z: 0 }
+  };
 
   // Beat poses used by the transitions, in the same offsets-from-rest convention as POSES:
   // upperArm Y swings the arm forward (negative on the left, positive on the right), upperArm Z
