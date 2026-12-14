@@ -1958,7 +1958,10 @@ class Component {
     const tg = new T.BufferGeometry();
     tg.setAttribute('position', new T.BufferAttribute(new Float32Array(this.tetherN * 3), 3));
     this.tetherPos = tg.attributes.position;
-    this.tether = new T.Line(tg, new T.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }));
+    // Phase 29: the tether is brightest at the astronaut and fades to nothing along its length
+    // (additive, so a darker vertex is a fainter one): it reads as starting at the figure
+    { const tc = new Float32Array(this.tetherN * 3); for (let i = 0; i < this.tetherN; i++) { const f = Math.pow(1 - i / (this.tetherN - 1), 2.2) * 0.7; tc[i * 3] = tc[i * 3 + 1] = tc[i * 3 + 2] = f; } tg.setAttribute('color', new T.BufferAttribute(tc, 3)); }
+    this.tether = new T.Line(tg, new T.LineBasicMaterial({ color: accent, vertexColors: true, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }));
     scene.add(this.tether);
 
     // Movement trail — additive particle bleed off the backpack
@@ -2436,8 +2439,8 @@ class Component {
       this.stationRing = new T.Group(); D.add(this.stationRing);   // retained: nothing spins separately now
 
       D.position.copy(this.hubCenter.clone()
-        .add(this.hubRight.clone().multiplyScalar(-U * 10))
-        .add(this.hubUp.clone().multiplyScalar(U * 6.5))
+        .add(this.hubRight.clone().multiplyScalar(-U * 13.5))
+        .add(this.hubUp.clone().multiplyScalar(U * 0.6))        // Phase 29: left of the hub at mid height, under no label
         .add(this.hubDirBack.clone().multiplyScalar(-U * 20)));     // far back and off to one side: a silhouette
       mergeStatic(D);
       D.rotation.set(0.16, 0.62, 0.1);
@@ -2675,10 +2678,14 @@ class Component {
       let small = 0;
       specs.forEach((u, i) => {
         const tail = u.lane === 2 && (small++ % 11) >= 6;            // 5 in 11 of the small ones
-        const along = tail ? 70 + 40 * hsh(i * 3 + 1) : 26 + 44 * hsh(i * 3 + 1);
+        let along = tail ? 70 + 40 * hsh(i * 3 + 1) : 26 + 44 * hsh(i * 3 + 1);
         const rMin = Math.max(10, 5.5 + u.scale * 2.2 + 1);
         const r = rMin + (27 - rMin) * hsh(i * 3 + 2), a = 6.2832 * hsh(i * 3 + 3);
-        u.pos.copy(A).addScaledVector(axis, along).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
+        const put = () => u.pos.copy(A).addScaledVector(axis, along).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
+        put();
+        // Phase 29: a clear zone around the hub. No rock within 26 units of the hub's centre or of
+        // any project body; one that would be is slid further down the tunnel.
+        for (let n = 0; n < 20 && (u.pos.distanceTo(A) < 26 || this.signals.some(sg => u.pos.distanceTo(sg.position) < 26)); n++) { along += 2; put(); }
         u.home.copy(u.pos); u.vel.set(0, 0, 0);
       });
       this.rockTunnel = { a: A.clone(), axis: axis };
@@ -4976,6 +4983,7 @@ class Component {
     const cam = this.camera ? this.camera.position : null;
     // through the gait tunnel the field is held back until the walls have fallen away
     const gate = this.tr && this.tr.k === 4 ? this.ss5(this.tr.q, 0.63, 0.78) : 1;
+    const show5 = this.tr ? (this.tr.k === 5 ? this.ss5(this.tr.q, 0.02, 0.12) : (this.tr.k > 5 ? 1 : 0)) : (this.act >= 5 ? 1 : 0);
     this.rockMeshes.forEach(im => {
       const list = im.userData.list;
       if (cam) { for (let i = 0; i < list.length; i++) list[i].dist = cam.distanceToSquared(list[i].pos); list.sort((a, b) => b.dist - a.dist); }
@@ -4985,7 +4993,17 @@ class Component {
         D.position.copy(sp.pos); D.quaternion.copy(sp.quat); D.scale.setScalar(sp.scale); D.updateMatrix();
         im.setMatrixAt(i, D.matrix);
         im.instanceColor.setXYZ(i, sp.color.r, sp.color.g, sp.color.b);
-        opA.setX(i, (sp.op === undefined ? 1 : sp.op) * gate);
+        // Phase 29: the rocks belong to the tunnel. Any that would sit within about 25 units of the
+        // hub's line of sight (so over the hub on screen) is hidden at the Projects rest and comes
+        // up with the first tenth of the crossing to Skills.
+        let hide = 0;
+        if (show5 < 1 && this.hubView && this.hubCenter) {
+          // measured as seen from the Projects rest: the rock's offset from the sight line, scaled to the hub's depth
+          const ax = (this._hv || (this._hv = new T.Vector3())).copy(this.hubCenter).sub(this.hubView), D = ax.length(); ax.multiplyScalar(1 / D);
+          const w = (this._hw || (this._hw = new T.Vector3())).copy(sp.pos).sub(this.hubView), dep = Math.max(1, w.dot(ax));
+          hide = 1 - this.smooth(w.addScaledVector(ax, -dep).length() * D / dep, 25, 31);
+        }
+        opA.setX(i, (sp.op === undefined ? 1 : sp.op) * gate * (1 - hide * (1 - show5)));
       }
       im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; opA.needsUpdate = true;
     });
@@ -5350,6 +5368,8 @@ class Component {
     const tx = this.smooth(p, 0.735, 0.79);
     this.tether.material.opacity = (0.45 + 0.35 * Math.sin(time * 1.4)) * (1 - tx) +
       tx * (0.3 + 0.7 * Math.pow(Math.max(0, Math.sin(time * 1.6)), 3));
+    // transition 6: while the beat is sent the only line on screen is the beat's own, from the chest
+    if (this.tr && this.tr.k === 6) this.tether.material.opacity *= 1 - this.ss5(this.tr.q, 0.16, 0.23) * (1 - this.ss5(this.tr.q, 0.9, 1));
     this.updateTrail(packW, dt);
 
     // stars
@@ -7077,6 +7097,12 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         this._hubCx = (hc.x * 0.5 + 0.5) * w; this._hubCy = (-hc.y * 0.5 + 0.5) * h;
       }
     }
+    // Phase 29: the cluster's core glow is an obstacle too, so no label can sit on it at any window size
+    if (live.length && liveActs && liveActs[2] && this.clusterCenter && this.clusterCore && this.clusterCore.material.opacity > 0.2 && this.hubRight) {
+      orb(this.clusterCenter, 5.2);
+      const cc = V3.copy(this.clusterCenter).project(this.camera);
+      this._hubCx = (cc.x * 0.5 + 0.5) * w; this._hubCy = (-cc.y * 0.5 + 0.5) * h;
+    }
     orbs.length = on;
     reserve(this.railRef.current, 26, 18);
     if (this.nextRef.current && this.nextRef.current.style.opacity !== '0') reserve(this.nextRef.current, 26, 18);
@@ -8053,14 +8079,18 @@ LOGS = [
       fragmentShader: ['uniform sampler2D tD; uniform sampler2D tB1; uniform sampler2D tB2; uniform float uBloom; uniform float uGrain; uniform float uSeed; uniform float uAsp; varying vec2 vUv;',
         'uniform sampler2D tZ; uniform vec2 uPx; uniform vec2 uNF; uniform float uEdge;',
         'float lz(vec2 u){ float z = texture2D(tZ, u).x; return uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }',
+        'float ed(vec2 u){ float zc = lz(u), zl = lz(u - vec2(uPx.x, 0.0)), zr = lz(u + vec2(uPx.x, 0.0)), zu = lz(u + vec2(0.0, uPx.y)), zd = lz(u - vec2(0.0, uPx.y));',
+        '  float lap = (abs(zl + zr - 2.0 * zc) + abs(zu + zd - 2.0 * zc)) / zc;',
+        '  return smoothstep(0.03, 0.09, lap) * step(zc * 1.004, 0.25 * (zl + zr + zu + zd)) * (1.0 - smoothstep(500.0, 900.0, zc)); }',
         'float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'void main(){',
         '  vec3 c = texture2D(tD, vUv).rgb;',
         // outline: where the depth bends sharply and this pixel is on the nearer side
         '  if (uEdge > 0.0) {',
-        '    float zc = lz(vUv), zl = lz(vUv - vec2(uPx.x, 0.0)), zr = lz(vUv + vec2(uPx.x, 0.0)), zu = lz(vUv + vec2(0.0, uPx.y)), zd = lz(vUv - vec2(0.0, uPx.y));',
-        '    float lap = (abs(zl + zr - 2.0 * zc) + abs(zu + zd - 2.0 * zc)) / zc;',
-        '    float e = smoothstep(0.03, 0.09, lap) * step(zc * 1.004, 0.25 * (zl + zr + zu + zd)) * (1.0 - smoothstep(500.0, 900.0, zc));',
+        // (Phase 29: evaluated at the four nearest depth texels and blended, so the half-resolution
+        // depth gives a smooth line instead of 2 px blocks)
+        '    vec2 st = vUv / uPx - 0.5, fl = floor(st), fr = st - fl, b0 = (fl + 0.5) * uPx;',
+        '    float e = mix(mix(ed(b0), ed(b0 + vec2(uPx.x, 0.0)), fr.x), mix(ed(b0 + vec2(0.0, uPx.y)), ed(b0 + uPx), fr.x), fr.y);',
         '    e *= 1.0 - smoothstep(0.5, 0.8, dot(c, vec3(0.299, 0.587, 0.114)));',        // nothing that shines gets a line
         '    c = mix(c, vec3(0.012, 0.012, 0.03), 0.9 * e * uEdge);',
         '  }',
@@ -9270,7 +9300,8 @@ LOGS = [
       { const BL = this._beatL || (this._beatL = { pos: new T.Vector3(), w: 0, reach: 0 }); BL.pos.copy(bp); BL.w = s(q, 0.24, 0.3) * (1 - s(q, 0.7, 0.9)); BL.reach = 30 + 60 * s(q, 0.5, 0.7); }
       const lf = s(q, 0.24, 0.27) * (1 - s(q, 0.62, 0.86));
       const n = 60; lineN = n;
-      this.lineSet(L, n, (i, o) => o.copy(tr.chest0).lerp(bp, i / (n - 1)), lf);
+      // Phase 29: the line is tied to the chest as it is now, not to where it was when the beat left
+      this.lineSet(L, n, (i, o) => o.copy(tr.chest).lerp(bp, i / (n - 1)), lf);
       // the answer: a thin wave out through the ring plane; each band lights as it crosses
       const wv = s(q, 0.58, 0.88), wr = R0 + (27.2 * 3 - R0) * wv, on = s(q, 0.58, 0.6) * (1 - s(q, 0.74, 0.88));
       this.trWave.visible = on > 0.004;

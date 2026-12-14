@@ -1167,3 +1167,30 @@ unchanged.
 Honest limits: the ramp is clearest on the platforms, planets and asteroids; on the strongly
 lit astronaut at Observer most of the suit sits in the top tone, so it reads as simplified and
 outlined rather than fully cel-shaded. The ringed planet's bands are softer than before.
+
+## Phase 29: remaining fixes (CV link deferred)
+
+- **Observer, the amber diagonal.** It was the tether trailing behind the arriving astronaut.
+  It is now brightest at the figure and fades to nothing along its length (vertex colours on
+  the additive line, 70% peak), so it reads as starting at the astronaut.
+- **Transition 6.** Two lines were involved: the tether rising from below the frame, and the
+  beat's line, which stayed tied to where the chest was when the beat left. The tether is faded
+  out from q 0.16 to 0.9, and the beat's line is tied to the chest's live position.
+- **Projects rest.** The station sits left of the hub at mid height (screen box x −50..363,
+  y 212..514 at 1280×720; the PRJ-002 label is at y 60..98). Labels are 195 px or more from
+  the left edge and 29 px from the bottom; none touches an edge at 1280×720 or 1600×900. No
+  rock is within 31 units of the hub's centre or 26.5 of any project body (three were at
+  23.5 to 24). Rocks that would appear over the hub from the resting camera (within about 25
+  units of its sight line at the hub's depth) are hidden at the rest and come up over the
+  first tenth of the crossing to Skills.
+- **Glows.** The cluster's core glow is now an obstacle in the label solver. At 1280×720 one
+  label moved 18 px; at 1024×768 the first society label, which sat on the core, moves clear
+  to its left. Checked by eye at those two sizes only.
+- **Outline (Phase 28 follow-up).** The edge is evaluated at the four nearest depth texels and
+  blended, which removes the 2 px blocks on small figures; 20 depth reads per pixel instead of 5.
+- **CV button:** not touched. `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing; the link is
+  broken until the file is added.
+
+Transitions 2 to 6: worst frame 20.5 / 20.0 / 19.9 / 21.7 / 21.0 ms, step ratios ≤ 1.35, no
+errors. `isolation.mjs` passes. `input.mjs` passed three runs and reported 3 failures in one
+run that did not repeat; the cause was not found.
