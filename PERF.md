@@ -803,3 +803,94 @@ The site had no build step, so file names could not carry a hash. `build.mjs` (n
 Largest items on a first visit: astronaut GLB 1,873 KB, planetoid normal map 681 KB, planetoid colour map 467 KB, HTML 156 KB, three.js 134 KB. Project screenshots and the PDF load only when a dossier is opened.
 
 **Found while building:** `index.html` links to `assets/Nay-Chi-Moe-Htet-CV.pdf` in two places and that file is not in the repository, so the CV button would 404. Left as is.
+
+## Phase 19: verification
+
+Machine: Apple M4 Pro, headless Chrome on Metal, 1440×900 @2x. **Not verified on integrated graphics**, which is the stated target.
+
+### Frame times, auto-playing (`measure.mjs final`, `final-cpu4x`)
+
+| Act at rest | Avg / worst ms | Worst, 4× slower CPU | > 33 ms | Draw calls (all passes) | Triangles |
+|---|---|---|---|---|---|
+| Origin | 16.67 / 28.8 | 29.1 | 0 | 34 | 120,008 |
+| Observer | 16.66 / 20.7 | 20.1 | 0 | 177 | 171,784 |
+| Cluster | 16.66 / 19.3 | 21.9 | 0 | 53 | 127,244 |
+| Trail | 16.67 / 21.2 | 20.3 | 0 | 33 | 118,406 |
+| Signals | 16.67 / 20.0 | 19.4 | 0 | 101 | 248,676 |
+| Waystation | 16.65 / 20.9 | 19.3 | 0 | 138 | 141,884 |
+| Ringed World | 16.67 / 20.5 | 18.9 | 0 | 45 | 134,836 |
+
+| Transition | Avg / worst ms | Worst, 4× slower CPU | > 33 ms |
+|---|---|---|---|
+| Origin → Observer | 16.65 / 20.1 | 24.2 | 0 |
+| Observer → Cluster | 16.66 / 20.5 | 19.3 | 0 |
+| Cluster → Trail | 16.66 / 20.1 | 20.0 | 0 |
+| Trail → Signals | 16.66 / 19.7 | 20.4 | 0 |
+| Signals → Waystation | 16.67 / 20.4 | 19.9 | 0 |
+| Waystation → Ringed World | 16.67 / 21.2 | 19.3 | 0 |
+
+Origin's 28.8 ms is the later acts building in the background. Triangle counts are about double Phase 11's because Phase 16 draws solid meshes a second time, depth-only, at quarter size.
+
+### Frame times while scrolling (`scroll.mjs final --k=2,3,4,5,6`)
+
+Twenty runs: transitions 2 to 6, each with a mouse wheel, a slow trackpad swipe, a fast trackpad flick and a touch drag (synthetic input). Worst frame per run 17.6–25.4 ms, **none over 33 ms**; frames over 20 ms: 0 to 4 per run. One-frame speed change 0.08–0.14 of the cap; no stalls. Input-to-picture lag is as reported in Phase 12 (median 0.3–2.5 s depending on input, inherent to the distance rule and the speed cap).
+
+### Per-frame checks (`transitions.mjs log 2 3 4 5 6`)
+
+| Transition | Length | Worst frame | Worst delta ratio | Yaw | Roll | Backward camera move | Clearances |
+|---|---|---|---|---|---|---|---|
+| 2 Observer → Cluster (grab and push, unchanged) | 6.56 s | 20.5 ms | 1.36 | n/a | 4.58° | 47.0 units over q 0.216–0.991 | planetoid 1.83× |
+| 3 Cluster → Experience | 8.52 s | 19.7 ms | 1.25 | −0.36..0° | 0° | none | helmet ≥ 12.45 |
+| 4 Experience → Projects | 7.52 s | 21.0 ms | 1.31 | −1.82..0° | 0.10° | none | helmet ≥ 5.95 |
+| 5 Projects → Skills | 10.48 s | 20.8 ms | 1.44 | −1.73..0° | 0.12° | 30.3 units over q 0.671–0.928 (the Phase 13 pull-back), max step 0.38 | platforms ≥ 12.4× |
+| 6 Skills → Contact | 11.15 s | 20.7 ms | 1.31 | 0..0.06° | 0° | none | main deck 1.79×, planet 4.11× |
+
+Transition 2 also moves the camera backward. That is the grab and push from v2, which this brief says to keep identical; it has not been touched.
+
+### Journey and inputs
+
+- `input.mjs` (keys forward and back, wheel, touch drags, reduced motion): pass.
+- `isolation.mjs` (logbook jumps, nothing from another act at any rest): pass.
+- `walk.mjs --fast`, `cursor.mjs`, `touchcheck.mjs`: pass, no page errors.
+- Trackpad and wheel were driven with synthetic events. No physical mouse, trackpad or phone was used.
+
+### Recordings
+
+`reference/transitions/`: `1-origin-observer.mp4` … `6-skills-contact.mp4` and `journey.mp4` (71.2 s), 1280×720, 30 fps, clock stepped frame by frame.
+
+### Lighthouse
+
+The site has not been deployed, so there is no deployed build to test. Run against `dist/` served locally with the `vercel.json` headers and brotli (Lighthouse 13.8, default throttling):
+
+| Preset | Performance | LCP | TBT | CLS | Total transfer |
+|---|---|---|---|---|---|
+| Desktop | 96 | 0.3 s | 180 ms | 0.001 | 3,507 KiB |
+| Mobile | 95 | 1.4 s | 250 ms | 0.002 | 3,507 KiB |
+
+### Changed or removed without being asked
+
+| Change | Why |
+|---|---|
+| Skills: outer decks moved 30% closer to the main deck | The requested framing (astronaut readable, all three decks in shot) was not reachable with the old spacing. |
+| Transition 5: scroll gain 0.766 and 10 s length | The longer first person needed more scroll and time or it rushed. |
+| Transition 5: act switch and copy tied to the wipe; fixed overlays muted during first person | Skills copy was showing over the visor. |
+| Transition 4: follow camera moved to the left shoulder (offset −1.5) | The astronaut covered the gait silhouettes. |
+| Projects station first appears at p 0.4428 instead of with the hub | Its first draw landed on the same frame as the hub's and cost a 40 ms frame. |
+| Background build pump: budget from idle time only; starts 2 s after launch | Fixes the Origin hitches from the Phase 11 report and a 66 ms frame it caused in transition 4. |
+| Pulse tunnel rings 5.5 units apart, not literally one per beat | One per beat at the travel speed is 22 units, about three rings in the whole tunnel. |
+| Cursor: the centre dot does not lag, only the ring springs | A lagging click point makes targets harder to hit. |
+| Cursor: system pointer hidden across the page, not only over the canvas | DOM labels sit over the canvas; switching pointers between them flickered. |
+| Phase 16 "before" shots rendered from the Phase 15 commit | The Phase 11 shots predate the Skills re-framing and would not line up. |
+| Render counters now cover the whole frame | A frame is several passes; per-pass counts under-reported. |
+| `build.mjs`, `dist/` output, `/_a/` folder | Hashed names need a build step; there was none. |
+| `transitions.mjs`, `input.mjs`, `common.mjs` test changes; new `scroll.mjs`, `bgbuild.mjs`, `cursor.mjs`, `touchcheck.mjs`, `transfer.mjs`, `serve-dist.mjs` | Checks for the new behaviour. |
+
+Nothing was removed from the site. Skipped by request: Phase 16 matter upgrades. Skipped by choice: optional depth of field, Lenis.
+
+### Open items
+
+- `ASTRONAUT_RIG.md` and `Celestial Journey Claude Code prompt v2.md` are referenced by the briefs but are not in the repository.
+- `assets/Nay-Chi-Moe-Htet-CV.pdf` is linked twice and is missing: the CV button will 404.
+- `assets copy/` is tracked in git and duplicates `images/`; it is excluded from the deploy but still in the repository.
+- A logbook jump builds its destination synchronously: one frame of about 150 ms on the first jump to an unbuilt act.
+- Webcam sync has not been tried on a real person in this work; its code was not changed.
