@@ -1008,3 +1008,12 @@ Checks: `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass; `tra
 `input.mjs`, `isolation.mjs`, `cursor.mjs`, `touchcheck.mjs` pass.
 
 **Known limits:** at 1024×768 the labels are crowded and the first society's label lands on the core's glow. On a phone-width screen the core sits at 82% across with one coursework star off the right edge (before: 33% with one off the left); the phone layout was not part of this phase.
+
+## Phase 24: the opening
+
+- **Name reveal:** the scramble is gone. The cells only ever hold their own letter; each fades in and rises 8 px, left to right, 35 ms apart, 380 ms each, so 13 letters take 0.8 s. The letters are hidden from the moment the hero layer appears until their reveal starts, so the name is not shown and then re-shown. With reduced motion the name simply appears. Captured with `perf/tools/namereveal.mjs`: every sample from launch to rest reads "NAY CHI MOE HTET", and the reveal runs from about 4.36 s to 5.15 s after launch.
+- **Launch dust:** the old puff was 38 sprites of 190–450 px each stacked at 55% opacity, which is what filled in as a pale slab. It is now 30 round sprites of 60–250 px at no more than 30% opacity, spreading outward along the surface from the feet and gone in 0.8–1.15 s. Each sprite is cut to a circle in the shader, so there is no straight edge.
+- **Orange halo:** it was not a sprite but the backpack trail piling up, because the figure hardly moves and the camera is 7 units away. The trail's distance fade (already used in the follow shots) now also applies through the launch and at the Origin rest. The light on the astronaut is unchanged.
+- Launch timing, poses, camera and hand-off untouched.
+
+`input.mjs` (and `--reduced`), `isolation.mjs` pass.

@@ -5493,7 +5493,13 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
   updateTrail(packW, dt) {
     if (!this.trail) return;
     // up close (the follow shots) the trail would pile into a blob over the pack, so it thins
-    this.trail.material.uniforms.uGain.value = this.tr ? this.smooth(packW.distanceTo(this.camera.position), 5, 32) : 1;
+    // (Phase 24: the same holds for the launch and the Origin rest, where the camera is close and
+    // the figure hardly moves: that pile was the orange blob behind it)
+    const nearG = this.smooth(packW.distanceTo(this.camera.position), 5, 32);
+    this._trailG = this._trailG === undefined ? 1 : this._trailG;
+    const wantG = (this.tr || this.introActive) ? nearG : (this.act === 0 && !this.nav ? Math.min(1, nearG * 1.6) : 1);
+    this._trailG += (wantG - this._trailG) * Math.min(1, dt * (this.tr || this.introActive ? 60 : 1.2));
+    this.trail.material.uniforms.uGain.value = this._trailG;
     this.emitAcc += dt * 18 * (this.nav || this.tr || this.introActive ? 1 : 0.3);
     while (this.emitAcc >= 1) {
       this.emitAcc -= 1;
@@ -5896,79 +5902,28 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     this.actGroups[0].add(g);
   }
 
-  // Every position churns at once from frame one; positions then lock to their true letter in
-  // RANDOM order, and a locked position stops churning.
-  //
-  // Width handling: the FINAL name is measured before anything animates, and each position is
-  // pinned to the width of its OWN resolved glyph — an I reserves an I, not an M. Churning
-  // glyphs are centred inside that slot and clipped if they overflow. The container is pinned
-  // to the measured final box as well, so the line's left and right edges are identical from
-  // the first frame to the last.
   scrambleName() {
+    // Phase 24: only the real letters are ever shown. Each one fades in and rises 8 px into
+    // place, left to right, 35 ms apart; with 13 letters the whole reveal takes about 0.8 s.
     const host = this.heroRef.current;
     if (!host) return;
     const cells = [].slice.call(host.querySelectorAll('[data-sc]'));
     if (!cells.length) return;
     clearTimeout(this._scrRaf);
-    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-
-    const start = () => {
-      // Measure the resolved name FIRST — cells already hold their final glyphs at this point,
-      // so each rect is that character's true rendered width, letter-spacing included.
-      const slot = cells.map(el => el.getBoundingClientRect().width);
-      const box = host.getBoundingClientRect();
-      if (box.width > 0) { host.style.width = box.width.toFixed(2) + 'px'; }
-      if (box.height > 0) { host.style.height = box.height.toFixed(2) + 'px'; }
-      cells.forEach((el, i) => {
-        // pin to this position's own glyph; a churning wider letter is clipped, not spread
-        if (slot[i] > 0) el.style.width = slot[i].toFixed(2) + 'px';
-        el.style.overflow = 'hidden';
-        el.style.textAlign = 'center';
-        el.textContent = A[(Math.random() * 26) | 0];
-        el.style.color = 'rgba(255,179,71,0.62)';
-        el.dataset.locked = '0';
-      });
-
-      // shuffled lock order, so the resolve is scattered rather than a sweep
-      const order = cells.map((_, i) => i);
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        const t = order[i]; order[i] = order[j]; order[j] = t;
-      }
-      const GAP = 80;                       // 13 letters ≈ 1.05s from full churn to resolved
-      const t0 = performance.now();
-      let locked = 0;
-
-      const tick = () => {
-        if (!this.heroRef.current) return;
-        const t = performance.now() - t0;
-        // lock whichever positions are due, in the shuffled order
-        while (locked < order.length && t >= locked * GAP) {
-          const el = cells[order[locked]];
-          el.dataset.locked = '1';
-          el.textContent = el.getAttribute('data-sc');
-          // brief flash on the frame it lands, so each resolution reads as an event
-          el.style.color = '#ffffff';
-          el.style.textShadow = '0 0 14px rgba(255,255,255,0.9)';
-          setTimeout(() => { el.style.textShadow = 'none'; }, 110);
-          locked++;
-        }
-        // everything still unlocked keeps churning at full speed
-        cells.forEach(el => {
-          if (el.dataset.locked !== '1') el.textContent = A[(Math.random() * 26) | 0];
-        });
-        if (locked < order.length) { this._scrRaf = setTimeout(tick, 36); return; }   // ~28/sec
-        // Resolved: release the pinned boxes. Widths were measured from these very glyphs, so
-        // nothing moves — this just lets the name reflow naturally on resize.
-        cells.forEach(el => { el.style.width = ''; el.style.overflow = ''; el.style.textAlign = ''; });
-        host.style.width = ''; host.style.height = '';
-        if (this.heroSubRef.current) this.heroSubRef.current.style.opacity = '1';
-      };
-      tick();
+    const GAP = 35, EACH = 380;
+    cells.forEach(el => { el.textContent = el.getAttribute('data-sc'); el.style.color = '#f7f6f3'; el.style.textShadow = 'none'; });
+    const done = () => {
+      cells.forEach(el => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = ''; });
+      if (this.heroSubRef.current) this.heroSubRef.current.style.opacity = '1';
     };
-
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(start).catch(start);
-    else start();
+    if (this.reducedMotion) { done(); return; }
+    cells.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; el.style.willChange = 'opacity, transform'; });
+    void host.offsetWidth;
+    cells.forEach((el, i) => {
+      el.style.transition = 'opacity ' + EACH + 'ms ease-out ' + (i * GAP) + 'ms, transform ' + EACH + 'ms cubic-bezier(.2,.7,.2,1) ' + (i * GAP) + 'ms';
+      el.style.opacity = '1'; el.style.transform = 'translateY(0)';
+    });
+    this._scrRaf = setTimeout(done, (cells.length - 1) * GAP + EACH + 40);
   }
 
   typeBoot() {
@@ -5985,8 +5940,10 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     });
   }
 
+  // Phase 24: a soft radial dust puff that hugs the surface. Small, faint, round sprites spread
+  // outward from the feet and are gone in about a second.
   buildPuff(origin) {
-    const T = window.THREE, N = 38;
+    const T = window.THREE, N = 30;
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3));
     g.setAttribute('aAlpha', new T.BufferAttribute(new Float32Array(N), 1));
@@ -5994,18 +5951,18 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     const pts = new T.Points(g, new T.ShaderMaterial({
       uniforms: { uMap: { value: this.glowTex(0.45) }, uColor: { value: new T.Color(0xb5a48c) } },
       vertexShader: 'attribute float aAlpha; attribute float aSize; varying float vA; void main(){ vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aSize * (300.0 / max(1.0, -mv.z)); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform sampler2D uMap; uniform vec3 uColor; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(uColor, t.a * vA); }',
-      transparent: true, depthWrite: false
+      fragmentShader: 'uniform sampler2D uMap; uniform vec3 uColor; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uColor, t.a * vA * (1.0 - smoothstep(0.7, 1.0, d))); }',
+      transparent: true, depthWrite: false, depthTest: false
     }));
     pts.frustumCulled = false;
     this.puff = { pts: pts, parts: [] };
     for (let i = 0; i < N; i++) {
-      const a = Math.random() * Math.PI * 2, sp = 0.3 + Math.random() * 0.85;
+      const a = (i + Math.random()) / N * Math.PI * 2, sp = 1.6 + Math.random() * 2.4;
       this.puff.parts.push({
-        life: 1,
-        pos: origin.clone().add(new T.Vector3((Math.random() - 0.5) * 0.34, Math.random() * 0.08, (Math.random() - 0.5) * 0.34)),
-        vel: new T.Vector3(Math.cos(a) * sp, 0.2 + Math.random() * 0.45, Math.sin(a) * sp),
-        size: 4.5 + Math.random() * 6
+        life: 1, rate: 1 / (0.8 + Math.random() * 0.35),
+        pos: origin.clone().add(new T.Vector3(Math.cos(a) * 0.12, 0.04 + Math.random() * 0.05, Math.sin(a) * 0.12)),
+        vel: new T.Vector3(Math.cos(a) * sp, 0.04 + Math.random() * 0.16, Math.sin(a) * sp),
+        size: 2.0 + Math.random() * 2.2
       });
     }
     (this.ground || this.scene).add(pts);
@@ -6016,15 +5973,14 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     const g = this.puff.pts.geometry, P = g.attributes.position, A = g.attributes.aAlpha, Z = g.attributes.aSize;
     this.puff.parts.forEach((q, i) => {
       if (q.life > 0) {
-        q.life -= dt / 2.8;
-        q.vel.y -= dt * 0.3;
-        q.vel.multiplyScalar(1 - dt * 0.22);
+        q.life -= dt * q.rate;
+        q.vel.multiplyScalar(Math.max(0, 1 - dt * 2.6));     // spreads fast, then stalls
         q.pos.addScaledVector(q.vel, dt);
       }
-      const l = Math.max(0, q.life);
+      const l = Math.max(0, q.life), age = 1 - l;
       P.setXYZ(i, q.pos.x, q.pos.y, q.pos.z);
-      A.array[i] = l * 0.55;
-      Z.array[i] = q.size * (0.7 + 0.6 * (1 - l));
+      A.array[i] = 0.3 * Math.min(1, age / 0.12) * l * l;
+      Z.array[i] = q.size * (0.8 + 1.5 * age);
     });
     P.needsUpdate = true; A.needsUpdate = true; Z.needsUpdate = true;
   }
@@ -6213,6 +6169,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     // Overlaps the coast by ~400ms: the name starts resolving while the figure is still
     // decelerating, so the two beats connect instead of running in sequence.
     clearTimeout(this._scrKick);
+    // the letters stay hidden until their reveal starts, so the name is never shown twice
+    if (hero && !this.reducedMotion) hero.querySelectorAll('[data-sc]').forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
     this._scrKick = setTimeout(() => this.scrambleName(), 500);
     this.locked = false; this.setNextVisible(true); this.armRest();
     this.updateOverlays(this.p, 0);
