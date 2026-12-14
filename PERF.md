@@ -1060,3 +1060,29 @@ Still flagged and left: the left upper arm at transition 2's push-off (2.1° in 
 **Not done by eye:** I checked numbers and stills, not the motion playing. The swim turn's arm and the step-turn in particular want a look at full speed.
 
 Regression: `transitions.mjs log 2..6` no errors, worst frame 20.5–21.7 ms, no new backward camera step, end-to-rest offsets as before; `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass.
+
+## Phase 26: the one-hand grab (transition 2)
+
+Camera path and timing are unchanged (`transitions.mjs log 2`: 6.35 s, same 47-unit backward travel of the grab, helmet never closer than 1.83).
+
+- **Which hand:** whichever wrist is nearer the lens at the Observer rest (the left, as built). The beat poses are written for a left-hand grip and mirrored if it is ever the right.
+- **0 to 0.2:** the near arm reaches; the other hangs loose with a slight curl. The fingers start open and close into a fist between 0.13 and 0.2.
+- **0.2 to 0.55:** the fist stays shut on the lens while the body turns with the camera. The free arm goes out to the side with the elbow soft, the knees bend and trail, the spine leans 8° into the turn and the hips lag it (on top of Phase 25's head-first stagger).
+- **0.55 to 0.65:** the same arm straightens (push pose), the fist opens between 0.58 and 0.68.
+- **0.65 to 1:** the open drift, as before.
+
+**How the hand gets there.** Two new pieces, both reusable:
+- *Fingers.* The 30 finger bones were never driven. Each joint's curl axis is found once on the bind pose (the axis and sign that carries the fingertip furthest toward the palm), and `curl.L` / `curl.R` run from 0 (open, the bind pose) to 1 (fist).
+- *A one-arm reach* (`reachArm`): turns the forearm and upper arm toward a point in a few passes and blends the result over the written pose.
+
+**One thing the brief asks for cannot happen literally:** the lens is 1.85 from the helmet and the arm is about 0.8 long, so the glove cannot touch the lens without moving the camera, which was to stay. The wrist is instead put on the line of sight that runs along the bottom edge of the frame, as near the lens as the arm reaches. On screen the glove comes up into the bottom edge at the centre and closes there, and holds that spot through the swing.
+
+Slow-motion check (0.25×): no jumps flagged for body, limbs or light; worst limb step 2.2°/frame. Every pose window is at least 0.8 s wide at auto-play speed.
+
+**Two faults found while checking the hand-over, both older than this phase:**
+- *Cluster rest facing was undefined.* It aimed the figure at a point 0.015 further along its arrival curve, which at the rest is its own position, so the facing was set by whatever idle offset the figure had (and Phase 25's root wander made it swing visibly), and the rest that a transition reads in advance came out as "no rotation". It now faces the star it will light its chest from, turned to 35° off the camera. (Phase 25's "21° before" for the Cluster was a reading of that undefined state.)
+- *Experience rest facing was undefined the same way.* It is now stated outright: toward the locked camera, level, turned 35° back toward the timeline. The camera's locked shot is untouched. Transition 3's last turn runs over 1.7 s instead of 0.8 s, since it is now a large one.
+
+`transitions.mjs log 2 3` no errors (worst frame 20.2 ms); `slowcheck.mjs 2,3` nothing flagged; `input.mjs`, `isolation.mjs` pass.
+
+**Harness note:** the laptop was going to sleep during long runs (headless Chrome stops drawing when the display sleeps), which showed up as checks that never finished. Runs are now wrapped in `caffeinate -dimsu`.
