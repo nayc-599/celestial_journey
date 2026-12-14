@@ -19,6 +19,7 @@ if (mode === 'shots') {
   fs.mkdirSync(out, { recursive: true });
   await goAct(k - 1);
   await page.evaluate(k => { const c = window.__cj; c.trBegin(k, 0); c.tr.pin = 0; }, k);
+  if (process.env.CURSOR) { const [cx, cy] = process.env.CURSOR.split(',').map(Number); await page.mouse.move(cx, cy); }   // CURSOR=x,y parks the pointer
   for (const q of qs) {
     await page.evaluate(q => { window.__cj.tr.pin = q; }, q);
     await page.waitForTimeout(450);

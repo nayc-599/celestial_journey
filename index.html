@@ -7573,6 +7573,7 @@ LOGS = [
   TRS = { 2: { a: 1, b: 2, dur: 6 }, 3: { a: 2, b: 3, dur: 8 }, 4: { a: 3, b: 4, dur: 7 },
           5: { a: 4, b: 5, dur: 10, gain: 0.766 }, 6: { a: 5, b: 6, dur: 10 } };   // gain: transition 5 takes more scroll, so one wheel notch is one pull
   BPM_DEFAULT = 72;
+  TUN_N = 13;                                   // rings in the pulse tunnel
 
   // smootherstep: zero velocity and zero acceleration at both ends
   ss5(x, a, b) { let t = (x - a) / (b - a); t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * t * (t * (t * 6 - 15) + 10); }
@@ -7814,6 +7815,44 @@ LOGS = [
     };
     this.trLine = mk(N);
     this.trRings = [0, 1, 2, 3].map(() => mk(97));
+    // The pulse tunnel of transition 3: 13 thin rings in one draw call. Every ring is placed in
+    // the vertex shader from its index and angle, which is also where the cursor parts them, so
+    // nothing is rebuilt and no buffer is touched after this.
+    {
+      const NR = this.TUN_N, SEG = 128, n = NR * SEG * 2;
+      const ang = new Float32Array(n), kk = new Float32Array(n);
+      for (let k = 0, o = 0; k < NR; k++) for (let i = 0; i < SEG; i++) {
+        ang[o] = i / SEG * Math.PI * 2; kk[o++] = k; ang[o] = (i + 1) / SEG * Math.PI * 2; kk[o++] = k;
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3));
+      g.setAttribute('aAng', new T.BufferAttribute(ang, 1));
+      g.setAttribute('aK', new T.BufferAttribute(kk, 1));
+      const U = this.tunU = { uC0: { value: new T.Vector3() }, uD: { value: new T.Vector3(0, 0, -1) }, uU: { value: new T.Vector3(1, 0, 0) }, uV: { value: new T.Vector3(0, 1, 0) },
+        uGap: { value: 5.5 }, uR: { value: 8.5 }, uA: { value: new Float32Array(NR) }, uCur: { value: new T.Vector2(-9999, -9999) }, uView: { value: new T.Vector2(1, 1) },
+        uCol: { value: new T.Color(accent) } };
+      const m = new T.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, depthTest: true, blending: T.AdditiveBlending,
+        vertexShader: ['attribute float aAng; attribute float aK;',
+          'uniform vec3 uC0; uniform vec3 uD; uniform vec3 uU; uniform vec3 uV; uniform float uGap; uniform float uR;',
+          'uniform float uA[' + NR + ']; uniform vec2 uCur; uniform vec2 uView; varying float vA;',
+          'void main(){',
+          '  vec3 rad = cos(aAng) * uU + sin(aAng) * uV;',
+          '  vec3 p = uC0 + uD * (aK * uGap) + rad * uR;',
+          '  vec4 c = projectionMatrix * viewMatrix * vec4(p, 1.0);',
+          '  float w = 0.0;',
+          '  if (c.w > 0.0) {',
+          // the cursor parts the rings: points within 160 px bend outward by up to 1.6 units
+          '    vec2 px = vec2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5) * uView;',
+          '    float t = clamp(1.0 - distance(px, uCur) / 160.0, 0.0, 1.0);',
+          '    w = t * t;',
+          '    c = projectionMatrix * viewMatrix * vec4(p + rad * (1.6 * w), 1.0);',
+          '  }',
+          '  vA = uA[int(aK + 0.5)] * (1.0 + 1.4 * w);',
+          '  gl_Position = c;', '}'].join('\n'),
+        fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ gl_FragColor = vec4(uCol * vA, 1.0); }' });
+      const l = this.trTunnel = new T.LineSegments(g, m);
+      l.frustumCulled = false; l.visible = false; G.add(l);
+    }
     // the beat that leaves the chest in transition 6, and the wave the planet answers with
     const glow = this.glowTex(1);
     this.trBeat = new T.Sprite(new T.SpriteMaterial({ map: glow, color: 0xffe2b0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
@@ -7829,6 +7868,7 @@ LOGS = [
     E.fade = el('inset:0; z-index:7; background:#04050a; opacity:0;');
     E.wipe = el('inset:0; z-index:5; background:#020308; opacity:0;');
     E.wash = el('inset:0; z-index:5; background:#ffb347; opacity:0; mix-blend-mode:screen;');
+    E.tunnel = el('right:32px; top:54px; z-index:4; opacity:0; text-align:right; ' + mono, 'PULSE TUNNEL · ONE RING PER BEAT');
     E.pulse = el('left:32px; bottom:21vh; z-index:4; opacity:0; ' + mono,
       '<canvas width="150" height="26" style="display:block; width:150px; height:26px; margin-bottom:7px;"></canvas><span></span>');
     // first person: a fixed visor rim, then the three readouts inside it
@@ -7980,6 +8020,7 @@ LOGS = [
       if (H.pt !== t) { H.pt = t; E.pulseTxt.textContent = t; }
       this.drawWave(E.pulseWave, time);
     }
+    set(E.tunnel, 'tunnel', tr.k === 3 && !end ? 0.8 * (tr.tunOn || 0) : 0);
     // transition 5: the helmet
     // (in from the entry wipe; out from the moment the 4th pull completes, under the exit wipe)
     const qx = tr.qx || 0.65;
@@ -8064,11 +8105,23 @@ LOGS = [
     tr.p1 = star.clone().add(A.astro.clone().sub(star).normalize().multiplyScalar(1.5 + 0.6));
     const t0 = this.cometCurve.getPointAt(0.0001);
     tr.t0 = t0;
-    // one smooth path to the timeline start, about 1 left of and 2 below the camera's line at 40%
-    const zv = tr.p1.z + (t0.z - tr.p1.z) * 0.4, kz = (zv - A.cam.z) / (B.cam.z - A.cam.z);
-    const via = new T.Vector3(A.cam.x + (B.cam.x - A.cam.x) * kz - 1, A.cam.y + (B.cam.y - A.cam.y) * kz - 2, zv);
-    const curve = new T.CatmullRomCurve3([tr.p1.clone(), via, t0.clone()], false, 'centripetal');
-    tr.pts = curve.getSpacedPoints(160);                      // z falls all the way along it
+    // The pulse tunnel: a straight tube of rings on the line the camera travels, starting a little
+    // past the cluster and ending well before the timeline.
+    const N = this.TUN_N, gapR = 5.5, z0 = tr.p1.z - 10, z1 = z0 - gapR * (N - 1);
+    const axis = (z, o) => { const kz = (z - A.cam.z) / (B.cam.z - A.cam.z); return o.set(A.cam.x + (B.cam.x - A.cam.x) * kz, A.cam.y + (B.cam.y - A.cam.y) * kz, z); };
+    const d = B.cam.clone().sub(A.cam).normalize(), U = this.tunU;
+    tr.tun = { c0: axis(z0, new T.Vector3()), d: d, gap: gapR / Math.abs(d.z), n: N };
+    U.uC0.value.copy(tr.tun.c0); U.uD.value.copy(d); U.uGap.value = tr.tun.gap;
+    U.uU.value.set(0, 1, 0).cross(d).normalize(); U.uV.value.copy(d).cross(U.uU.value).normalize();
+    // The figure flies from the star onto that line, straight down the middle of the tunnel, out
+    // through the far end, and only then curves left onto the start of the timeline.
+    const P = [tr.p1.clone()];
+    for (let i = 0; i <= 6; i++) P.push(axis(z0 + 2 + (z1 - 4 - z0) * i / 6, new T.Vector3()));
+    const ze = z1 - 2, e = axis(ze, new T.Vector3());
+    P.push(new T.Vector3(e.x + (t0.x - e.x) * 0.36, e.y + (t0.y - e.y) * 0.4, ze + (t0.z - ze) * 0.56));
+    P.push(t0.clone());
+    const curve = new T.CatmullRomCurve3(P, false, 'centripetal');
+    tr.pts = curve.getSpacedPoints(240);                      // z falls all the way along it
     tr.gapA = A.cam.z - tr.p1.z; tr.gapB = B.cam.z - t0.z;
     tr.qStar = new T.Quaternion(); tr.qFly = new T.Quaternion(); tr.qCross = new T.Quaternion();
   }
@@ -8227,6 +8280,33 @@ LOGS = [
       const kz = (z - A.cam.z) / (B.cam.z - A.cam.z);
       C.position.set(A.cam.x + (B.cam.x - A.cam.x) * kz, A.cam.y + (B.cam.y - A.cam.y) * kz, z);
       C.quaternion.copy(A.quat).slerp(B.quat, s(v, 0, 1));
+      // the tunnel: per-ring brightness only; the shader does the rest
+      {
+        const Tn = tr.tun, U = this.tunU, A2 = U.uA.value, out = 1 - s(q, 0.58, 0.66);
+        const sa = S.v1.copy(a.position).sub(Tn.c0).dot(Tn.d), scm = S.v1.copy(C.position).sub(Tn.c0).dot(Tn.d);
+        // a beat runs down the tube on the chest light's rhythm, 5.5 rings per beat
+        const ph = this.reducedMotion ? 0 : time * this.bpm() / 60;
+        let any = 0;
+        for (let k = 0; k < Tn.n; k++) {
+          const on = s(q, 0.11 + 0.012 * k, 0.17 + 0.012 * k) * out;
+          let v = 0;
+          if (on > 0.003) {
+            const f = (((k / 5.5 - ph) % 1) + 1) % 1, db = Math.min(f, 1 - f) * 5.5;
+            const beat = this.reducedMotion ? 0.3 : Math.exp(-db * db / 1.3);
+            const dz = (sa - k * Tn.gap) / 2.6, flare = Math.exp(-dz * dz) * (k === Tn.n - 1 ? 1.7 : 1);
+            // rings within about 6 units of the lens fade, so nothing swells across it
+            const near = this.smooth(k * Tn.gap - scm, 1.5, 6);
+            v = on * near * (0.26 + 0.42 * beat + 1.05 * flare);
+          }
+          A2[k] = v; if (v > any) any = v;
+        }
+        tr.tunOn = s(q, 0.11, 0.17) * out;
+        this.trTunnel.visible = any > 0.003;
+        if (this.trTunnel.visible) {
+          U.uView.value.set(window.innerWidth, window.innerHeight);
+          if (this.mx !== undefined && !this.mobile) U.uCur.value.set(this.mx, this.my); else U.uCur.value.set(-9999, -9999);
+        }
+      }
       // the line: the flight from the star to the timeline start, drawn behind the figure
       const dim = s(q, 0.12, 0.16) * (1 - s(q, 0.64, 0.9));
       if (dim > 0.003) {
@@ -8326,6 +8406,7 @@ LOGS = [
     }
     if (!lineN) L.visible = false;
     if (tr.k !== 4) this.trRings.forEach(r => { r.visible = false; });
+    if (tr.k !== 3) this.trTunnel.visible = false;
     if (tr.k !== 6) { this.trBeat.visible = false; this.trWave.visible = false; }
   }
 

@@ -646,3 +646,28 @@ pull-back (pitch only). Worst camera delta ratio 1.39. Starts on the Projects re
   subtracted), so the camera never rides forward with the figure and then doubles back.
 - `input.mjs`: the touch test needs a third drag for transition 5 now.
 
+## Phase 14: the pulse tunnel (transition 3)
+
+- **Tube.** 13 rings, 5.5 units apart, radius 8.5, on the straight line the camera travels. The
+  first ring is 10 units past the star the chest light is lit from; the last is 33 units short
+  of the timeline start. Thin amber lines (the timeline's line recipe: 1 px, additive, no fill).
+- **One draw call, no buffer updates.** All 13 rings are one `LineSegments` whose vertex shader
+  places each point from its ring index and angle. Per frame the script writes 13 brightness
+  values and the cursor position; the parting (within 160 px, up to 1.6 units outward, squared
+  falloff, brighter) is done in the shader.
+- **Timing.** Ring k forms from progress 0.11 + 0.012k over 0.06, as in the previs. A beat runs
+  down the tube on the chest light's rhythm at 5.5 rings per beat. Each ring flares as the
+  figure passes, the last 1.7x brighter. Rings within 6 units of the lens fade to nothing. All
+  gone by 0.66.
+- **Path.** The figure leaves the star, joins the camera's line before the first ring, flies
+  down the middle, leaves through the far end and then curves left onto the timeline start.
+  The camera's straight move and follow gap are unchanged (checked: no backward step, yaw
+  −0.36..0°, roll 0, worst delta ratio 1.12; camera to helmet never under 12.5 units).
+- **HUD.** `PULSE TUNNEL · ONE RING PER BEAT` under the clock at top right while rings show.
+- **"One ring per beat", honestly.** On auto-play the figure covers 27 units a second, so at
+  72 bpm it passes about 4 rings per beat. Literally one ring per beat would need rings 22 units
+  apart, which is 4 rings in the space available and no longer reads as a tunnel. I kept the
+  previs's 13 and let the flare-on-pass and the travelling beat carry the rhythm.
+- Cost: +1 draw call during transition 3 only; worst frame in the transition 18.9 ms.
+- No cursor effect on touch devices (the cursor uniform is parked off-screen).
+
