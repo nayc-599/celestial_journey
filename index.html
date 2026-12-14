@@ -315,6 +315,9 @@ const PROPS = { accent: '#ffb347', pace: 1 };
 // Debug tools (window.__cj, __poseDebug, __calibrate, __boneTool and the bone inspector panel)
 // exist only when the page is opened with ?debug=1.
 const DEBUG = (() => { try { return new URLSearchParams(window.location.search).get('debug') === '1'; } catch (e) { return false; } })();
+// Performance overlay (FPS, frame time, draw calls, triangles, textures, geometries, JS heap)
+// exists only when the page is opened with ?perf=1. Its numbers are also on window.__perf.
+const PERF = (() => { try { return new URLSearchParams(window.location.search).get('perf') === '1'; } catch (e) { return false; } })();
 class Component {
   canvasRef = { current: null };
   rootRef = { current: null };
@@ -550,6 +553,7 @@ class Component {
     // 3D layer back blank. __cj.snap() forces a fresh render and returns a PNG data URL of it;
     // __cj itself exposes the scene, camera and act state for probing.
     if (DEBUG) window.__cj = this;
+    if (PERF) this.initPerfOverlay();
 
     this.act = 0; this.sub = 0; this.locked = false; this.ready = false;
     this.knotsPassed = 0; this.anchorActive = -1; this.cpFreeze = 0; this.cpTimers = [];
@@ -689,6 +693,52 @@ class Component {
     document.addEventListener('visibilitychange', this.onVis);
     this.clockTimer = setInterval(() => this.updateClock(), 1000); this.updateClock();
     this.waitForThree();
+  }
+
+  // ?perf=1 only. Wraps tick() to time the JS cost of a frame, keeps a 2 s ring of frame
+  // intervals, and repaints a small fixed readout four times a second. Nothing here runs, or
+  // even exists in the DOM, without the flag.
+  initPerfOverlay() {
+    const N = 512, ft = new Float32Array(N), ts = new Float64Array(N), js = new Float32Array(N);
+    let head = 0, count = 0, last = 0, lastPaint = 0;
+    const el = document.createElement('pre');
+    el.id = 'perfOverlay';
+    el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;margin:0;padding:7px 9px;' +
+      'background:rgba(4,5,10,0.82);border:1px solid rgba(255,179,71,0.35);color:#f2f1ee;' +
+      'font:10px/1.45 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;';
+    document.body.appendChild(el);
+    const P = window.__perf = { fps: 0, avg: 0, worst: 0, js: 0, jsWorst: 0, calls: 0, tris: 0, tex: 0, geo: 0, heap: 0, frames: 0, pr: 0 };
+    const inner = this.tick;
+    this.tick = () => {
+      const t0 = performance.now();
+      inner();
+      const t1 = performance.now();
+      if (last) { ft[head] = t0 - last; ts[head] = t0; js[head] = t1 - t0; head = (head + 1) % N; if (count < N) count++; }
+      last = t0; P.frames++;
+      if (t1 - lastPaint < 250) return;
+      lastPaint = t1;
+      let n = 0, sum = 0, worst = 0, jsum = 0, jworst = 0;
+      for (let i = 0; i < count; i++) {
+        if (t0 - ts[i] > 2000) continue;
+        n++; sum += ft[i]; jsum += js[i];
+        if (ft[i] > worst) worst = ft[i];
+        if (js[i] > jworst) jworst = js[i];
+      }
+      const R = this.renderer, I = R && R.info;
+      P.avg = n ? sum / n : 0; P.worst = worst; P.fps = P.avg ? 1000 / P.avg : 0;
+      P.js = n ? jsum / n : 0; P.jsWorst = jworst;
+      if (I) { P.calls = I.render.calls; P.tris = I.render.triangles; P.tex = I.memory.textures; P.geo = I.memory.geometries; P.pr = R.getPixelRatio(); }
+      P.heap = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0;
+      el.textContent =
+        'FPS        ' + P.fps.toFixed(1) + '\n' +
+        'frame ms   ' + P.avg.toFixed(2) + ' avg  ' + P.worst.toFixed(1) + ' worst (2s)\n' +
+        'script ms  ' + P.js.toFixed(2) + ' avg  ' + P.jsWorst.toFixed(1) + ' worst\n' +
+        'draw calls ' + P.calls + '\n' +
+        'triangles  ' + P.tris + '\n' +
+        'textures   ' + P.tex + '   geometries ' + P.geo + '\n' +
+        'JS heap    ' + (P.heap ? P.heap.toFixed(1) + ' MB' : 'n/a') + '   px ratio ' + (P.pr || 0).toFixed(2) + '\n' +
+        'act ' + this.act + '  p ' + (this.p || 0).toFixed(3);
+    };
   }
 
   BOUNDS = [0, 0.18, 0.255, 0.30, 0.44, 0.60, 0.72, 1];

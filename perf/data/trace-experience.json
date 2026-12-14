@@ -1,0 +1,311 @@
+{
+ "act": 3,
+ "label": "experience",
+ "transitionCpu": {
+  "wallMs": 4317,
+  "frames": 261,
+  "scriptMsPerFrame": 0.512,
+  "top": [
+   {
+    "fn": "(anon) @ index.html:5435 [in updateOverlays]",
+    "msPerFrame": 0.094,
+    "totalMs": 24.5,
+    "share": 18.3
+   },
+   {
+    "fn": "getProgramInfoLog",
+    "msPerFrame": 0.087,
+    "totalMs": 22.8,
+    "share": 17.1
+   },
+   {
+    "fn": "three.js: updateMatrixWorld",
+    "msPerFrame": 0.061,
+    "totalMs": 15.9,
+    "share": 11.9
+   },
+   {
+    "fn": "three.js: multiplyMatrices",
+    "msPerFrame": 0.025,
+    "totalMs": 6.7,
+    "share": 5
+   },
+   {
+    "fn": "tick @ index.html:712 [in initPerfOverlay]",
+    "msPerFrame": 0.02,
+    "totalMs": 5.3,
+    "share": 3.9
+   },
+   {
+    "fn": "tick @ index.html:3671 [in tick]",
+    "msPerFrame": 0.013,
+    "totalMs": 3.4,
+    "share": 2.5
+   },
+   {
+    "fn": "three.js: At",
+    "msPerFrame": 0.013,
+    "totalMs": 3.3,
+    "share": 2.5
+   },
+   {
+    "fn": "updateOverlays @ index.html:5432 [in updateOverlays]",
+    "msPerFrame": 0.011,
+    "totalMs": 2.8,
+    "share": 2.1
+   },
+   {
+    "fn": "three.js: renderBufferDirect",
+    "msPerFrame": 0.008,
+    "totalMs": 2.1,
+    "share": 1.6
+   },
+   {
+    "fn": "three.js: update",
+    "msPerFrame": 0.007,
+    "totalMs": 2,
+    "share": 1.5
+   },
+   {
+    "fn": "three.js: setFromEuler",
+    "msPerFrame": 0.007,
+    "totalMs": 1.9,
+    "share": 1.4
+   },
+   {
+    "fn": "three.js: render",
+    "msPerFrame": 0.007,
+    "totalMs": 1.9,
+    "share": 1.4
+   },
+   {
+    "fn": "(anon) @ index.html:6492 [in updateGlintNotes]",
+    "msPerFrame": 0.007,
+    "totalMs": 1.8,
+    "share": 1.4
+   },
+   {
+    "fn": "texImage2D",
+    "msPerFrame": 0.007,
+    "totalMs": 1.7,
+    "share": 1.3
+   }
+  ]
+ },
+ "restCpu": {
+  "wallMs": 5014,
+  "frames": 302,
+  "scriptMsPerFrame": 0.302,
+  "top": [
+   {
+    "fn": "(anon) @ index.html:5435 [in updateOverlays]",
+    "msPerFrame": 0.059,
+    "totalMs": 17.7,
+    "share": 19.4
+   },
+   {
+    "fn": "three.js: updateMatrixWorld",
+    "msPerFrame": 0.045,
+    "totalMs": 13.5,
+    "share": 14.8
+   },
+   {
+    "fn": "three.js: multiplyMatrices",
+    "msPerFrame": 0.027,
+    "totalMs": 8.2,
+    "share": 9
+   },
+   {
+    "fn": "three.js: setFromEuler",
+    "msPerFrame": 0.017,
+    "totalMs": 5,
+    "share": 5.5
+   },
+   {
+    "fn": "tick @ index.html:3671 [in tick]",
+    "msPerFrame": 0.012,
+    "totalMs": 3.7,
+    "share": 4
+   },
+   {
+    "fn": "tick @ index.html:712 [in initPerfOverlay]",
+    "msPerFrame": 0.009,
+    "totalMs": 2.8,
+    "share": 3.1
+   },
+   {
+    "fn": "three.js: renderBufferDirect",
+    "msPerFrame": 0.008,
+    "totalMs": 2.4,
+    "share": 2.6
+   },
+   {
+    "fn": "three.js: At",
+    "msPerFrame": 0.007,
+    "totalMs": 2.2,
+    "share": 2.4
+   },
+   {
+    "fn": "three.js: render",
+    "msPerFrame": 0.006,
+    "totalMs": 2,
+    "share": 2.1
+   },
+   {
+    "fn": "updateOverlays @ index.html:5432 [in updateOverlays]",
+    "msPerFrame": 0.006,
+    "totalMs": 1.7,
+    "share": 1.8
+   },
+   {
+    "fn": "(anon) @ index.html:6492 [in updateGlintNotes]",
+    "msPerFrame": 0.005,
+    "totalMs": 1.5,
+    "share": 1.6
+   },
+   {
+    "fn": "texImage2D",
+    "msPerFrame": 0.005,
+    "totalMs": 1.4,
+    "share": 1.6
+   },
+   {
+    "fn": "three.js: It",
+    "msPerFrame": 0.004,
+    "totalMs": 1.2,
+    "share": 1.3
+   },
+   {
+    "fn": "three.js: (anon)",
+    "msPerFrame": 0.004,
+    "totalMs": 1.1,
+    "share": 1.2
+   }
+  ]
+ },
+ "restGpu": {
+  "frames": 300,
+  "events": {
+   "FireAnimationFrame": {
+    "msPerFrame": 2.167,
+    "totalMs": 650.1,
+    "longestMs": 3.8
+   },
+   "FunctionCall": {
+    "msPerFrame": 2.131,
+    "totalMs": 639.4,
+    "longestMs": 3.8
+   },
+   "GPUTask": {
+    "msPerFrame": 0.693,
+    "totalMs": 208,
+    "longestMs": 1.2
+   },
+   "Layout": {
+    "msPerFrame": 0.265,
+    "totalMs": 79.6,
+    "longestMs": 0.4
+   },
+   "Commit": {
+    "msPerFrame": 0.119,
+    "totalMs": 35.6,
+    "longestMs": 0.3
+   },
+   "UpdateLayoutTree": {
+    "msPerFrame": 0.117,
+    "totalMs": 35.2,
+    "longestMs": 0.2
+   },
+   "Paint": {
+    "msPerFrame": 0.097,
+    "totalMs": 29,
+    "longestMs": 0.2
+   },
+   "Layerize": {
+    "msPerFrame": 0.049,
+    "totalMs": 14.6,
+    "longestMs": 0.4
+   },
+   "RasterTask": {
+    "msPerFrame": 0.006,
+    "totalMs": 1.7,
+    "longestMs": 0.1
+   },
+   "MinorGC": {
+    "msPerFrame": 0.004,
+    "totalMs": 1.1,
+    "longestMs": 0.7
+   },
+   "V8.GC_SCAVENGER": {
+    "msPerFrame": 0.003,
+    "totalMs": 1,
+    "longestMs": 0.6
+   }
+  }
+ },
+ "transitionRepeatGpu": {
+  "frames": 262,
+  "events": {
+   "FireAnimationFrame": {
+    "msPerFrame": 2.078,
+    "totalMs": 544.3,
+    "longestMs": 3.6
+   },
+   "FunctionCall": {
+    "msPerFrame": 2.048,
+    "totalMs": 536.5,
+    "longestMs": 3.5
+   },
+   "GPUTask": {
+    "msPerFrame": 0.894,
+    "totalMs": 234.2,
+    "longestMs": 1.8
+   },
+   "Layout": {
+    "msPerFrame": 0.267,
+    "totalMs": 69.9,
+    "longestMs": 0.5
+   },
+   "UpdateLayoutTree": {
+    "msPerFrame": 0.211,
+    "totalMs": 55.3,
+    "longestMs": 0.5
+   },
+   "Layerize": {
+    "msPerFrame": 0.139,
+    "totalMs": 36.4,
+    "longestMs": 0.5
+   },
+   "Paint": {
+    "msPerFrame": 0.133,
+    "totalMs": 34.8,
+    "longestMs": 0.3
+   },
+   "Commit": {
+    "msPerFrame": 0.116,
+    "totalMs": 30.4,
+    "longestMs": 0.4
+   },
+   "RasterTask": {
+    "msPerFrame": 0.025,
+    "totalMs": 6.5,
+    "longestMs": 0.1
+   },
+   "ParseHTML": {
+    "msPerFrame": 0.01,
+    "totalMs": 2.6,
+    "longestMs": 0.2
+   },
+   "MinorGC": {
+    "msPerFrame": 0.002,
+    "totalMs": 0.4,
+    "longestMs": 0.4
+   },
+   "V8.GC_SCAVENGER": {
+    "msPerFrame": 0.002,
+    "totalMs": 0.4,
+    "longestMs": 0.4
+   }
+  }
+ }
+}

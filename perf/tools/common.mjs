@@ -1,0 +1,47 @@
+// Shared helpers for the perf/reference harnesses. They drive the real page over HTTP and
+// never write to the site files.
+import { chromium } from 'playwright-core';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.glb': 'model/gltf-binary', '.webp': 'image/webp',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.wasm': 'application/wasm', '.pdf': 'application/pdf',
+  '.mp3': 'audio/mpeg', '.css': 'text/css', '.woff2': 'font/woff2' };
+
+export function serve(port = 0) {
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      const u = decodeURIComponent(req.url.split('?')[0]);
+      const f = path.join(ROOT, u === '/' ? 'index.html' : u);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      fs.createReadStream(f).pipe(res);
+    });
+    srv.listen(port, '127.0.0.1', () => resolve({ srv, url: `http://127.0.0.1:${srv.address().port}` }));
+  });
+}
+
+// Deterministic Math.random so layouts repeat between runs of the same build.
+export const SEED_SCRIPT = `(() => { let s = 0x9e3779b9 >>> 0; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
+
+export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0 } = {}) {
+  const { srv, url } = await serve();
+  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
+  if (uncapped) args.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+  page.on('pageerror', e => console.log('[pageerror]', e.message));
+  if (seed) await page.addInitScript(SEED_SCRIPT);
+  const cdp = await page.context().newCDPSession(page);
+  if (throttle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  await page.goto(`${url}/index.html?${query}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => { const a = window.__cj; return a && a.scene && a.camera && !a.introActive && a.ready && !a.locked; }, null, { timeout: 180000, polling: 250 });
+  await page.waitForTimeout(1500);
+  const close = async () => { await browser.close(); srv.close(); };
+  return { page, cdp, browser, close, url };
+}
+
+export const atRest = `(() => { const a = window.__cj; return !a.nav && !a.jumping && !a.locked && a.ready; })()`;

@@ -1,0 +1,316 @@
+{
+ "act": 4,
+ "label": "projects",
+ "transitionCpu": {
+  "wallMs": 2546,
+  "frames": 110,
+  "scriptMsPerFrame": 8.33,
+  "top": [
+   {
+    "fn": "sample @ index.html:4560 [in bodyTex]",
+    "msPerFrame": 4.006,
+    "totalMs": 440.6,
+    "share": 48.1
+   },
+   {
+    "fn": "bodyTex @ index.html:4551 [in bodyTex]",
+    "msPerFrame": 1.566,
+    "totalMs": 172.3,
+    "share": 18.8
+   },
+   {
+    "fn": "fbm @ index.html:4569 [in bodyTex]",
+    "msPerFrame": 0.936,
+    "totalMs": 102.9,
+    "share": 11.2
+   },
+   {
+    "fn": "getProgramInfoLog",
+    "msPerFrame": 0.288,
+    "totalMs": 31.7,
+    "share": 3.5
+   },
+   {
+    "fn": "(anon) @ index.html:5435 [in updateOverlays]",
+    "msPerFrame": 0.139,
+    "totalMs": 15.3,
+    "share": 1.7
+   },
+   {
+    "fn": "ss @ index.html:4559 [in bodyTex]",
+    "msPerFrame": 0.134,
+    "totalMs": 14.7,
+    "share": 1.6
+   },
+   {
+    "fn": "step @ index.html:4526 [in upgradeBodyTex]",
+    "msPerFrame": 0.102,
+    "totalMs": 11.2,
+    "share": 1.2
+   },
+   {
+    "fn": "(garbage collector)",
+    "msPerFrame": 0.098,
+    "totalMs": 10.8,
+    "share": 1.2
+   },
+   {
+    "fn": "three.js: updateMatrixWorld",
+    "msPerFrame": 0.088,
+    "totalMs": 9.7,
+    "share": 1.1
+   },
+   {
+    "fn": "three.js: multiplyMatrices",
+    "msPerFrame": 0.046,
+    "totalMs": 5,
+    "share": 0.6
+   },
+   {
+    "fn": "Math.random",
+    "msPerFrame": 0.045,
+    "totalMs": 4.9,
+    "share": 0.5
+   },
+   {
+    "fn": "updateOverlays @ index.html:5432 [in updateOverlays]",
+    "msPerFrame": 0.043,
+    "totalMs": 4.7,
+    "share": 0.5
+   },
+   {
+    "fn": "three.js: renderBufferDirect",
+    "msPerFrame": 0.04,
+    "totalMs": 4.4,
+    "share": 0.5
+   },
+   {
+    "fn": "tick @ index.html:712 [in initPerfOverlay]",
+    "msPerFrame": 0.036,
+    "totalMs": 3.9,
+    "share": 0.4
+   }
+  ]
+ },
+ "restCpu": {
+  "wallMs": 5011,
+  "frames": 302,
+  "scriptMsPerFrame": 0.79,
+  "top": [
+   {
+    "fn": "(anon) @ index.html:5435 [in updateOverlays]",
+    "msPerFrame": 0.092,
+    "totalMs": 27.7,
+    "share": 11.6
+   },
+   {
+    "fn": "three.js: updateMatrixWorld",
+    "msPerFrame": 0.061,
+    "totalMs": 18.5,
+    "share": 7.8
+   },
+   {
+    "fn": "updateCursorHint @ index.html:5372 [in updateCursorHint]",
+    "msPerFrame": 0.058,
+    "totalMs": 17.5,
+    "share": 7.3
+   },
+   {
+    "fn": "three.js: renderBufferDirect",
+    "msPerFrame": 0.054,
+    "totalMs": 16.3,
+    "share": 6.8
+   },
+   {
+    "fn": "updateOverlays @ index.html:5432 [in updateOverlays]",
+    "msPerFrame": 0.034,
+    "totalMs": 10.2,
+    "share": 4.3
+   },
+   {
+    "fn": "three.js: multiplyMatrices",
+    "msPerFrame": 0.033,
+    "totalMs": 10,
+    "share": 4.2
+   },
+   {
+    "fn": "three.js: setFromEuler",
+    "msPerFrame": 0.031,
+    "totalMs": 9.5,
+    "share": 4
+   },
+   {
+    "fn": "three.js: At",
+    "msPerFrame": 0.031,
+    "totalMs": 9.4,
+    "share": 3.9
+   },
+   {
+    "fn": "three.js: Gi",
+    "msPerFrame": 0.027,
+    "totalMs": 8.3,
+    "share": 3.5
+   },
+   {
+    "fn": "three.js: render",
+    "msPerFrame": 0.026,
+    "totalMs": 7.8,
+    "share": 3.3
+   },
+   {
+    "fn": "tick @ index.html:3671 [in tick]",
+    "msPerFrame": 0.018,
+    "totalMs": 5.4,
+    "share": 2.3
+   },
+   {
+    "fn": "three.js: Rt",
+    "msPerFrame": 0.016,
+    "totalMs": 4.9,
+    "share": 2.1
+   },
+   {
+    "fn": "tick @ index.html:712 [in initPerfOverlay]",
+    "msPerFrame": 0.016,
+    "totalMs": 4.7,
+    "share": 2
+   },
+   {
+    "fn": "three.js: (anon)",
+    "msPerFrame": 0.014,
+    "totalMs": 4.2,
+    "share": 1.8
+   }
+  ]
+ },
+ "restGpu": {
+  "frames": 301,
+  "events": {
+   "FireAnimationFrame": {
+    "msPerFrame": 2.415,
+    "totalMs": 727,
+    "longestMs": 5
+   },
+   "FunctionCall": {
+    "msPerFrame": 2.392,
+    "totalMs": 720,
+    "longestMs": 5
+   },
+   "GPUTask": {
+    "msPerFrame": 1.448,
+    "totalMs": 435.9,
+    "longestMs": 1.5
+   },
+   "Layout": {
+    "msPerFrame": 0.255,
+    "totalMs": 76.8,
+    "longestMs": 0.5
+   },
+   "UpdateLayoutTree": {
+    "msPerFrame": 0.19,
+    "totalMs": 57.3,
+    "longestMs": 0.4
+   },
+   "Layerize": {
+    "msPerFrame": 0.17,
+    "totalMs": 51,
+    "longestMs": 0.5
+   },
+   "Paint": {
+    "msPerFrame": 0.09,
+    "totalMs": 27,
+    "longestMs": 0.1
+   },
+   "Commit": {
+    "msPerFrame": 0.082,
+    "totalMs": 24.8,
+    "longestMs": 0.2
+   },
+   "RasterTask": {
+    "msPerFrame": 0.039,
+    "totalMs": 11.8,
+    "longestMs": 0.3
+   },
+   "ParseHTML": {
+    "msPerFrame": 0.039,
+    "totalMs": 11.7,
+    "longestMs": 0.2
+   },
+   "MinorGC": {
+    "msPerFrame": 0.012,
+    "totalMs": 3.6,
+    "longestMs": 0.6
+   },
+   "V8.GC_SCAVENGER": {
+    "msPerFrame": 0.01,
+    "totalMs": 3.1,
+    "longestMs": 0.5
+   }
+  }
+ },
+ "transitionRepeatGpu": {
+  "frames": 153,
+  "events": {
+   "FireAnimationFrame": {
+    "msPerFrame": 2.215,
+    "totalMs": 338.8,
+    "longestMs": 5.3
+   },
+   "FunctionCall": {
+    "msPerFrame": 2.199,
+    "totalMs": 336.5,
+    "longestMs": 5.3
+   },
+   "GPUTask": {
+    "msPerFrame": 1.688,
+    "totalMs": 258.3,
+    "longestMs": 2.1
+   },
+   "UpdateLayoutTree": {
+    "msPerFrame": 0.251,
+    "totalMs": 38.5,
+    "longestMs": 0.6
+   },
+   "Layout": {
+    "msPerFrame": 0.21,
+    "totalMs": 32.1,
+    "longestMs": 0.4
+   },
+   "Layerize": {
+    "msPerFrame": 0.199,
+    "totalMs": 30.4,
+    "longestMs": 0.4
+   },
+   "Paint": {
+    "msPerFrame": 0.13,
+    "totalMs": 19.9,
+    "longestMs": 0.2
+   },
+   "Commit": {
+    "msPerFrame": 0.089,
+    "totalMs": 13.6,
+    "longestMs": 0.2
+   },
+   "RasterTask": {
+    "msPerFrame": 0.052,
+    "totalMs": 8,
+    "longestMs": 0.1
+   },
+   "ParseHTML": {
+    "msPerFrame": 0.037,
+    "totalMs": 5.7,
+    "longestMs": 0.1
+   },
+   "MinorGC": {
+    "msPerFrame": 0.009,
+    "totalMs": 1.4,
+    "longestMs": 0.7
+   },
+   "V8.GC_SCAVENGER": {
+    "msPerFrame": 0.007,
+    "totalMs": 1.1,
+    "longestMs": 0.6
+   }
+  }
+ }
+}
