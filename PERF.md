@@ -1106,3 +1106,5 @@ horizontally within 0.6% of centre; vanishing point 0.5–1.9% below centre, on 
 centre line. Transition 4: 589 frames, worst 19.7 ms, no backward camera step, step ratios
 1.26 / 1.24, yaw −1.82° to 0° (unchanged), roll ≤ 0.12°; at quarter speed no body, limb or
 light jump. `input.mjs` and `isolation.mjs` pass.
+
+Revised on request: the raise is 0.65, not 1.0 (frame centres 1.10 above the pivot, camera 1.35). Middle of the backpack about 10% below centre, helmet 5.5%, spine bone 17%. Transition 4 re-run: worst 19.6 ms, no backward step, ratios 1.22 / 1.25, yaw and roll unchanged.

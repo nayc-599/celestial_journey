@@ -8642,7 +8642,7 @@ LOGS = [
   // One made-up walking cycle, driven through the real rig. phi 0 is the right heel strike.
   // Hip +-22 degrees, knee about 15 just after heel strike and about 60 in swing, arms opposite
   // the legs. sg holds the rig's measured flexion signs (see gaitBake).
-  GAIT_N = 26; GAIT_GAP = 5.05; GAIT_LIFT = 1.45;   // frames, their spacing, and the frame centre's height above the figure's pivot: 1.0 above the chest (0.45), so the figure sits low in each frame
+  GAIT_N = 26; GAIT_GAP = 5.05; GAIT_LIFT = 1.10;   // frames, their spacing, and the frame centre's height above the figure's pivot: 0.65 above the chest (0.45), so the figure sits low in each frame
   gaitPose(phi, sg) {
     const D = Math.PI / 180, wrap = x => ((x % 1) + 1) % 1;
     const bump = (x, c, w) => { const d = Math.abs(wrap(x - c + 0.5) - 0.5); return Math.exp(-d * d / (2 * w * w)); };
@@ -8877,7 +8877,7 @@ LOGS = [
     const T = window.THREE;
     // directly behind: 0.7 above and 7 back (0.8 put the chest 5.1% below centre), level, so the figure sits in the middle of the view
     // and of every frame it flies through
-    tr.off = new T.Vector3(0, 1.7, 7);
+    tr.off = new T.Vector3(0, 1.35, 7);
     tr.qLevel = new T.Quaternion();
     tr.qTravel = new T.Quaternion();
     this.faceQ(tr.B.astro.clone().sub(tr.A.astro).normalize(), tr.qTravel);
