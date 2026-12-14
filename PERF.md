@@ -1086,3 +1086,23 @@ Slow-motion check (0.25×): no jumps flagged for body, limbs or light; worst lim
 `transitions.mjs log 2 3` no errors (worst frame 20.2 ms); `slowcheck.mjs 2,3` nothing flagged; `input.mjs`, `isolation.mjs` pass.
 
 **Harness note:** the laptop was going to sleep during long runs (headless Chrome stops drawing when the display sleeps), which showed up as checks that never finished. Runs are now wrapped in `caffeinate -dimsu`.
+
+## Astronaut model check and gait framing correction (between Phases 26 and 27)
+
+**Model.** The stand-in figure reported on the Observer act could not be reproduced: the
+rebuilt `assets/astronaut.glb` (2,038,408 bytes, 90 joints, same names and hierarchy as the
+file it replaced) loads with the r128 GLTFLoader and the self-hosted Draco decoder with no
+console or network error, in the working copy and from `dist/` as
+`/_a/astronaut.c6a563a8e3.glb`. `perf/tools/modelcheck.mjs` confirms the real model (3 skinned
+meshes drawn, stand-in hidden) at all seven rests. The loader now retries once past the cache,
+keeps the real model if a later set-up step throws, and on a real failure logs
+`[astronaut] THE REAL MODEL IS NOT SHOWN…` and, with `?debug=1`, shows a red banner. Both
+failure paths are exercised by the same tool.
+
+**Gait tunnel framing.** Frame centres are 1.0 above the chest (1.45 above the pivot) and the
+follow camera is 1.7 above the pivot, 7 behind, pitch 0.00°. Measured at 1280×720, mid-tunnel:
+helmet 10% of the frame height below centre, middle of the backpack about 15%, spine bone 22%,
+horizontally within 0.6% of centre; vanishing point 0.5–1.9% below centre, on the frames'
+centre line. Transition 4: 589 frames, worst 19.7 ms, no backward camera step, step ratios
+1.26 / 1.24, yaw −1.82° to 0° (unchanged), roll ≤ 0.12°; at quarter speed no body, limb or
+light jump. `input.mjs` and `isolation.mjs` pass.
