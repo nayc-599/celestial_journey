@@ -1628,3 +1628,99 @@ waits for the hold. All pass, also with reduced motion. `isolation.mjs` passes.
   these gentle test swipes); the final verification below reports the time from the 40 px
   point as well.
 - The 202 ms run was the first transition after page load and did not repeat in the other 24.
+
+## Phase 38: the rope haul
+
+- **The tether is an object.** A tube rebuilt along its path every frame (56 rings of 6 sides,
+  one draw call), 0.04 thick at the astronaut's scale, matte, dark grey with a second tone wound
+  round it as the braid, shaded and outlined like everything else physical. Far from the lens
+  it is never drawn thinner than about a pixel. A small clip (a ring on a block) sits on its
+  mast end, flies out with the cast and stays on the mast.
+- **Taut and slack.** Straight from the mast through the gripping fists; behind the rear hand
+  it hangs in a shallow curve to a point on the hip, and the sag swings a little with each pull.
+- **The pulse.** The old line is kept as a faint amber thread lying on the cable (signal
+  layer). A brighter beat leaves the hands on every heartbeat and runs toward the mast.
+- **Hand over hand.** Each hand grips at the front, rides the cable back for 0.65 of its cycle,
+  lets go, swings out to its own side and forward past the other hand, and closes on the cable
+  at the front again. The hands are half a cycle apart, so they are about one forearm apart
+  when one takes hold, and the passing hand is open and 0.11 clear of the cable. Before, both
+  wrists slid along the same line and crossed at the same point.
+- **The grip.** Each hand comes at the cable from its own side and a little below, and is
+  turned to point in at it, so the fingers close round the cable and it runs through the fist.
+- **First person.** The cable enters at the bottom centre and runs to the mast. The line of the
+  hands was raised (0.25 below the eye, was 0.30) so the front fist sits in the lower third.
+- The same code drives the third-person haul before the helmet entry and after the exit.
+
+### Not as written
+- **Only the front glove is reliably in the first-person frame.** The rear hand, nearer the
+  chest, is at or below the bottom edge for much of each pull. Raising the hands until both
+  showed (tried at 0.20) filled the centre of the view with gloves and hid the cable.
+- **Thumbs on top was not verified.** The hand is turned to point at the cable; its roll about
+  that line is whatever the rig gives, and the stills do not settle it.
+- **In third person the cable is about a pixel wide**, so the braid, the clip and the slack
+  curve cannot be made out at that distance; they are visible only up close.
+- The cable fades out over q 0.90 to 0.98 as the old line did; it is not reeled in.
+- The cable's colour was darkened from the first attempt (a light tan read as a glowing spike
+  next to the chest light).
+
+### Checks
+`transitions.mjs log 5`: no errors, step ratios 1.32 / 1.37, clearances unchanged.
+`slowcheck.mjs 5`: no jumps; body 0.96°/frame, limb 1.25°/frame. Stills at 21 points of the
+haul in first and third person, compared with the previs; not watched in motion.
+
+## Re-verification after Phases 36 to 38
+
+Same machine and settings as Phase 35 (M4 Pro, headless Chrome, 1280×720, synthetic input).
+
+### Per frame and 0.25× slow motion, transitions 2 and 5
+
+| Transition | Worst frame ms | Camera / astronaut step ratio | Backward camera | Roll | Slow motion: body / limb °/frame | Jumps flagged |
+|---|---|---|---|---|---|---|
+| 2 | 21.1 | 1.28 / 1.29 | 47.0 units (the grab) | 4.6° | 0.65 / 2.96 | 0 |
+| 5 | 20.4 | 1.27 / 1.25 | 30.4 units (the pull-back) | 0.1° | 0.93 / 1.21 | 0 |
+
+First person in transition 5 still runs q 0.225 to 0.655, leaving at 4.09 of 6 pulls.
+
+### Scroll (`scroll.mjs`, every transition, five inputs each, 25 runs)
+
+| Input | First event to first moving frame | From the notch or the 40 px point | Mid-transition stops | Frames avg / p95 / worst ms |
+|---|---|---|---|---|
+| One wheel notch | 41–63 ms; **190 ms in transition 2** | the same | 0 | 16.7 / 17.6 / 19.6 |
+| One trackpad swipe | 102–113 ms | 18–29 ms | 0 | 16.7 / 17.5 / 18.2 |
+| Swipe, then two more | 103–113 ms | 19–30 ms | 0 | 16.7 / 17.7 / 18.2 |
+| Notch, back, forward | 35–67 ms | the same | 0 | 16.7 / 17.5 / 18.4 |
+| One touch swipe | 121–123 ms | 67 ms | 0 | 16.7 / 18.3 / 22.1 |
+
+- **Stops in mid-transition: none in 25 runs.** The longest the picture stood still outside the
+  haul and the hold was one frame (17 ms), at a reversal.
+- **Under 100 ms from the first event: met by the wheel, not by the test trackpad swipe
+  (102–113 ms) or the touch swipe (121–123 ms).** Both of those spend 55–85 ms travelling the
+  first 40 px the brief asks for; from that point the start takes 18–30 ms (trackpad) and 67 ms
+  (touch). A quicker real swipe would reach 40 px sooner; that has not been measured by hand.
+- **The first wheel notch after page load took 190 ms** (202 ms in the earlier run), both times
+  in transition 2, the first transition each run plays. Every later notch start took 41–63 ms.
+  Not investigated.
+- No frame over 33 ms; six frames of 20–22 ms in the transition 5 touch run.
+- Boosted runs peaked at 2.19–2.20× auto-play speed. Transition 5 shows 3.0–3.2× for a moment
+  as it leaves the haul with a pull still being paid out.
+
+### Other
+`input.mjs` and `isolation.mjs` pass, no page errors. `measure.mjs`: every rest and transition
+at 60 fps, worst transition frame 20.8 ms, no frame over 33 ms (worst rest frame 30.6 ms, at
+Origin just after load).
+
+### Recordings and comparison with the previs
+`reference/transitions/journey.mp4` and all six transition files were recorded again (the haul
+is played through automatically in recordings; the two 60 s rest files are from Phase 35 and
+unchanged). Transitions 2 and 5 were compared with
+`reference/grab-push-and-rope-haul-previs.mp4` as contact sheets, not in motion:
+
+| | Previs | Site |
+|---|---|---|
+| Grab | Left hand takes the lens, view swings left, gripping arm extended toward the lens, free arm out wide, then push off | The same beats in the same order. The fist is at the lower right of the frame rather than lower centre-right, and the swing is 150°. |
+| Haul, first person | Two forearms rise from the bottom corners, fists either side of a thin line to the mast | Cable from bottom centre to the mast; usually one glove in frame at a time, large, with the other at or below the bottom edge. |
+| Haul, third person | A visible line from the figure to the mast | The cable is about a pixel wide with the amber thread on it; hard to see against the stars. |
+
+Not done: Lighthouse, `cursor.mjs`, `touchcheck.mjs`, `walk.mjs`, `modelcheck.mjs`,
+`lifecheck.mjs` and the 4× CPU run were not repeated after Phases 36 to 38 (the brief's
+re-verification list did not include them).

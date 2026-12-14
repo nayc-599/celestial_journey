@@ -4545,16 +4545,40 @@ class Component {
         this.rig.head.getWorldPosition(H.e); H.e.y += 0.11 * sc;
         H.f.copy(tr.mast).sub(H.e).normalize(); H.r.set(0, 1, 0).cross(H.f).normalize().multiplyScalar(-1); H.u.copy(H.f).cross(H.r).normalize().multiplyScalar(-1);
         if (H.u.y < 0) { H.u.multiplyScalar(-1); }
-        H.n.copy(H.e).addScaledVector(H.u, -0.30 * sc);
+        H.n.copy(H.e).addScaledVector(H.u, -0.25 * sc);      // Phase 38: was 0.30; the front fist stays in the lower third of the view
         H.d.copy(tr.mast).sub(H.n).normalize();
-        const c = Math.cos(Math.PI * 6 * (tr.haulS || 0));
-        // left hand forward when c = +1 (the same phase the arm pose and the grip use)
-        H.t.copy(H.n).addScaledVector(H.d, (0.53 + 0.15 * c) * sc).addScaledVector(H.r, -0.06 * sc);
-        // elbows hang down and a little out, so the forearms rise from the bottom corners of the view
-        const P = H.p || (H.p = new T.Vector3());
-        this.reachArm('L', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, -0.55));
-        H.t.copy(H.n).addScaledVector(H.d, (0.53 - 0.15 * c) * sc).addScaledVector(H.r, 0.06 * sc);
-        this.reachArm('R', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, 0.55));
+        // Phase 38: hand over hand along the cable. A hand grips at the front, rides the cable back
+        // toward the chest for 0.65 of its cycle (the pull), then lets go, swings out to its own
+        // side and forward past the other hand, and closes on the cable at the front again. The
+        // hands are half a cycle apart, so they are about a forearm apart when one takes hold,
+        // and the one passing is always open and clear of the cable.
+        const R = this.rig, P = H.p || (H.p = new T.Vector3()), W = H.w || (H.w = new T.Vector3()), q5 = H.q || (H.q = new T.Quaternion());
+        if (!this._foreLen) { const a = R.foreArmL.getWorldPosition(new T.Vector3()), b = R.handL.getWorldPosition(new T.Vector3()); this._foreLen = a.distanceTo(b) / sc; }
+        const span = Math.max(0.24, Math.min(0.36, 1.3 * this._foreLen)), dF = 0.72, ph = ((3 * (tr.haulS || 0)) % 1 + 1) % 1;
+        if (!this._palmLen) { const a = R.handL.getWorldPosition(new T.Vector3()); this._palmLen = this.palmAt('L', new T.Vector3()).distanceTo(a) / sc; }
+        const D = H.dd || (H.dd = new T.Vector3()), q6 = H.q6 || (H.q6 = new T.Quaternion()), pw = H.pw || (H.pw = new T.Quaternion()), q0 = H.q0 || (H.q0 = new T.Quaternion());
+        for (const side of ['L', 'R']) {
+          const p = side === 'L' ? ph : (ph + 0.5) % 1, sg = side === 'L' ? -1 : 1;
+          let along, out = 0;
+          if (p < 0.65) along = dF - span * p / 0.65;
+          else { const u = (p - 0.65) / 0.35, e = u * u * (3 - 2 * u); along = dF - span + span * e; out = Math.sin(Math.PI * u); }
+          // where the palm goes: on the cable to grip, swung out to its own side to pass the other hand
+          H.t.copy(H.n).addScaledVector(H.d, along * sc).addScaledVector(H.r, sg * 0.11 * out * sc).addScaledVector(H.u, 0.05 * out * sc);
+          // the hand comes at the cable from its own side and a little below, as a fist round a
+          // rope does: the wrist is put one palm's length out along that line and the hand is
+          // then turned to point back in at the cable
+          D.copy(H.r).multiplyScalar(-sg * 0.80).addScaledVector(H.u, 0.42).addScaledVector(H.d, 0.42).normalize();
+          W.copy(H.t).addScaledVector(D, -this._palmLen * sc);
+          // elbows hang down and out, so the forearms rise from the bottom corners of the view
+          this.reachArm(side, W, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, sg * 0.75));
+          const hb = R['hand' + side], kb = this.palmBone && this.palmBone[side];
+          if (kb) {
+            hb.getWorldPosition(P); kb.getWorldPosition(W).sub(P).normalize();
+            q6.setFromUnitVectors(W, D); q0.set(0, 0, 0, 1).slerp(q6, hw);
+            hb.parent.getWorldQuaternion(pw);
+            hb.quaternion.premultiply(pw).premultiply(q0).premultiply(pw.invert()); hb.updateMatrixWorld(true);
+          }
+        }
       }
     }
     if (this.life && this.life.armW > 0.001 && this.rig) {
@@ -5439,6 +5463,10 @@ class Component {
       G.visible = on || !!this.tr;
       [this.trLine].concat(this.trRings).forEach(l => { if (on) { l.geometry.setDrawRange(0, 2); l.visible = true; } else if (!this.tr) l.visible = false; });
       this.trBeat.visible = on; this.trBeat.material.opacity = on ? 0.004 : 0;
+      if (this.cable && !(this.tr && this.tr.k === 5)) {
+        if (on) { for (let i = 0; i < this.CABLE_N; i++) this.cablePts[i].copy(this.astro.position).addScaledVector(this._trS.up, 0.02 * i); this.cableSet(this.CABLE_N, 0.004, 1, 0, 1); }
+        else { this.cable.visible = false; this.cableClip.visible = false; }
+      }
       if (this.chest) { this.chest.holder.visible = on; this.chest.patch.material.opacity = this.chest.spr.material.opacity = on ? 0.004 : 0; this.chest.on = 0; }
     }
     // a scrubbed transition moves its own playhead first; it sets p for everything below
@@ -8524,6 +8552,7 @@ LOGS = [
   // one): one viewport per 3.5 s of film. Transition 5 is set by its haul instead: six pulls of
   // about 0.6 viewport each (one swipe, or two notches) over the 73% of it that is the haul.
   trDist(k) { const D = this.TRS[k]; return D.dist || D.dur / 3.5; }
+  CABLE_N = 56;
   TR_LEAD = 0.12;                               // the target may never be further than this from the picture
   BPM_DEFAULT = 72;
   TUN_TIGHT = 12;                               // the one tight ring (Phase 31): 0.42 of the others' radius
@@ -8820,6 +8849,28 @@ LOGS = [
       return l;
     };
     this.trLine = mk(N);
+    // Phase 38: the tether of transition 5 is a thing. A thin tube rebuilt along its path every
+    // frame (56 rings of 6), matte, two tones wound round it as a braid, and a clip at the mast.
+    {
+      const NP = this.CABLE_N, RS = 6, g = new T.BufferGeometry(), col = new Float32Array(NP * RS * 3), idx = [];
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(NP * RS * 3), 3));
+      g.setAttribute('normal', new T.BufferAttribute(new Float32Array(NP * RS * 3), 3));
+      for (let i = 0; i < NP; i++) for (let j = 0; j < RS; j++) {
+        const dark = (i + j) % 3 === 0, o = (i * RS + j) * 3;
+        col[o] = dark ? 0.16 : 0.34; col[o + 1] = dark ? 0.16 : 0.34; col[o + 2] = dark ? 0.18 : 0.37;
+        if (i < NP - 1) { const a = i * RS + j, b = i * RS + (j + 1) % RS, c = a + RS, d = b + RS; idx.push(a, c, b, b, c, d); }
+      }
+      g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(idx);
+      const m = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, transparent: true, opacity: 1 });
+      const c = this.cable = new T.Mesh(g, m); c.frustumCulled = false; c.visible = false; G.add(c);
+      this.cablePts = []; for (let i = 0; i < NP; i++) this.cablePts.push(new T.Vector3());
+      this.cableLen = new Float32Array(NP);
+      const cm = new T.MeshStandardMaterial({ color: 0x8d939e, roughness: 0.8, metalness: 0.3, transparent: true, opacity: 1 });
+      const clip = this.cableClip = new T.Group();
+      const ring = new T.Mesh(new T.TorusGeometry(0.075, 0.022, 6, 12), cm), body = new T.Mesh(new T.BoxGeometry(0.06, 0.06, 0.17), cm);
+      ring.position.z = 0.10; ring.rotation.y = Math.PI / 2; body.position.z = -0.02;
+      clip.add(ring); clip.add(body); clip.visible = false; G.add(clip);
+    }
     this.trRings = [0, 1, 2, 3].map(() => mk(97));
     // The pulse tunnel of transition 3: 13 thin rings in one draw call. Every ring is placed in
     // the vertex shader from its index and angle, which is also where the cursor parts them, so
@@ -8953,6 +9004,51 @@ LOGS = [
 
   // Writes n points into a transit line. dim scales the whole line; the part within 10 units
   // of the lens is thinned so it can never read as a thick bar.
+  // Phase 38: lays the tube along cablePts[0..n-1] (hip end first, mast end last), puts the clip
+  // on the last point and draws the pulse thread just in front of it. `r` is the radius; far
+  // from the lens the tube is never thinner than about a pixel.
+  cableSet(n, alpha, sc, time, clipW) {
+    const C = this.cable, P = this.cablePts, g = C.geometry, pos = g.attributes.position, nor = g.attributes.normal, RS = 6, S = this._trS, cam = this.camera.position;
+    const K = this._cb || (this._cb = { t: new (window.THREE.Vector3)(), n: new (window.THREE.Vector3)(), b: new (window.THREE.Vector3)(), n0: new (window.THREE.Vector3)(0, 1, 0) });
+    const NP = this.CABLE_N, r0 = 0.02 * sc, Lc = this.cableLen;
+    K.n0.set(0, 1, 0);
+    for (let i = 0; i < NP; i++) {
+      const k = Math.min(i, n - 1), a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], c = P[k];
+      K.t.copy(b).sub(a);
+      if (K.t.lengthSq() > 1e-10) K.t.normalize(); else K.t.set(0, 0, -1);
+      // a frame carried along the tube (no twist jumps): the last normal, squared up to the tangent
+      K.n.copy(K.n0).addScaledVector(K.t, -K.n0.dot(K.t));
+      if (K.n.lengthSq() < 1e-6) K.n.set(1, 0, 0).addScaledVector(K.t, -K.t.x);
+      K.n.normalize(); K.b.copy(K.t).cross(K.n); K.n0.copy(K.n);
+      const r = Math.max(r0, 0.0008 * c.distanceTo(cam));
+      Lc[i] = i === 0 ? 0 : Lc[i - 1] + (i < n ? c.distanceTo(P[k - 1 < 0 ? 0 : k - 1]) : 0);
+      for (let j = 0; j < RS; j++) {
+        const an = j / RS * Math.PI * 2, cx = Math.cos(an), sx = Math.sin(an), o = i * RS + j;
+        const nx = K.n.x * cx + K.b.x * sx, ny = K.n.y * cx + K.b.y * sx, nz = K.n.z * cx + K.b.z * sx;
+        pos.setXYZ(o, c.x + nx * r, c.y + ny * r, c.z + nz * r); nor.setXYZ(o, nx, ny, nz);
+      }
+    }
+    pos.needsUpdate = true; nor.needsUpdate = true;
+    C.material.opacity = alpha; C.visible = alpha > 0.003;
+    const clip = this.cableClip, end = P[n - 1];
+    clip.visible = C.visible && clipW > 0.003; clip.children[0].material.opacity = alpha;
+    if (clip.visible) {
+      clip.position.copy(end); clip.scale.setScalar(Math.max(sc, 0.012 * end.distanceTo(cam)) * (0.6 + 0.4 * clipW));
+      K.t.copy(end).sub(P[Math.max(0, n - 2)]); if (K.t.lengthSq() > 1e-10) clip.lookAt(K.b.copy(end).add(K.t));
+    }
+    // the pulse thread (signal): a faint amber beat that leaves the hands on every heartbeat
+    const L = this.trLine, lp = L.geometry.attributes.position, lc = L.geometry.attributes.color;
+    const bp = this.reducedMotion ? 0.35 : ((time * this.bpm() / 60) % 1 + 1) % 1, run = Math.min(Lc[NP - 1], 30 * sc), w = 1.1 * sc, live = Math.pow(1 - bp, 0.6);
+    for (let i = 0; i < NP; i++) {
+      const c = P[Math.min(i, n - 1)], d = c.distanceTo(cam), r = Math.max(r0, 0.0008 * d) + 0.006 * sc;
+      K.t.copy(cam).sub(c).multiplyScalar(r / Math.max(1e-4, d));
+      lp.setXYZ(i, c.x + K.t.x, c.y + K.t.y, c.z + K.t.z);
+      const x = (Lc[i] - Lc[10] - bp * run) / w, k = alpha * (0.05 + 0.85 * live * Math.exp(-x * x)) * (0.2 + 0.8 * this.smooth(d, 0.4, 3));
+      lc.setXYZ(i, k, k, k);
+    }
+    lp.needsUpdate = true; lc.needsUpdate = true;
+    L.geometry.setDrawRange(0, NP); L.visible = alpha > 0.003;
+  }
   lineSet(line, n, at, dim) {
     const pos = line.geometry.attributes.position, col = line.geometry.attributes.color, cam = this.camera.position, v = this._trS.v5;
     for (let i = 0; i < n; i++) {
@@ -9670,18 +9766,19 @@ LOGS = [
       // (it leaves from where the eye was at the exit: the figure's travel since then is taken out)
       else C.position.copy(S.v1).sub(a.position).add(tr.rootX).lerp(B.cam, s(q, qc, 0.93));
       C.quaternion.copy(A.quat).slerp(tr.qLevel, s(q, 0.08, 0.22)).slerp(B.quat, s(q, qc, 0.93));
-      // the line: cast from the hands to the mast, then held taut for the whole haul
+      // Phase 38, the tether: thrown from the hands to the mast, then taut from the mast through
+      // the gripping fists. Each palm holds the cable onto itself by how closed that hand is, so
+      // it runs through the fists and an open, reaching hand is clear of it. Behind the rear
+      // hand it hangs in a shallow curve to a point on the hip.
       const cast = s(q, 0.02, 0.12), fade = 1 - s(q, 0.90, 0.98);
       const from = S.v2;
       if (this.rig && this.rig.handL && this.rig.handR) { this.rig.handL.getWorldPosition(from); this.rig.handR.getWorldPosition(S.v3); from.lerp(S.v3, 0.5); }
       else from.copy(a.position);
-      // Phase 27: during the haul the line runs mast -> front palm -> rear palm -> a slack end at
-      // the hip. Each palm pulls the line onto itself by how closed that hand is, so it passes
-      // through the fists and an open, reaching hand just slides along it.
       const hwL = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
-      const n = 40; lineN = n;
+      const n = this.CABLE_N, P = this.cablePts; lineN = n;
+      const G = tr.hl || (tr.hl = { a: new T.Vector3(), b: new T.Vector3(), t: new T.Vector3(), d: new T.Vector3(), a0: new T.Vector3(), b0: new T.Vector3(), c: new T.Vector3(), e: new T.Vector3() });
+      G.a0.copy(from); G.b0.copy(from); G.t.copy(from);
       if (hwL > 0.001 && this.rig && this.rig.handL && this.rig.handR && this.curl) {
-        const G = tr.hl || (tr.hl = { a: new T.Vector3(), b: new T.Vector3(), t: new T.Vector3(), d: new T.Vector3(), a0: new T.Vector3(), b0: new T.Vector3() });
         const pa = this.palmAt('L', G.a), pb = this.palmAt('R', G.b);
         let ca = this.curl.L, cb = this.curl.R;
         G.d.copy(tr.mast).sub(from).normalize();
@@ -9690,14 +9787,22 @@ LOGS = [
         G.t.set(-0.22 * sc, -0.42 * sc, 0.12 * sc * (this._astroFrontSign || 1)).applyQuaternion(a.quaternion).add(a.position).lerp(from, 1 - hwL);
         const onSeg = (p, u, v, o) => { const uv = S.v3.copy(v).sub(u), k = Math.max(0, Math.min(1, S.v4.copy(p).sub(u).dot(uv) / Math.max(1e-6, uv.lengthSq()))); return o.copy(u).addScaledVector(uv, k); };
         const kA = Math.min(1, ca / 0.6) * hwL, kB = Math.min(1, cb / 0.6) * hwL;
-        onSeg(A1, G.t, tr.mast, G.a0).lerp(A1, kA);
-        onSeg(B1, G.t, G.a0, G.b0).lerp(B1, kB);
-        this.lineSet(L, n, (i, o) => {
-          if (i < 4) return o.copy(G.t).lerp(G.b0, i / 4);
-          if (i < 10) return o.copy(G.b0).lerp(G.a0, (i - 4) / 6);
-          return o.copy(G.a0).lerp(tr.mast, cast * (i - 10) / (n - 11));
-        }, fade * s(q, 0.01, 0.04));
-      } else this.lineSet(L, n, (i, o) => o.copy(from).lerp(tr.mast, cast * i / (n - 1)), fade * s(q, 0.01, 0.04));
+        // the rear end of the taut part: where the cable leaves the lower hand's reach, on the line
+        // from the mast through the chest point
+        G.e.copy(G.t).lerp(from, 0.35);
+        onSeg(A1, G.e, tr.mast, G.a0).lerp(A1, kA);
+        onSeg(B1, G.e, G.a0, G.b0).lerp(B1, kB);
+      }
+      // slack: a quadratic curve from the hip to the rear contact, sagging a little; it swings
+      // slightly with the pulls (from progress)
+      G.c.copy(G.t).lerp(G.b0, 0.5); G.c.y -= (0.10 + 0.03 * Math.sin(Math.PI * 6 * (tr.haulS || 0))) * sc * hwL;
+      for (let i = 0; i < n; i++) {
+        const o = P[i];
+        if (i < 10) { const u = i / 10, iu = 1 - u; o.set(iu * iu * G.t.x + 2 * iu * u * G.c.x + u * u * G.b0.x, iu * iu * G.t.y + 2 * iu * u * G.c.y + u * u * G.b0.y, iu * iu * G.t.z + 2 * iu * u * G.c.z + u * u * G.b0.z); }
+        else if (i < 18) o.copy(G.b0).lerp(G.a0, (i - 10) / 8);
+        else { const u = (i - 18) / (n - 19); o.copy(G.a0).lerp(tr.mast, cast * u * u * (0.35 + 0.65 * u)); }      // rings crowd toward the hands
+      }
+      this.cableSet(n, fade * s(q, 0.01, 0.04), sc, time, 1);
       this.trPlat = s(q, 0.0, 0.12);                           // the platform is there to be aimed at
     } else if (tr.k === 6) {
       // rigid lock to the figure; the offset is in world axes and scales with the figure
@@ -9737,6 +9842,7 @@ LOGS = [
       tr.wash = Math.max(0, 1 - Math.abs(wr - dc) / 10) * on;
     }
     if (!lineN) L.visible = false;
+    if (this.cable && tr.k !== 5) { this.cable.visible = false; this.cableClip.visible = false; }
     if (tr.k !== 4) this.trRings.forEach(r => { r.visible = false; });
     if (tr.k !== 3) this.trTunnel.visible = false;
     if (tr.k !== 4 && this.gaitT && this.gaitT.on) { this.gaitT.on = false; this.gaitT.objs.forEach(o => { o.visible = false; }); }
@@ -9792,7 +9898,7 @@ LOGS = [
         // let go over the first 0.1 of its reach, reach open, close over the last 0.15 of the reach,
         // so it is already a fist when its pull starts and the line is never in neither hand.
         const ph = ((3 * (tr.haulS || 0)) % 1 + 1) % 1, sm3 = x => x * x * (3 - 2 * x);
-        const cyc = p => { if (p < 0.5) return 1; const ru = (p - 0.5) / 0.5; return ru < 0.1 ? 1 - sm3(ru / 0.1) : (ru > 0.85 ? sm3((ru - 0.85) / 0.15) : 0); };
+        const cyc = p => { if (p < 0.65) return 1; const ru = (p - 0.65) / 0.35; return ru < 0.14 ? 1 - sm3(ru / 0.14) : (ru > 0.8 ? sm3((ru - 0.8) / 0.2) : 0); };
         tr.curlL = hw * (0.05 + 0.95 * cyc(ph)); tr.curlR = hw * (0.05 + 0.95 * cyc((ph + 0.5) % 1));
       } else { tr.curlL = 0; tr.curlR = 0;
       }
