@@ -4222,7 +4222,7 @@ class Component {
   // Puts a wrist on a point: the forearm and upper arm are turned toward it in turn (a few
   // passes), then blended in at weight w over the pose that was already written. Returns how
   // far the wrist still is from the point, in world units.
-  reachArm(side, target, w) {
+  reachArm(side, target, w, pole) {
     if (w <= 0.001 || !this.rig) return 0;
     const T = window.THREE, R = this.rig, up = R['upperArm' + side], fo = R['foreArm' + side], ha = R['hand' + side];
     const K = this._rk || (this._rk = { a: new T.Vector3(), b: new T.Vector3(), c: new T.Vector3(), q: new T.Quaternion(), pw: new T.Quaternion(), u0: new T.Quaternion(), f0: new T.Quaternion() });
@@ -4235,6 +4235,18 @@ class Component {
       // local' = parentWorld^-1 * turn * parentWorld * local
       bone.quaternion.premultiply(K.pw).premultiply(K.q).premultiply(K.pw.invert());
       bone.updateMatrixWorld(true);
+    }
+    if (pole) {
+      // swivel about the shoulder-to-wrist line until the elbow points along `pole` (the wrist stays put)
+      up.getWorldPosition(K.a); const ax = ha.getWorldPosition(K.b).sub(K.a).normalize();
+      const e = fo.getWorldPosition(K.c).sub(K.a); e.addScaledVector(ax, -e.dot(ax));
+      const pp = (K.p || (K.p = new T.Vector3())).copy(pole); pp.addScaledVector(ax, -pp.dot(ax));
+      if (e.lengthSq() > 1e-8 && pp.lengthSq() > 1e-8) {
+        e.normalize(); pp.normalize();
+        const ang = Math.atan2((K.x || (K.x = new T.Vector3())).copy(e).cross(pp).dot(ax), e.dot(pp));
+        K.q.setFromAxisAngle(ax, ang); up.parent.getWorldQuaternion(K.pw);
+        up.quaternion.premultiply(K.pw).premultiply(K.q).premultiply(K.pw.invert()); up.updateMatrixWorld(true);
+      }
     }
     const miss = ha.getWorldPosition(K.b).distanceTo(target);
     if (w < 0.999) { K.q.copy(up.quaternion); up.quaternion.copy(K.u0).slerp(K.q, w); K.q.copy(fo.quaternion); fo.quaternion.copy(K.f0).slerp(K.q, w); up.updateMatrixWorld(true); }
@@ -4297,14 +4309,16 @@ class Component {
         this.rig.head.getWorldPosition(H.e); H.e.y += 0.11 * sc;
         H.f.copy(tr.mast).sub(H.e).normalize(); H.r.set(0, 1, 0).cross(H.f).normalize().multiplyScalar(-1); H.u.copy(H.f).cross(H.r).normalize().multiplyScalar(-1);
         if (H.u.y < 0) { H.u.multiplyScalar(-1); }
-        H.n.copy(H.e).addScaledVector(H.u, -0.33 * sc).addScaledVector(H.f, 0.30 * sc);
+        H.n.copy(H.e).addScaledVector(H.u, -0.30 * sc);
         H.d.copy(tr.mast).sub(H.n).normalize();
         const c = Math.cos(Math.PI * 6 * (tr.haulS || 0));
         // left hand forward when c = +1 (the same phase the arm pose and the grip use)
-        H.t.copy(H.n).addScaledVector(H.d, (0.24 + 0.19 * c) * sc).addScaledVector(H.r, -0.055 * sc);
-        this.reachArm('L', H.t, hw);
-        H.t.copy(H.n).addScaledVector(H.d, (0.24 - 0.19 * c) * sc).addScaledVector(H.r, 0.055 * sc);
-        this.reachArm('R', H.t, hw);
+        H.t.copy(H.n).addScaledVector(H.d, (0.53 + 0.15 * c) * sc).addScaledVector(H.r, -0.06 * sc);
+        // elbows hang down and a little out, so the forearms rise from the bottom corners of the view
+        const P = H.p || (H.p = new T.Vector3());
+        this.reachArm('L', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, -0.55));
+        H.t.copy(H.n).addScaledVector(H.d, (0.53 - 0.15 * c) * sc).addScaledVector(H.r, 0.06 * sc);
+        this.reachArm('R', H.t, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, 0.55));
       }
     }
     C.L = cl; C.R = cr;

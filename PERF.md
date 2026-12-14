@@ -1108,3 +1108,25 @@ centre line. Transition 4: 589 frames, worst 19.7 ms, no backward camera step, s
 light jump. `input.mjs` and `isolation.mjs` pass.
 
 Revised on request: the raise is 0.65, not 1.0 (frame centres 1.10 above the pivot, camera 1.35). Middle of the backpack about 10% below centre, helmet 5.5%, spine bone 17%. Transition 4 re-run: worst 19.6 ms, no backward step, ratios 1.22 / 1.25, yaw and roll unchanged.
+
+## Phase 27: hauling the line
+
+Each hand's cycle comes from the haul's own progress (three cycles per hand over the six
+pulls, the hands half a cycle apart): fist for the pull, open over the first 0.1 of the
+return, closed again over the last 0.15 of it. Scrubbing backward reverses it.
+
+Both wrists are placed on the line itself by a two-bone reach with an elbow direction (down
+and a little out), so the forearms rise from the bottom of the view. The line is drawn tail →
+rear palm → front palm → mast, each palm point three-fifths of the way from wrist to middle
+knuckle, so it passes through the closed fists rather than a point in front of the camera.
+The same pose and finger cycle run in third person before the helmet entry and after the exit.
+
+Measured in first person at 1280×720 (palm point, % of frame height below centre): reaching
+hand 35%, pulling hand down to 56% (it leaves the bottom edge at the end of a pull); both
+within 2.1% of the horizontal centre. The gloves cover the SCROLL TO PULL prompt's position;
+the prompt is drawn over them and stays readable.
+
+Transition 5: 619 frames, worst 20.5 ms, step ratios 1.31 / 1.30, yaw −1.77° to 0°, roll
+≤ 0.12°; the only backward camera travel is the pull-back after the exit. At quarter speed no
+body, limb or light jump (worst limb step 1.22°/frame). `input.mjs`, `isolation.mjs` pass.
+Not checked by eye in motion; the third-person part of the haul was not inspected in stills.
