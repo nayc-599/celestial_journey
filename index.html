@@ -22,7 +22,7 @@
   window.__webgl = ok;
   if (!ok) return;
   ['./vendor/three.min.js', './vendor/GLTFLoader.js', './vendor/BufferGeometryUtils.js',
-   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js'].forEach(function (u) {
+   './vendor/DRACOLoader.js'].forEach(function (u) {
     var s = document.createElement('script'); s.src = u; s.async = false; document.head.appendChild(s);
   });
 })();
@@ -1364,7 +1364,7 @@ class Component {
     if (T.DRACOLoader) {
       try {
         const draco = new T.DRACOLoader();
-        draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/');
+        draco.setDecoderPath('./vendor/draco/');      // self-hosted: a CDN stall cannot hold up the astronaut
         loader.setDRACOLoader(draco);
         this._draco = draco;
       } catch (e) { console.error('[astronaut] DRACOLoader unavailable:', e); }
@@ -2150,10 +2150,12 @@ class Component {
       const gl = sprite(sigCols[i], 8.6 * (S.r / 2.27)); g.add(gl); g.userData.glow = gl; g.userData.phase = i * 1.3; g.userData.glowR = 8.6 * (S.r / 2.27);
       AG(4).add(g); return g;
     });
+    yield;
     // ── Orbital station: a modular platform giving the hub its sense of scale. Sits upper left,
     // clearly behind the bodies, lit by the key light so it reads as a real object not a cutout.
     {
       // panelled hull plating: seams, ribs and value variation so it never reads as flat plastic
+      yield;
       const hullTex = (() => {
         const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
         const x = c.getContext('2d');
@@ -2205,6 +2207,7 @@ class Component {
         const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
       })();
       // roughness from the same plating: seams and panels rough, metal collars smoother
+      yield;
       const hullRough = (() => {
         const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
         const x = c.getContext('2d');
@@ -2221,6 +2224,7 @@ class Component {
         const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
       })();
       // solar cells: dark amber-brown grid with lighter frame edges
+      yield;
       const cellTex = (() => {
         const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
         const x = c.getContext('2d');
@@ -2469,7 +2473,7 @@ class Component {
       const hx = hc.getContext('2d');
       const H = new Float32Array(S * S);
       const nA = vnoise(), nB = vnoise();
-      for (let y = 0; y < S; y++) { if (!(y & 63)) yield; for (let x = 0; x < S; x++) {
+      for (let y = 0; y < S; y++) { if (!(y & 15)) yield; for (let x = 0; x < S; x++) {
         const u = x / S, v2 = y / S;
         H[y * S + x] = 0.55 * nA(u * seedScale % 1, v2 * seedScale % 1, 0.3)
                      + 0.30 * nB((u * seedScale * 2.3) % 1, (v2 * seedScale * 2.3) % 1, 0.7)
@@ -2483,7 +2487,9 @@ class Component {
         const t = Math.random();
         craters.push({ x: Math.random() * S, y: Math.random() * S, r: (S * 0.012) + Math.pow(t, 3.2) * S * 0.085 });
       }
-      craters.forEach(c => {
+      for (let ci2 = 0; ci2 < craters.length; ci2++) {
+        const c = craters[ci2];
+        if (ci2 && !(ci2 & 3)) yield;
         for (let y = Math.max(0, c.y - c.r * 1.4 | 0); y < Math.min(S, c.y + c.r * 1.4); y++)
           for (let x = Math.max(0, c.x - c.r * 1.4 | 0); x < Math.min(S, c.x + c.r * 1.4); x++) {
             const d = Math.hypot(x - c.x, y - c.y) / c.r;
@@ -2492,11 +2498,12 @@ class Component {
             if (d < 0.82) H[i2] -= 0.34 * (1 - d / 0.82);                       // floor
             else H[i2] += 0.26 * (1 - Math.abs(d - 1.05) / 0.3);                 // raised rim
           }
-      });
+      }
       yield;
       const base = new T.Color(tint);
       const ci = hx.createImageData(S, S);
       for (let i = 0; i < S * S; i++) {
+        if (i && !(i & 16383)) yield;
         const h = Math.max(0, Math.min(1, H[i]));
         const sp = Math.random() < 0.06 ? (Math.random() - 0.5) * 0.16 : 0;      // regolith grain
         const k = 0.55 + h * 0.85 + sp;
@@ -2505,6 +2512,7 @@ class Component {
         ci.data[i * 4 + 2] = Math.min(255, base.b * 255 * k);
         ci.data[i * 4 + 3] = 255;
       }
+      yield;
       hx.putImageData(ci, 0, 0);
 
       yield;
@@ -2512,7 +2520,7 @@ class Component {
       const nc = document.createElement('canvas'); nc.width = nc.height = S;
       const nxx = nc.getContext('2d'), ni = nxx.createImageData(S, S);
       let NVX, NVY, NVZ;
-      for (let y = 0; y < S; y++) { if (!(y & 63)) yield; for (let x = 0; x < S; x++) {
+      for (let y = 0; y < S; y++) { if (!(y & 15)) yield; for (let x = 0; x < S; x++) {
         const gx = H[y * S + ((x + 1) % S)] - H[y * S + ((x - 1 + S) % S)];
         const gy = H[((y + 1) % S) * S + x] - H[((y - 1 + S) % S) * S + x];
         const nvx = -gx * 6, nvy = -gy * 6, inv = 1 / Math.sqrt(nvx * nvx + nvy * nvy + 1);
@@ -2523,6 +2531,7 @@ class Component {
         ni.data[i2 + 2] = (NVZ * 0.5 + 0.5) * 255;
         ni.data[i2 + 3] = 255;
       } }
+      yield;
       nxx.putImageData(ni, 0, 0);
 
       yield;
@@ -2530,11 +2539,13 @@ class Component {
       const rc = document.createElement('canvas'); rc.width = rc.height = S;
       const rxx = rc.getContext('2d'), ri = rxx.createImageData(S, S);
       for (let i = 0; i < S * S; i++) {
+        if (i && !(i & 32767)) yield;
         const h = Math.max(0, Math.min(1, H[i]));
         const r = 255 * (0.78 + h * 0.2);
         ri.data[i * 4] = ri.data[i * 4 + 1] = ri.data[i * 4 + 2] = r;
         ri.data[i * 4 + 3] = 255;
       }
+      yield;
       rxx.putImageData(ri, 0, 0);
       return { map: new T.CanvasTexture(hc), normalMap: new T.CanvasTexture(nc), roughnessMap: new T.CanvasTexture(rc) };
     };
@@ -2720,15 +2731,16 @@ class Component {
       });
       // tread patterning across the walking surface
       yield;
-      for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) {
+      for (let y = 0; y < S; y++) { if (y && !(y & 31)) yield; for (let xx = 0; xx < S; xx++) {
         const t = Math.sin((xx + y) * 0.55), t2 = Math.sin((xx - y) * 0.55);
         H[y * S + xx] += (t > 0.72 || t2 > 0.72) ? 0.07 : 0;
         H[y * S + xx] += (Math.random() - 0.5) * 0.035;             // fine grain
-      }
+      } }
       // scuffing concentrated at the rim and around where the modules sit
       const hot = [[S / 2 + 90, S / 2 - 20], [S / 2 - 70, S / 2 + 80]];
       yield;
       for (let i = 0; i < 420; i++) {
+        if (i && !(i % 30)) yield;
         const edge = Math.random() < 0.62;
         let px, py;
         if (edge) { const an = Math.random() * 6.28, rr = (0.62 + Math.random() * 0.42) * S * 0.5;
@@ -2749,7 +2761,7 @@ class Component {
       const nc = mk(), nx = nc.getContext('2d'), ni = nx.createImageData(S, S);
       const rc = mk(), rx = rc.getContext('2d'), ri = rx.createImageData(S, S);
       yield;
-      for (let y = 0; y < S; y++) { if (y === 170 || y === 340) yield; for (let xx = 0; xx < S; xx++) {
+      for (let y = 0; y < S; y++) { if (y && !(y & 15)) yield; for (let xx = 0; xx < S; xx++) {
         const i = y * S + xx, h = H[i], w = wear[i];
         const v = 178 + (h - 0.5) * 210 - w * 34;
         ci.data[i * 4] = Math.max(0, Math.min(255, v + 8));
@@ -2769,7 +2781,7 @@ class Component {
         ri.data[i * 4 + 3] = 255;
       } }
       yield;
-      cx.putImageData(ci, 0, 0); yield; nx.putImageData(ni, 0, 0); rx.putImageData(ri, 0, 0); yield;
+      cx.putImageData(ci, 0, 0); yield; nx.putImageData(ni, 0, 0); yield; rx.putImageData(ri, 0, 0); yield;
       return { map: new T.CanvasTexture(cc), normalMap: new T.CanvasTexture(nc), roughnessMap: new T.CanvasTexture(rc) };
     })();
 
@@ -2910,7 +2922,9 @@ class Component {
       const perp = new T.Vector3(0, 1, 0).cross(dir).normalize();
       // deck 3 is solved against the camera's own forward axis so the ringed planet sits behind
       // and beyond it at ~118 units — far enough to read as a distant presence, not a backdrop
-      const lay = [[0, 0, 0], [46, 27, 7], [-40, 16, 31]];   // [across, up, onward]
+      // (the two outer decks sit 30% closer in than first laid out, so the resting shot can come
+      // close enough for the astronaut to read while all three stay in frame)
+      const lay = [[0, 0, 0], [32, 19, 5], [-28, 11, 22]];   // [across, up, onward]
       ISL.forEach((S, i) => {
         const L = lay[i];
         S.off.copy(perp).multiplyScalar(L[0])
@@ -3467,18 +3481,25 @@ class Component {
   // default (used to predict the rest); otherwise the 0.9 s ease toward the focused shot.
   nebShot(i, cam, look) {
     const M = this.islands[0].home, tanH = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
-    let D = 90;
-    for (let k = 1; k < 3; k++) {
-      const H = this.islands[k].home;
-      D = Math.max(D, (Math.abs(H.x - M.x) + 20) / (0.8 * tanH) - (M.z - H.z));
+    // The closest distance at which all three decks (and the label column over each) sit inside
+    // the clear part of the frame: on a wide screen that is right of the copy block and left of
+    // the logbook rail, so the shot is offset sideways (ox) rather than centred on the main deck.
+    const wide = this.camera.aspect > 1.3, NL = wide ? -0.36 : -0.8, NR = wide ? 0.76 : 0.8;
+    let D = 40, ox = 0;
+    for (; D < 190; D += 1) {
+      let lo = -1e9, hi = 1e9;
+      for (let k = 0; k < 3; k++) {
+        const H = this.islands[k].home, hw = this.islands[k].size * 3.6 + 1, w = (D + M.z - H.z) * tanH, dx = H.x - M.x;
+        lo = Math.max(lo, dx + hw - NR * w); hi = Math.min(hi, dx - hw - NL * w);
+      }
+      if (lo <= hi) { ox = (lo + hi) / 2; break; }
     }
-    D = Math.min(D, 190);
     if (i > 0) {
       const H = this.islands[i].home, I = this.islands[i], d = Math.max(46, D * 0.5);
       const cx = H.x + (I.size * 0.55 + 3.2) * 0.6;
       cam.set(cx, H.y + d * 0.2 + 3, H.z + d); look.set(cx, H.y + d * 0.09 + 4, H.z);
     } else {
-      cam.set(M.x, M.y + D * 0.15, M.z + D); look.set(M.x, M.y + D * 0.085, M.z);
+      cam.set(M.x + ox, M.y + D * 0.15, M.z + D); look.set(M.x + ox, M.y + D * 0.11, M.z);
     }
   }
   nebView(now, time) {
@@ -4746,7 +4767,7 @@ class Component {
       !this._astroBusy && now - (this._lastActivity || 0) > 1500;
     if (calmShot && (this._calmFlip = !this._calmFlip)) return;
     const rawMs = now - (this.lastFrame || now);
-    const dt = Math.min(0.05, rawMs / 1000); this.lastFrame = now;
+    const dt = Math.min(0.05, rawMs / 1000); this.lastFrame = now; this._lastDt = rawMs / 1000;
     if (!calmShot && rawMs > 0) this.adaptQuality(rawMs, now);
     const T = window.THREE, time = (now - this.t0) / 1000;
     if (this.introActive) { this.introFrame(time, dt); this.renderer.render(this.scene, this.camera); return; }
@@ -4772,7 +4793,9 @@ class Component {
       this._homeU.uHome.value = this.smooth(alt, 8, 30);
     }
     // warm the acts ahead while the visitor is reading this one
-    if (!this._ahead && !this.nav && !this.jumping && !this.tr) this.buildAhead();
+    // (not until the launch has been over for 2 s: its settle and the first reveal come first)
+    if (this.introActive) this._calmFrom = 0; else if (!this._calmFrom) this._calmFrom = now;
+    if (!this._ahead && !this.nav && !this.jumping && !this.tr && this._calmFrom && now - this._calmFrom > 2000) this.buildAhead();
     // the act ahead is prepared while the visitor rests in the one before it
     if (this.act === 3 && !this.nav && !this.jumping && !this.tr && !this._bodyQueued) this.upgradeBodyTex();
     // intensity arc: sparse (act 1-2) -> build (3-5) -> peak (6-7) -> release (8)
@@ -5518,8 +5541,13 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       // never during a transition: a single shader compile can outlast a frame
       if (this.nav || this.jumping || this.tr) { this._jobTimer = setTimeout(() => { this._jobTimer = 0; this.pumpJobs(); }, 250); return; }
       const idle = deadline && deadline.timeRemaining ? deadline.timeRemaining() : 0;
-      const end = performance.now() + Math.max(4, Math.min(10, idle));
-      while (this.jobs.length && performance.now() < end) {
+      // budget follows the idle time actually on offer; with none (the callback fired on its
+      // timeout) or after a long frame, exactly one step runs so a slow machine is never pushed over
+      const tight = idle < 2 || (this._lastDt || 0) > 0.021;
+      const end = performance.now() + (tight ? 0 : Math.min(8, idle - 1));
+      let first = true;
+      while (this.jobs.length && (first || performance.now() < end)) {
+        first = false;
         let done = false;
         try { done = this.jobs[0].next().done; } catch (e) { console.error('[job]', e); done = true; }
         if (done) this.jobs.shift();

@@ -90,6 +90,10 @@ for (const [act, name] of ACTS) {
   } else {
     S = saved.acts[name];
     await page.evaluate(st => { window.__ast.freeze(); window.__ast.apply(st); }, S.state);
+    // REF_BG=<p>: render with the background and fog colour of journey position p. The Phase 0
+    // Projects references were taken with the frame loop already frozen in Experience, so they
+    // carry Experience's backdrop (p = 0.433); this reproduces that to isolate the rocks.
+    if (process.env.REF_BG && name === 'projects') await page.evaluate(p => { const c = window.__cj, T = THREE; const bg = new T.Color(0x140a24).lerp(new T.Color(0x0e1030), c.smooth(p, 0.25, 0.62)); c.renderer.setClearColor(bg, 1); c.scene.fog.color.copy(bg); }, +process.env.REF_BG);
     const lightsNow = await page.evaluate(() => window.__ast.lights());
     fs.writeFileSync(path.join(outDir, `${name}-lights.json`), JSON.stringify({ reference: S.lights, now: lightsNow }, null, 1));
   }

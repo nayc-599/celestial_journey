@@ -469,8 +469,8 @@ planetoid in transition 2 (set by the Cluster resting camera) and the main deck 
 mean difference 0.0004 to 0.31 levels of 255, at most 0.08% of pixels off by more than 8.
 Projects, 9 views: mean 3.8 to 4.0 levels, at most 0.005% of pixels off by more than 8. The
 Projects difference is a uniform shift of the whole frame (about −2 red, +2 green, +4 blue),
-background included; the lit faces of the rocks differ by 1.9 levels. I did not trace which
-change tinted the Projects backdrop.
+background included; the lit faces of the rocks differ by 1.9 levels. (Cause found afterwards:
+see "Carried over from Phase 11" below. The reference shots were wrong, not the site.)
 
 **Act isolation** (`isolation.mjs`): forward through all seven acts (with hover and both
 focused stations in Skills), backward to Origin, then ten logbook jumps. At all 27 rests,
@@ -487,3 +487,39 @@ with a closed browser connection, once with "the page did not paint any content"
 
 **Webcam, three ways:** see Phase 10. Accepted (with Chrome's fake camera), denied and no
 camera all behave as specified. A real person in front of a real camera has not been tried.
+
+## Carried over from Phase 11
+
+**Skills framing.** The resting shot now solves for the closest camera at which all three decks
+and their label columns sit inside the clear part of the frame (right of the copy block, left of
+the logbook rail), and offsets sideways instead of centring on the main deck. Camera-only
+reframing reached about 4%, so the two outer decks were also moved 30% closer to the main deck
+(`lay` from `[46,27,7] / [-40,16,31]` to `[32,19,5] / [-28,11,22]`, across/up/onward). That is
+a layout change, not just a camera change. Result at 1600×900: astronaut about 6.5% of frame
+height (was 3%), camera 77 units from the main deck (was 90), all three stations and labels in
+frame. Transition 5 against the new rest: yaw −1.78..0°, roll 0.12° max, no backward step.
+Transition 6: yaw 0..0.06°, roll 0, main deck clearance 1.82×, ringed planet 4.11×.
+`input.mjs` and `isolation.mjs` pass.
+
+**Draco decoder self-hosted.** `vendor/DRACOLoader.js` and `vendor/draco/` (three r128 build:
+195 KB wasm plus a 54 KB wrapper; the 548 KB plain-JS decoder is only fetched by a browser
+without WebAssembly). A page load now requests the decoder from the site's own
+origin only; nothing is fetched from jsDelivr before the visitor opts in to the webcam.
+
+**Origin background builds.** Three changes: the long build steps are split further (asteroid
+rock textures, Skills deck maps, the Projects station textures); the job pump no longer has a
+4 ms floor and runs exactly one step when the browser offers no idle time or the last frame
+ran over 21 ms; and building ahead waits until the launch has been over for 2 s. Sitting at
+Origin under the 4× CPU throttle while every later act builds (`bgbuild.mjs`): worst frame
+26.9 ms, none over 33 ms (was three of 34 to 44 ms). Full 4× run (`after-cpu4x`): worst rest
+frame 25.1 ms (Origin), worst transition frame 26.2 ms, nothing over 33 ms.
+
+**Projects colour shift.** Not a change in the site. The Phase 0 Projects reference shots
+were taken with the frame loop already frozen in Experience, so they carry Experience's
+backdrop and fog colour (the backdrop is a function of journey position). Rendering Projects
+with the backdrop of position 0.433 (`REF_BG=0.433 node perf/tools/asteroids.mjs compare`)
+matches all nine views to a mean of 0.012 to 0.32 levels, at most 0.012% of pixels off by more
+than 8. Background, ambient and key light are identical whether Projects is reached by scroll
+or by jump. The grade in Phase 16 starts from a known state.
+
+**Amber.** Kept on the Origin star, the About Me constellation and the cluster's gold stars.

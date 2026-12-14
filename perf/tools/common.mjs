@@ -35,7 +35,7 @@ export const SEED_SCRIPT = `(() => {
     set(v) { seed(0x51ed270b); Object.defineProperty(this, 'asteroids', { value: v, writable: true, configurable: true, enumerable: true }); } });
 })();`;
 
-export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0 } = {}) {
+export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0, init = '' } = {}) {
   const { srv, url } = await serve();
   const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
   if (uncapped) args.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
@@ -43,6 +43,7 @@ export async function open({ uncapped = false, width = 1440, height = 900, dpr =
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   page.on('pageerror', e => console.log('[pageerror]', e.message));
   if (seed) await page.addInitScript(SEED_SCRIPT);
+  if (init) await page.addInitScript(init);
   const cdp = await page.context().newCDPSession(page);
   if (throttle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.goto(`${url}/index.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
