@@ -746,6 +746,12 @@ class Component {
     };
     document.addEventListener('visibilitychange', this.onVis);
     this.clockTimer = setInterval(() => this.updateClock(), 1000); this.updateClock();
+    // the beat poses live in POSES by name, beside the per-act ones
+    { const K = this.HAUL;
+      Object.assign(this.POSES, this.BEATS, { TRANSIT: this.TRANSIT, HAUL: {
+        upperArmL: { x: K.tw, y: -(K.sw + K.swA), z: K.up + K.upA }, upperArmR: { x: -K.tw, y: K.sw - K.swA, z: K.up - K.upA },
+        foreArmL: { x: 0, y: -(K.el - K.elA), z: 0 }, foreArmR: { x: 0, y: K.el + K.elA, z: 0 },
+        handL: { x: 0, y: 0, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.10, y: 0, z: 0 } } }); }
     this.waitForThree();
   }
 
@@ -3487,7 +3493,206 @@ class Component {
   // differently from a root-level one), then layers a small continuous per-bone sine drift on
   // top so the figure is never fully still — this runs unconditionally every frame regardless of
   // panelOpen, so the drift never stops. Falls back to the procedural rig if no skeleton resolved.
+  // ───────────────────────────── Layered pose system ─────────────────────────────
+  // Every frame, in this order: (1) a base target for the act, blended through TRANSIT while
+  // travelling, (2) the transition's beat poses, (3) a spring per bone toward that target, with
+  // the chains started slightly apart, (4) inertia from the root's acceleration, (5) idle life
+  // (breathing and drift), (6) an additive head-and-neck look-at, then a clamp to each bone's
+  // working range. The springs and idle run on the clock; the targets follow scroll.
+  // Offsets are radians from the bind pose, same convention as POSES. Measured on the rig:
+  // on hips, spine, neck and head +X pitches forward, +Y turns toward the figure's left,
+  // +Z leans toward its right.
+  CHAIN = { hips: 0, spine: 0, neck: 0, head: 0, shoulderL: 1, shoulderR: 1, upperArmL: 1, upperArmR: 1, thighL: 1, thighR: 1,
+            foreArmL: 2, foreArmR: 2, shinL: 2, shinR: 2, handL: 3, handR: 3, footL: 3, footR: 3 };
+  CHAIN_DELAY = [0, 0.06, 0.12, 0.18];               // seconds: torso, shoulders and hips, forearms and shins, hands and feet
+  CHAIN_SPRING = [[1, 4], [0.8, 5], [0.65, 6], [0.65, 6]];   // [damping ratio, natural frequency]
+  // Working range of each posed bone, [min, max] per axis. ASTRONAUT_RIG.md was not available,
+  // so these are the envelope of every authored pose plus a margin, and stop short of the
+  // angles where the suit visibly folds through itself. The elbow and knee ranges end short
+  // of straight, which is what keeps a small fold in them.
+  RANGE = {
+    hips: [[-0.4, 0.4], [-0.4, 0.4], [-0.3, 0.3]], spine: [[-0.4, 0.45], [-0.5, 0.5], [-0.35, 0.35]],
+    neck: [[-0.4, 0.5], [-0.5, 0.5], [-0.3, 0.3]], head: [[-0.45, 0.5], [-0.6, 0.6], [-0.3, 0.3]],
+    shoulderL: [[-0.35, 0.35], [-0.35, 0.35], [-0.35, 0.35]], shoulderR: [[-0.35, 0.35], [-0.35, 0.35], [-0.35, 0.35]],
+    upperArmL: [[-0.6, 0.6], [-1.75, 0.8], [-1.45, 0.75]], upperArmR: [[-0.6, 0.6], [-0.8, 1.75], [-1.45, 0.75]],
+    foreArmL: [[-0.4, 0.4], [-2.0, -0.08], [-0.3, 0.3]], foreArmR: [[-0.4, 0.4], [0.08, 2.0], [-0.3, 0.3]],
+    handL: [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]], handR: [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]],
+    thighL: [[-0.7, 0.7], [-0.4, 0.4], [-0.5, 1.3]], thighR: [[-0.7, 0.7], [-0.4, 0.4], [-0.5, 1.3]],
+    shinL: [[-0.3, 0.3], [-0.4, 0.4], [-1.7, -0.06]], shinR: [[-0.3, 0.3], [-0.4, 0.4], [-1.7, -0.06]],
+    footL: [[-0.5, 0.6], [-0.3, 0.3], [-0.3, 0.3]], footR: [[-0.5, 0.6], [-0.3, 0.3], [-0.3, 0.3]]
+  };
+
+  // (1) and (2): where the pose is heading this frame
+  poseTarget(time) {
+    if (this.tr) return this.trPose(this.tr);
+    const S = this._ps, out = S.tgt, P = this.POSES[this.act] || {}, slots = S.slots;
+    for (let i = 0; i < slots.length; i++) {
+      const k = slots[i], a = P[k], o = out[k] || (out[k] = { x: 0, y: 0, z: 0 });
+      o.x = a ? a.x : 0; o.y = a ? a.y : 0; o.z = a ? a.z : 0;
+    }
+    const mix = (Q, w) => { if (w <= 0.0005 || !Q) return; for (const k in Q) { const o = out[k], t = Q[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
+    // logbook jumps and the long keyboard sweeps pass through the shared transit pose
+    const moving = (this.nav || this.jumping) ? 1 : 0;
+    S.transit += (moving - S.transit) * 0.07;
+    mix(this.TRANSIT, S.transit * 0.85);
+    // __poseDebug('GRAB') and friends: hold one beat pose for inspection
+    if (this._beatDebug && this.POSES[this._beatDebug]) mix(this.POSES[this._beatDebug], 1);
+    // the visitor's own arms, when they have opted in to the webcam mirror
+    if (this.mirrorPose && this.mirrorPose.w > 0.001) mix(this.mirrorPose.pose, this.mirrorPose.w);
+    return out;
+  }
+
+  // (6) what the head turns toward, or null for "the way it is going"
+  lookTarget(now) {
+    const tr = this.tr;
+    if (tr) {
+      if (tr.k === 2) return this.camera.position;
+      if (tr.k === 5 && tr.q > 0.2 && tr.q < 0.7) return null;
+      return tr.q > 0.9 || tr.q < 0.04 ? this.camera.position : null;
+    }
+    if (this.nav || this.jumping) return null;
+    if (this.act === 1 || this.act === 6) return this.camera.position;
+    if (this.act === 4 && this.hoverProj >= 0 && this.signals && this.signals[this.hoverProj]) return this.signals[this.hoverProj].position;
+    if (this.act === 5 && this.islands) {
+      const f = this.nebFocus !== undefined ? this.nebFocus : Math.min(2, (this.nebSub || 0) + 1);
+      const I = this.islands[this.nebHover >= 0 ? this.nebHover : f];
+      if (I) return I.grp.position;
+    }
+    // just arrived: hold the visitor's eye for a few seconds, then look where it is going
+    if (this.act >= 2 && now - (this._arrT || 0) < 3500) return this.camera.position;
+    return null;
+  }
+
   applyRigPose(time) {
+    // window.__boneTool() sets this while its panel is open, so its sliders are not overwritten
+    if (this._boneToolFreeze) return;
+    const T = window.THREE;
+    if (!this.rig) { this.applyProceduralPose(time); return; }
+    // The launch hand-off and the Origin <-> Observer traverse keep their original blend, and so
+    // does the platform hop, which carries its own phased pose.
+    const legacy = !this.tr && ((this.nav && this.act <= 1 && (this._fromAct === undefined || this._fromAct <= 1)) ||
+      (this.act === 5 && (this.nebHop || this._nebLandT0)));
+    if (legacy) { if (this._ps) this._ps.init = false; this.applyRigPoseLegacy(time); return; }
+    this._poseActFor = -1;                           // so the legacy blend always starts from the live pose
+    const now = performance.now();
+    let S = this._ps;
+    if (!S) {
+      const slots = Object.keys(this.rig), n = slots.length;
+      // a stable pseudo-random number per bone and channel: no two bones (and never a left and
+      // its right) share a phase
+      const h = (i, c) => { const x = Math.sin(i * 127.1 + c * 311.7 + 17.3) * 43758.5453; return x - Math.floor(x); };
+      S = this._ps = { slots: slots, n: n, x: new Float32Array(n * 3), v: new Float32Array(n * 3), tgt: {}, hist: [], hi: 0, init: false, transit: 0,
+        chain: slots.map(k => this.CHAIN[k] || 0),
+        amp: slots.map((k, i) => (this.CHAIN[k] === 0 ? 0.015 : 0.02) + h(i, 1) * (this.CHAIN[k] === 0 ? 0.01 : 0.02)),
+        f1: slots.map((k, i) => 0.13 * (0.8 + 0.45 * h(i, 2))), f2: slots.map((k, i) => 0.31 * (0.8 + 0.45 * h(i, 3))),
+        p1: slots.map((k, i) => h(i, 4) * Math.PI * 2), p2: slots.map((k, i) => h(i, 5) * Math.PI * 2),
+        look: { yaw: 0, pitch: 0, vy: 0, vp: 0, w: 0 }, glanceAt: now + 5000, glance: null,
+        pos: new T.Vector3(), vel: new T.Vector3(), acc: new T.Vector3(), in: new T.Vector3(), tmp: new T.Vector3(), tq: new T.Quaternion(), e: new T.Euler(), q: new T.Quaternion(), t: now };
+      for (let i = 0; i < 32; i++) S.hist.push({ t: -1, a: new Float32Array(n * 3) });
+    }
+    const slots = S.slots, n = S.n, e = S.e, q = S.q;
+    const dt = Math.max(0.001, Math.min(0.05, (now - S.t) / 1000)); S.t = now;
+    if (!S.init) {
+      // pick up exactly where the bones are (after the launch, a hop or the old blend)
+      for (let i = 0; i < n; i++) {
+        const b = this.rig[slots[i]];
+        q.copy(b.userData.restQ).invert().multiply(b.quaternion); e.setFromQuaternion(q, 'XYZ');
+        S.x[i * 3] = e.x; S.x[i * 3 + 1] = e.y; S.x[i * 3 + 2] = e.z;
+        S.v[i * 3] = S.v[i * 3 + 1] = S.v[i * 3 + 2] = 0;
+      }
+      S.hist.forEach(H => { H.t = -1; });
+      S.pos.copy(this.astro.position); S.vel.set(0, 0, 0); S.acc.set(0, 0, 0); S.in.set(0, 0, 0);
+      S.init = true; S.fresh = true;
+    }
+    // (1)(2) target, recorded so each chain can read it a little late
+    const tgt = this.poseTarget(time);
+    const H = S.hist[S.hi = (S.hi + 1) % S.hist.length]; H.t = now;
+    for (let i = 0; i < n; i++) { const o = tgt[slots[i]]; H.a[i * 3] = o.x; H.a[i * 3 + 1] = o.y; H.a[i * 3 + 2] = o.z; }
+    if (S.fresh) { S.fresh = false; S.hist.forEach(G => { G.t = now; G.a.set(H.a); }); }
+    const sample = delay => {                         // newest record at least `delay` old
+      const want = now - delay * 1000; let best = H, bt = -1;
+      for (let j = 0; j < S.hist.length; j++) { const G = S.hist[j]; if (G.t >= 0 && G.t <= want && G.t > bt) { bt = G.t; best = G; } }
+      return best;
+    };
+    // scrubbing: stiffer, and the chains closer together, so the figure never trails the scroll
+    const scrub = this.tr ? (this.tr.auto ? 2 : 3) : 1;
+    const late = [sample(0), sample(this.CHAIN_DELAY[1] / scrub), sample(this.CHAIN_DELAY[2] / scrub), sample(this.CHAIN_DELAY[3] / scrub)];
+    // (3) springs
+    let steps = Math.ceil(dt / 0.009); const hstep = dt / steps;
+    for (let i = 0; i < n; i++) {
+      const c = S.chain[i], sp = this.CHAIN_SPRING[c], w = sp[1] * scrub, z2 = 2 * sp[0] * w, w2 = w * w, a = late[c].a;
+      for (let k = 0; k < 3; k++) {
+        const j = i * 3 + k; let x = S.x[j], v = S.v[j]; const t = a[j];
+        for (let s = 0; s < steps; s++) { v += (-z2 * v - w2 * (x - t)) * hstep; x += v * hstep; }
+        S.x[j] = x; S.v[j] = v;
+      }
+    }
+    // (4) inertia: the root's acceleration, seen from the figure, pushes the limbs the other way
+    const sc = this.astro.scale.x || 1;
+    S.tmp.copy(this.astro.position).sub(S.pos).multiplyScalar(1 / dt); S.pos.copy(this.astro.position);
+    if (S.tmp.lengthSq() > 250 * 250 * sc * sc) { S.vel.set(0, 0, 0); S.acc.set(0, 0, 0); }      // a cut, not a move
+    else {
+      const ax = (S.tmp.x - S.vel.x) / dt, ay = (S.tmp.y - S.vel.y) / dt, az = (S.tmp.z - S.vel.z) / dt;
+      S.vel.copy(S.tmp);
+      const kf = Math.min(1, dt / 0.22);
+      S.acc.x += (ax - S.acc.x) * kf; S.acc.y += (ay - S.acc.y) * kf; S.acc.z += (az - S.acc.z) * kf;
+    }
+    S.tq.copy(this.astro.quaternion).invert();
+    S.tmp.copy(S.acc).applyQuaternion(S.tq).multiplyScalar(0.012 / sc);
+    const cl = v => v > 0.12 ? 0.12 : (v < -0.12 ? -0.12 : v);
+    const IN = S.in; IN.set(cl(S.tmp.x), cl(S.tmp.y), cl(S.tmp.z));
+    // (5) idle life
+    const TAU = Math.PI * 2, quiet = this.act === 6 && !this.tr ? 0.6 : 1;
+    const breath = this.reducedMotion ? 0 : 0.02 * Math.sin(TAU * 0.22 * time);
+    // (6) look-at, spring-smoothed and clamped
+    const L = S.look, lt = this.lookTarget(now);
+    let wy = 0, wp = 0;
+    if (lt && this.rig.head) {
+      this.rig.head.getWorldPosition(S.tmp); S.tmp.subVectors(lt, S.tmp).applyQuaternion(S.tq);
+      const yaw = Math.atan2(S.tmp.x, S.tmp.z), pitch = -Math.atan2(S.tmp.y, Math.hypot(S.tmp.x, S.tmp.z));
+      const behind = 1 - this.smooth(Math.abs(yaw), 1.7, 2.4);          // never strain round at something behind
+      wy = Math.max(-0.35, Math.min(0.35, yaw)) * behind; wp = Math.max(-0.25, Math.min(0.25, pitch)) * behind;
+    }
+    // a brief glance away and back every 4 to 8 s at rest, so it never stares
+    if (!this.tr && !this.nav && !this.jumping && !this.reducedMotion) {
+      if (!S.glance && now > S.glanceAt) S.glance = { t0: now, dur: 1100 + Math.random() * 500, yaw: (Math.random() < 0.5 ? -1 : 1) * (0.14 + Math.random() * 0.14), pitch: (Math.random() - 0.5) * 0.16 };
+      if (S.glance) {
+        const g = (now - S.glance.t0) / S.glance.dur;
+        if (g >= 1) { S.glance = null; S.glanceAt = now + 4000 + Math.random() * 4000; }
+        else { const b = Math.sin(Math.PI * g); wy += S.glance.yaw * b * b; wp += S.glance.pitch * b * b; }
+      }
+    } else { S.glance = null; if (S.glanceAt < now + 1500) S.glanceAt = now + 4000 + Math.random() * 4000; }
+    wy = Math.max(-0.35, Math.min(0.35, wy)); wp = Math.max(-0.25, Math.min(0.25, wp));
+    const lw = 5;
+    L.vy += (-2 * lw * L.vy - lw * lw * (L.yaw - wy)) * dt; L.yaw += L.vy * dt;
+    L.vp += (-2 * lw * L.vp - lw * lw * (L.pitch - wp)) * dt; L.pitch += L.vp * dt;
+    // write the bones
+    for (let i = 0; i < n; i++) {
+      const k = slots[i], b = this.rig[k], c = S.chain[i], j = i * 3;
+      const d = this.reducedMotion ? 0 : S.amp[i] * quiet * (0.6 * Math.sin(TAU * S.f1[i] * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * time + S.p2[i]));
+      let x = S.x[j] + d * 0.4, y = S.x[j + 1] + d * 0.6, z = S.x[j + 2] + d;
+      if (k === 'spine') { x += breath + IN.z * 0.35; z += IN.x * 0.4; }
+      else if (k === 'neck') { x += -breath * 0.5 + L.pitch * 0.4; y += L.yaw * 0.4; }
+      else if (k === 'head') { x += L.pitch * 0.6 - IN.z * 0.25; y += L.yaw * 0.6; }
+      else if (k === 'upperArmL') { y += IN.z; z -= IN.y; }
+      else if (k === 'upperArmR') { y -= IN.z; z -= IN.y; }
+      else if (k === 'foreArmL') { y -= Math.abs(IN.z) * 0.5; }
+      else if (k === 'foreArmR') { y += Math.abs(IN.z) * 0.5; }
+      else if (k === 'thighL' || k === 'thighR') { z -= IN.z * 0.9; }
+      else if (k === 'shinL' || k === 'shinR') { z -= Math.max(0, IN.z) * 0.7; }
+      const R = this.RANGE[k];
+      if (R) {
+        x = x < R[0][0] ? R[0][0] : (x > R[0][1] ? R[0][1] : x);
+        y = y < R[1][0] ? R[1][0] : (y > R[1][1] ? R[1][1] : y);
+        z = z < R[2][0] ? R[2][0] : (z > R[2][1] ? R[2][1] : z);
+      }
+      e.set(x, y, z, 'XYZ'); q.setFromEuler(e);
+      b.quaternion.copy(b.userData.restQ).multiply(q);
+    }
+  }
+
+  // The original pose blend, kept for the launch hand-off, Origin <-> Observer and the hop.
+  applyRigPoseLegacy(time) {
     // window.__boneTool() sets this while its panel is open, so the sliders' direct
     // restQ-times-Euler writes to bone.quaternion are not immediately overwritten by the
     // per-act pose and drift this function would otherwise apply every frame. Suspends the
@@ -3688,6 +3893,14 @@ class Component {
   // Pass a falsy second argument (or omit it) to release the lock and return to the normal
   // per-act camera.
   poseDebug(act, closeCam) {
+    // a beat pose by name (GRAB, PUSH, OPEN, LIGHT, CAST, HAUL, LAND, ABSORB, SEND, TRANSIT):
+    // held over the current act's pose until the next call
+    if (typeof act === 'string') {
+      this._beatDebug = this.POSES[act] ? act : null; this._debugCamOn = !!closeCam;
+      console.log('[astronaut] __poseDebug(' + act + ') ' + (this._beatDebug ? 'holding beat pose' : 'unknown beat pose'));
+      return;
+    }
+    this._beatDebug = null;
     act = Math.max(0, Math.min(this.LAST, act | 0));
     this.act = act;
     this._poseActFor = act; this._poseT0 = performance.now() - 1000;   // pose: no blend
@@ -7028,7 +7241,7 @@ LOGS = [
     if (!bone || this.chest) return;
     this.astro.updateMatrixWorld(true);
     const holder = new T.Object3D();
-    const wp = this.astro.localToWorld(new T.Vector3(0.0, 0.50, 0.215 * (this._astroFrontSign || 1)));
+    const wp = this.astro.localToWorld(new T.Vector3(0.035, 0.535, 0.40 * (this._astroFrontSign || 1)));
     bone.add(holder); holder.position.copy(bone.worldToLocal(wp));
     // cancel the bone's own scale and rotation so sizes below are in figure units
     const bs = new T.Vector3(), bq = new T.Quaternion(), bp = new T.Vector3();
@@ -7501,9 +7714,9 @@ LOGS = [
       mix(B.OPEN, s(q, 0.66, 0.78) * (1 - s(q, 0.8, 1)));
     } else if (tr.k === 3) {
       mix(B.LIGHT, s(q, 0.03, 0.1) * (1 - s(q, 0.13, 0.2)));
-      mix(this.POSES[2], s(q, 0.16, 0.26) * (1 - s(q, 0.56, 0.66)));          // streamline through the flight
+      mix(this.TRANSIT, s(q, 0.16, 0.26) * (1 - s(q, 0.56, 0.66)));           // transit pose through the flight
     } else if (tr.k === 4) {
-      mix(this.POSES[2], s(q, 0.1, 0.26) * (1 - s(q, 0.74, 0.9)));
+      mix(this.TRANSIT, s(q, 0.1, 0.26) * (1 - s(q, 0.74, 0.9)));
     } else if (tr.k === 5) {
       mix(B.CAST, s(q, 0.03, 0.1) * (1 - s(q, 0.14, 0.24)));
       const hw = s(q, 0.14, 0.26) * (1 - s(q, 0.78, 0.86));
@@ -7522,7 +7735,7 @@ LOGS = [
     } else if (tr.k === 6) {
       mix(B.SEND, s(q, 0.04, 0.14) * (1 - s(q, 0.3, 0.42)));
       mix(B.ABSORB, s(q, 0.2, 0.26) * (1 - s(q, 0.26, 0.31)) * 0.7);          // the crouch before pushing off
-      mix(this.POSES[2], s(q, 0.32, 0.46) * (1 - s(q, 0.76, 0.9)));
+      mix(this.TRANSIT, s(q, 0.32, 0.46) * (1 - s(q, 0.76, 0.9)));
     }
     return out;
   }
@@ -7530,6 +7743,15 @@ LOGS = [
   // Beat poses used by the transitions, in the same offsets-from-rest convention as POSES:
   // upperArm Y swings the arm forward (negative on the left, positive on the right), upperArm Z
   // lowers it, foreArm Y folds the elbow (mirrored), thigh Z flexes the hip, shin Z folds the knee.
+  // The shared travelling pose, based on the Cluster "Streamline": arms a little closer in,
+  // legs trailing, head up along the direction of travel.
+  TRANSIT = {
+    hips: { x: -0.06, y: 0.06, z: 0.04 }, spine: { x: 0.12, y: 0.08, z: -0.05 }, neck: { x: -0.10, y: 0.05, z: 0 }, head: { x: -0.08, y: 0.06, z: 0 },
+    upperArmL: { x: -0.10, y: 0.28, z: -1.18 }, foreArmL: { x: 0.05, y: -0.48, z: 0.03 }, handL: { x: 0.08, y: -0.14, z: -0.12 },
+    upperArmR: { x: 0.10, y: -0.24, z: -1.02 }, foreArmR: { x: 0.04, y: 0.66, z: -0.05 }, handR: { x: 0.10, y: 0.12, z: -0.08 },
+    thighL: { x: -0.12, y: 0.05, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.36 }, footL: { x: 0.26, y: 0, z: 0 },
+    thighR: { x: 0.16, y: -0.06, z: 0.30 }, shinR: { x: -0.03, y: 0.04, z: -0.58 }, footR: { x: 0.20, y: 0, z: 0 }
+  };
   // the haul cycle: shoulder swing, lift and elbow fold, each with the amount it alternates by
   HAUL = { sw: 1.36, swA: 0.10, up: 0.40, upA: 0.07, el: 0.62, elA: 0.42, tw: 0 };
   BEATS = {

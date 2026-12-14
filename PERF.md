@@ -285,3 +285,16 @@ Every transition starts 0.0000 units from the resting camera on screen and hands
 **A correction to earlier phases:** the "Waystation → Ringed World" row in every earlier table was measured with one NEXT press from the Skills act, which performs a platform hop, not the act change. `measure.mjs` now keeps advancing until the act changes.
 
 **Frame times through the new transitions** (`measure.mjs phase7`, 1440×900 @2x, vsync on): every transition averages 60 fps; worst frames are Origin → Observer 25.4 ms, Observer → Cluster 19.7, Cluster → Experience 18.9, Experience → Projects 19.5, Projects → Skills 19.6, Skills → Contact (two hops plus the transition) 29.1. No frame over 33 ms. `walk.mjs` forward, back and jumps: no errors.
+
+## Phase 8: natural astronaut motion
+
+The pose is now built in layers every frame: act pose (through a shared `TRANSIT` pose while travelling) → the transition's beat pose → a spring per bone, chains started 0 / 60 / 120 / 180 ms apart → inertia from the root's acceleration (clamped to ±0.12 rad) → breathing (0.22 Hz, 0.02 rad) and two-sine drift (0.015 to 0.04 rad, a different phase on every bone, 60% in Ringed World) → an additive head-and-neck look-at (40/60, ±0.35 yaw, ±0.25 pitch, with a glance away every 4 to 8 s) → a clamp to each bone's range. While a transition is being scrubbed the springs run 2 to 3 times stiffer and the chain delays shrink by the same factor, so the figure does not trail the scroll.
+
+- **`ASTRONAUT_RIG.md` was not on disk.** The bone work follows the axis convention in the `POSES` comment and `assets/astronaut-pose.md`, plus one measurement made here: on hips, spine, neck and head, +X pitches forward, +Y turns toward the figure's left, +Z leans toward its right. There is no sign-correction layer: offsets go straight onto the bind pose as before.
+- **Working ranges** (`RANGE`) are mine, not documented ones: the envelope of every authored pose plus a margin. Elbows stop 0.08 rad and knees 0.06 rad short of straight. Replace them with the documented ranges when the rig document is available.
+- **Beat poses** are in `POSES` by name: `GRAB`, `PUSH`, `OPEN` (the second half of the push), `LIGHT`, `CAST`, `HAUL`, `LAND`, `ABSORB` (the knee absorb, also the crouch before the push-off in transition 6), `SEND`, plus `TRANSIT`. `__poseDebug('GRAB', true)` holds one for inspection. Each was checked from the front close-up (`perf/tools/poses.mjs`) and in its transition; none was checked from the side or behind.
+- **No `POSES[0..6]` value was changed.**
+- **Unchanged on purpose:** the launch, the Origin ↔ Observer traverse and the platform hop still use the original 900 ms blend; the spring state is picked up from the live bones when they hand back, so there is no pop and no T-pose.
+- **Chest light** sits on the chest unit, attached to the spine bone.
+
+Transition checks re-run with the pose system on: same results as Phase 7 (worst frame 21.1 ms, no backward camera step, step ratios ≤ 1.36). `walk.mjs`: no errors.
