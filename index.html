@@ -1438,19 +1438,12 @@ class Component {
         // Act 1 ("About Me") needs the figure brighter than the scene ambient/key light give it.
         // The travel light does that job there: tick() moves it in front of the visor and chest.
         this._astroFront = (this._astroFrontSign || 1) >= 0 ? 1 : -1;
-        if (gltf.animations && gltf.animations.length) {
-          // mobile also gets the rest pose: one less mixer to evaluate every frame on weaker hardware
-          if (this.astroAnimEnabled && !this.mobile) {
-            this.astroMixer = new T.AnimationMixer(m);
-            const action = this.astroMixer.clipAction(gltf.animations[0]).setLoop(T.LoopRepeat).play();
-            // the procedural per-act poses below own the skeleton once a rig is resolved — kept
-            // as an object (not discarded) in case a future export ships a clip worth reinstating
-            if (this.rig) action.setEffectiveWeight(0);
-          }
-        }
+        // Phase 25: the `floating` clip is the base layer; the pose system is written over it
+        const fclip = (gltf.animations || []).find(c => c.name === 'floating');
+        if (fclip && this.rig) this.floatInit(m, fclip);
       } catch (e) { console.error('[astronaut] failed to normalise loaded model, keeping procedural fallback:', e); revealAstroFallback(); }
       resolve();
-    }, ev => { if (ev && ev.loaded) this._glbLoaded = ev.loaded, this._glbTotal = ev.lengthComputable && ev.total ? ev.total : 1917544; }, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); revealAstroFallback(); resolve(); });
+    }, ev => { if (ev && ev.loaded) this._glbLoaded = ev.loaded, this._glbTotal = ev.lengthComputable && ev.total ? ev.total : 2038408; }, err => { console.error('[astronaut] failed to load ' + url + ', keeping procedural fallback:', err); revealAstroFallback(); resolve(); });
   }
 
   // Maps the loaded skeleton's bone names onto semantic slots by loose, case-insensitive
@@ -3558,7 +3551,18 @@ class Component {
 
   // Fixed orientation per act, recomputed fresh every frame from the already-resolved position
   // — never incremented, so nothing accumulates into a spin.
+  // Phase 25: at rest the figure stands about three-quarters on to the camera. Measured before
+  // this, facing-to-camera was 20 deg (Origin), 38 (Observer), 21 (Cluster), 28 (Experience),
+  // 10 (Projects), 148 (Skills, a rear three-quarter) and 0 (Contact, square-on). The turn below
+  // is about the figure's own up axis and brings Origin, Cluster, Projects and Contact to 35.
+  THREEQ = { 0: -15, 2: 14, 4: 25, 6: 35 };
   astroOrientFor(act, time, inCluster, inExp) {
+    const q = this.astroOrientRaw(act, time, inCluster, inExp), d = this.THREEQ[act];
+    if (!d) return q;
+    const T = window.THREE;
+    return q.multiply((this._tqQ || (this._tqQ = new T.Quaternion())).setFromAxisAngle((this._tqA || (this._tqA = new T.Vector3(0, 1, 0))), d * Math.PI / 180));
+  }
+  astroOrientRaw(act, time, inCluster, inExp) {
     const T = window.THREE, DEG = Math.PI / 180;
     if (inCluster) {
       const w = Math.max(0.0001, Math.min(0.9999, 0.28 * this.clusU + 0.72 * Math.pow(this.clusU, 2.2)));
@@ -4130,6 +4134,87 @@ class Component {
     return null;
   }
 
+  // ── Phase 25: the floating layer ──
+  // The `floating` clip plays through an AnimationMixer on the real skeleton. Each frame, before
+  // the pose system writes, floatUpdate() reads what the clip did to every bone as a rotation
+  // away from the clip's own average pose; after the pose is written, floatApply() multiplies
+  // that rotation back on at a per-bone share (1 - pose weight): hips, spine and neck 0.5, arms
+  // and legs 0.3, head 0.6. Authored poses stay where they were authored and the clip's drift
+  // always shows through. Bones the pose system does not own (fingers, suit segments) take the
+  // same share over their bind pose.
+  floatInit(model, clip) {
+    const T = window.THREE;
+    const slotOf = new Map(); Object.keys(this.rig).forEach(k => slotOf.set(this.rig[k], k));
+    const share = k => !k ? 0.3 : (k === 'head' ? 0.6 : (k === 'hips' || k === 'spine' || k === 'neck' ? 0.5 : 0.3));
+    const F = { mixer: new T.AnimationMixer(model), bones: [], root: null, id: new T.Quaternion(), tmp: new T.Quaternion() };
+    clip.tracks.forEach(tr => {
+      const dot = tr.name.lastIndexOf('.'), b = model.getObjectByName(tr.name.slice(0, dot)), path = tr.name.slice(dot + 1);
+      if (!b) return;
+      const V = tr.values;
+      if (path === 'quaternion') {
+        // average rotation of the track (sign-aligned sum, normalised)
+        let x = 0, y = 0, z = 0, w = 0;
+        for (let i = 0; i < V.length; i += 4) { const sg = (V[i] * V[0] + V[i + 1] * V[1] + V[i + 2] * V[2] + V[i + 3] * V[3]) < 0 ? -1 : 1; x += sg * V[i]; y += sg * V[i + 1]; z += sg * V[i + 2]; w += sg * V[i + 3]; }
+        const slot = slotOf.get(b) || null;
+        F.bones.push({ b: b, slot: slot, arm: !!slot && /Arm|hand|shoulder/.test(slot), meanInv: new T.Quaternion(x, y, z, w).normalize().invert(), rest: b.quaternion.clone(), share: share(slot), d: new T.Quaternion(), base: b.quaternion.clone(), out: b.quaternion.clone() });
+      } else if (path === 'position') {
+        let x = 0, y = 0, z = 0; const n = V.length / 3;
+        for (let i = 0; i < V.length; i += 3) { x += V[i]; y += V[i + 1]; z += V[i + 2]; }
+        F.root = { b: b, mean: new T.Vector3(x / n, y / n, z / n), rest: b.position.clone(), d: new T.Vector3() };
+      }
+    });
+    F.mixer.clipAction(clip).setLoop(T.LoopRepeat).play();
+    this.float = F; this._fg = 0; this._fgArm = 0;
+  }
+
+  // smooth noise in -1..1: four incommensurate slow sines per seed
+  nz(t, seed) {
+    const a = seed * 12.9898;
+    return (Math.sin(t * 0.113 + a) + 0.6 * Math.sin(t * 0.181 + a * 2.3 + 1.7) + 0.4 * Math.sin(t * 0.307 + a * 3.1 + 4.2) + 0.25 * Math.sin(t * 0.523 + a * 4.7 + 0.9)) / 1.9;
+  }
+
+  // How freely the figure is floating right now, 0..1, for the body and for the arms. Feet down
+  // on the deck: 0.3. Hands on something (the lens, the line): the arms hold still.
+  floatGain() {
+    if (this.reducedMotion || this._boneToolFreeze) return [0, 0];
+    if (this.introActive) return [this._introFloat || 0, this._introFloat || 0];
+    const tr = this.tr, s = this.ss5.bind(this);
+    if (!tr) return this.act === 5 ? [0.3, 0.3] : [1, 1];
+    const q = tr.q;
+    if (tr.k === 2) return [0.25 + 0.75 * s(q, 0.62, 0.85), s(q, 0.66, 0.9)];
+    if (tr.k === 5) { const out = s(q, 0.6, 0.72), land = s(q, 0.86, 0.97); return [(0.4 + 0.6 * out) * (1 - 0.7 * land), out * (1 - 0.7 * land)]; }
+    if (tr.k === 6) { const up = s(q, 0.12, 0.3); return [0.3 + 0.7 * up, 0.3 + 0.7 * up]; }
+    return [1, 1];
+  }
+
+  floatUpdate(dt, time) {
+    const F = this.float; if (!F) return;
+    const g = this.floatGain();
+    // never a step: the gains themselves ease over about 0.8 s
+    const k = Math.min(1, dt * 3.5);
+    this._fg += (g[0] - this._fg) * k; this._fgArm += (g[1] - this._fgArm) * k;
+    if (this._boneToolFreeze) return;
+    F.mixer.update(dt);
+    for (let i = 0; i < F.bones.length; i++) {
+      const o = F.bones[i], b = o.b;
+      o.d.copy(o.meanInv).multiply(b.quaternion);                     // clip rotation away from its average
+      F.tmp.copy(F.id).slerp(o.d, o.share * (o.arm ? this._fgArm : this._fg)); o.d.copy(F.tmp);
+      // hand the bone back as the pose system last left it (or at bind, if it does not own it)
+      b.quaternion.copy(o.slot ? o.base : o.rest);
+    }
+    if (F.root) { const r = F.root; r.d.copy(r.b.position).sub(r.mean).multiplyScalar(0.5 * this._fg); r.b.position.copy(r.rest); }
+  }
+
+  floatApply() {
+    const F = this.float; if (!F || this._boneToolFreeze) return;
+    for (let i = 0; i < F.bones.length; i++) {
+      const o = F.bones[i], b = o.b;
+      if (o.slot) o.base.copy(b.quaternion);
+      b.quaternion.multiply(o.d);
+    }
+    if (F.root) F.root.b.position.add(F.root.d);
+  }
+
   applyRigPose(time) {
     // window.__boneTool() sets this while its panel is open, so its sliders are not overwritten
     if (this._boneToolFreeze) return;
@@ -4197,7 +4282,10 @@ class Component {
     S.tmp.copy(this.astro.position).sub(S.pos).multiplyScalar(1 / dt); S.pos.copy(this.astro.position);
     if (S.tmp.lengthSq() > 250 * 250 * sc * sc) { S.vel.set(0, 0, 0); S.acc.set(0, 0, 0); }      // a cut, not a move
     else {
-      const ax = (S.tmp.x - S.vel.x) / dt, ay = (S.tmp.y - S.vel.y) / dt, az = (S.tmp.z - S.vel.z) / dt;
+      // (Phase 25: one frame's worth of acceleration is capped, so the small step in position
+      // where a transition hands over to the rest cannot kick a limb by several degrees)
+      const cap = 60 * sc, ca = v => v > cap ? cap : (v < -cap ? -cap : v);
+      const ax = ca((S.tmp.x - S.vel.x) / dt), ay = ca((S.tmp.y - S.vel.y) / dt), az = ca((S.tmp.z - S.vel.z) / dt);
       S.vel.copy(S.tmp);
       const kf = Math.min(1, dt / 0.22);
       S.acc.x += (ax - S.acc.x) * kf; S.acc.y += (ay - S.acc.y) * kf; S.acc.z += (az - S.acc.z) * kf;
@@ -4205,7 +4293,36 @@ class Component {
     S.tq.copy(this.astro.quaternion).invert();
     S.tmp.copy(S.acc).applyQuaternion(S.tq).multiplyScalar(0.012 / sc);
     const cl = v => v > 0.12 ? 0.12 : (v < -0.12 ? -0.12 : v);
-    const IN = S.in; IN.set(cl(S.tmp.x), cl(S.tmp.y), cl(S.tmp.z));
+    const IN = S.in, kin = Math.min(1, dt / 0.12);
+    IN.x += (cl(S.tmp.x) - IN.x) * kin; IN.y += (cl(S.tmp.y) - IN.y) * kin; IN.z += (cl(S.tmp.z) - IN.z) * kin;
+    // (4b) Phase 25, drag: legs and forearms also trail behind the root's own velocity, not only
+    // its acceleration (same sign convention as IN: +z is "pushed backward")
+    const fgB = this._fg === undefined ? 1 : this._fg, fgA = this._fgArm === undefined ? 1 : this._fgArm;
+    const DR = S.dr || (S.dr = new T.Vector3());
+    S.tmp.copy(S.vel).applyQuaternion(S.tq).multiplyScalar(0.0065 / sc);
+    const kdr = Math.min(1, dt / 0.3);
+    DR.x += (cl(S.tmp.x) - DR.x) * kdr; DR.y += (cl(S.tmp.y) - DR.y) * kdr; DR.z += (cl(S.tmp.z) - DR.z) * kdr;
+    const aZ = IN.z + DR.z * fgA, aY = IN.y + DR.y * fgA, lZ = IN.z + DR.z * fgB;
+    // (4d) turns: the head leads, the shoulders follow, the hips come last, about 80 ms apart.
+    // The root's turn is taken as the shoulders'; from its turning rate the head is put 80 ms
+    // ahead and the hips 80 ms behind. In zero gravity the body also leans into the turn and the
+    // outside arm sweeps across as if pulling on a handhold. All of it is zero when nothing turns.
+    const RQ = S.rq || (S.rq = this.astro.quaternion.clone());
+    S.tq2 = S.tq2 || new T.Quaternion(); S.tq2.copy(RQ).invert().multiply(this.astro.quaternion); RQ.copy(this.astro.quaternion);
+    let wyR = 2 * S.tq2.y * (S.tq2.w < 0 ? -1 : 1) / dt; if (Math.abs(wyR) > 14 || S.fresh0) wyR = 0;         // a cut, not a turn
+    S.wy = (S.wy || 0) + (wyR - (S.wy || 0)) * Math.min(1, dt / 0.07);
+    S.wa = (S.wa || 0) + (wyR - (S.wa || 0)) * Math.min(1, dt / 0.22);
+    const c3 = v => v > 0.3 ? 0.3 : (v < -0.3 ? -0.3 : v);
+    const lead = this.reducedMotion ? 0 : c3(S.wy * 0.08), zg = this.smooth(fgB, 0.3, 0.8);
+    const lean = this.reducedMotion ? 0 : c3(S.wa * 0.045) * zg, sweep = this.reducedMotion ? 0 : Math.max(-1, Math.min(1, S.wa / 2.4)) * zg * fgA;
+    // (4e) the step-turn on the deck: two small steps, left then right
+    const su = this._stepU > 0 && this.tr ? this._stepU : -1;
+    const st1 = su < 0 ? 0 : Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, (su - 0.04) / 0.46))), 2), st2 = su < 0 ? 0 : Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, (su - 0.5) / 0.46))), 2);
+    // (4c) counter-rotation: when an arm swings, the torso turns and leans a little the other way
+    if (S.iL === undefined) { S.iL = slots.indexOf('upperArmL') * 3; S.iR = slots.indexOf('upperArmR') * 3; S.cy = 0; S.cz = 0; }
+    const c8 = v => v > 0.08 ? 0.08 : (v < -0.08 ? -0.08 : v), kc = Math.min(1, dt / 0.15);
+    S.cy += (c8(-0.045 * (S.v[S.iL + 1] + S.v[S.iR + 1])) - S.cy) * kc;
+    S.cz += (c8(-0.035 * (S.v[S.iL + 2] - S.v[S.iR + 2])) - S.cz) * kc;
     // (5) idle life
     const TAU = Math.PI * 2, quiet = this.act === 6 && !this.tr ? 0.6 : 1;
     const breath = this.reducedMotion ? 0 : 0.02 * Math.sin(TAU * 0.22 * time);
@@ -4234,17 +4351,20 @@ class Component {
     // write the bones
     for (let i = 0; i < n; i++) {
       const k = slots[i], b = this.rig[k], c = S.chain[i], j = i * 3;
-      const d = this.reducedMotion ? 0 : S.amp[i] * quiet * (0.6 * Math.sin(TAU * S.f1[i] * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * time + S.p2[i]));
+      // (Phase 25: limbs get about 2.4x the idle sway they had, eased down with the float gains)
+      const lg = c === 0 ? 1 : 2.4 * (/Arm|hand|shoulder/.test(k) ? fgA : fgB);
+      const d = this.reducedMotion ? 0 : S.amp[i] * quiet * lg * (0.6 * Math.sin(TAU * S.f1[i] * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * time + S.p2[i]));
       let x = S.x[j] + d * 0.4, y = S.x[j + 1] + d * 0.6, z = S.x[j + 2] + d;
-      if (k === 'spine') { x += breath + IN.z * 0.35; z += IN.x * 0.4; }
-      else if (k === 'neck') { x += -breath * 0.5 + L.pitch * 0.4; y += L.yaw * 0.4; }
-      else if (k === 'head') { x += L.pitch * 0.6 - IN.z * 0.25; y += L.yaw * 0.6; }
-      else if (k === 'upperArmL') { y += IN.z; z -= IN.y; }
-      else if (k === 'upperArmR') { y -= IN.z; z -= IN.y; }
-      else if (k === 'foreArmL') { y -= Math.abs(IN.z) * 0.5; }
-      else if (k === 'foreArmR') { y += Math.abs(IN.z) * 0.5; }
-      else if (k === 'thighL' || k === 'thighR') { z -= IN.z * 0.9; }
-      else if (k === 'shinL' || k === 'shinR') { z -= Math.max(0, IN.z) * 0.7; }
+      if (k === 'spine') { x += breath + IN.z * 0.35; y += S.cy + lead; z += IN.x * 0.4 + S.cz - lean; }
+      else if (k === 'hips') { y -= lead; }
+      else if (k === 'neck') { x += -breath * 0.5 + L.pitch * 0.4; y += L.yaw * 0.4 + lead * 0.4; }
+      else if (k === 'head') { x += L.pitch * 0.6 - IN.z * 0.25; y += L.yaw * 0.6 + lead * 0.6; }
+      else if (k === 'upperArmL') { y += aZ - 0.45 * Math.max(0, -sweep); z -= aY; }
+      else if (k === 'upperArmR') { y -= aZ - 0.45 * Math.max(0, sweep); z -= aY; }
+      else if (k === 'foreArmL') { y -= Math.abs(aZ) * 0.5 + 0.35 * Math.max(0, -sweep); }
+      else if (k === 'foreArmR') { y += Math.abs(aZ) * 0.5 + 0.35 * Math.max(0, sweep); }
+      else if (k === 'thighL' || k === 'thighR') { z -= lZ * 0.9 - 0.3 * (k === 'thighL' ? st1 : st2); }
+      else if (k === 'shinL' || k === 'shinR') { z -= Math.max(0, lZ) * 0.7 + 0.45 * (k === 'shinL' ? st1 : st2); }
       const R = this.RANGE[k];
       if (R) {
         x = x < R[0][0] ? R[0][0] : (x > R[0][1] ? R[0][1] : x);
@@ -4935,6 +5055,15 @@ class Component {
     // Per-act idle: slow independent sine waves only — no rotation, no accumulation. Replaces
     // the old universal idle bob (which is preserved verbatim for act 0, see astroIdleOffset).
     base.add(this.astroIdleOffset(this.act, time, inCluster, inExp, inNeb));
+    {
+      // Phase 25: a slow wander on the root as well (smooth noise), except on the Trail, which
+      // stays frozen, and on the deck
+      const fgw = this._fg === undefined ? 1 : this._fg;
+      const dg = (this.act === 3 || this.act === 5 || this.nav || this.jumping) ? 0 : fgw;
+      this._dg = (this._dg || 0) + (dg - (this._dg || 0)) * Math.min(1, dt * 1.2);
+      const ds = 0.09 * this._dg * (this._as || 1);
+      base.x += this.nz(time, 4) * ds; base.y += this.nz(time, 5) * ds; base.z += this.nz(time, 6) * ds * 0.6;
+    }
     // ease off the launch's final position over 600ms so the cut-over is invisible
     if (this.settle) {
       const sk = Math.min(1, (now - this.settle.t0) / this.settle.dur);
@@ -4966,7 +5095,7 @@ class Component {
     this.astro.scale.setScalar(this._as);
     }
 
-    if (this.astroMixer) this.astroMixer.update(dt);
+    this.floatUpdate(dt, time);
     // Fixed *base* orientation per act — no spin, no tumble in the sense of unbounded rotation.
     // The figure only ever holds still or eases (900ms, above) into a new fixed pose on act
     // change; astroOrientFor computes that pose fresh each frame from the (already final)
@@ -4981,11 +5110,10 @@ class Component {
     // slowly turning its back to camera the way the old +=-every-frame tumble did. X and Y use
     // slow, non-commensurate frequencies (prime-per-1000 constants, so the combined motion never
     // visibly repeats) at 0.12-0.2 rad; Z keeps its pre-existing sway amplitude.
-    this.astroTumble.rotation.set(
-      Math.sin(time * 0.071 + 0.6) * 0.16,
-      Math.sin(time * 0.097 + 2.1) * 0.19,
-      Math.sin(time * 0.113 + 4.4) * 0.12
-    );
+    // (Phase 25: smooth noise, four slow frequencies per axis, instead of one sine each: about
+    // +-6 deg pitch, +-8 deg yaw and +-5 deg roll at rest, scaled by how freely it is floating)
+    const fg = this._fg === undefined ? 1 : this._fg;
+    this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg, this.nz(time, 2) * 0.14 * fg, this.nz(time, 3) * 0.087 * fg);
     if (!this.tr) this.astro.position.y += Math.sin(time * 0.42 + 1.0) * 0.02;
     // reaching arm in Act 3 (procedural fallback only — superseded by applyRigPose below when a
     // per-act pose is in effect, since that call comes last and nothing after it overwrites it)
@@ -4996,6 +5124,7 @@ class Component {
     // Per-act skeletal pose (or procedural-rig equivalent), plus continuous per-bone drift. Runs
     // unconditionally — including while a panel is open — so the figure is never fully static.
     this.applyRigPose(time);
+    this.floatApply();
 
     // camera: a transition owns it outright; at rest the act's own framing does
     if (!this.tr) this.legacyCam(p, time, dt, now, tv, false);
@@ -5044,7 +5173,7 @@ class Component {
     this.ambient.intensity = (0.45 + 0.75 * arc) * rel * (1 - 0.62 * this.win(p, 0.545, 0.735, 0.075, 0.075));
     // dedicated astronaut light (see loadAstronautModel): eased toward its act 1 target rather
     // than switched, so it never brightens the figure the instant act 1 becomes current
-this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06;
+this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 - Math.exp(-dt / 0.4));   // Phase 25: about 1.2 s to cross over
     this.starsNear.rotation.y = 0;                       // corridor dust stays on the route
     this.stars.uniforms.uMax.value = 4 * this.renderer.getPixelRatio();   // no star above ~4 px on screen
     this.starsMid.rotation.y = p * 0.035;
@@ -5063,10 +5192,10 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       const clusterOn = this.win(p, 0.222, 0.312, 0.16, 0.22);
       if (toCluster) {
         AL.position.copy(this.clusterCenter); AL.color.copy(this._lightClusterCol); AL.distance = 46;
-        AL.intensity = 4.2 * clusterOn * this.smooth(p, 0.255, 0.275);
+        AL.intensity = 4.2 * clusterOn * this.smooth(p, 0.255, 0.283);
       } else {
         AL.position.set(0, 0, 0); AL.color.copy(this._lightOriginCol); AL.distance = 150;
-        AL.intensity = 5.5 * ob * (1 - this.smooth(p, 0.235, 0.255));
+        AL.intensity = 5.5 * ob * (1 - this.smooth(p, 0.228, 0.255));
       }
       // past the cluster the same light becomes the chest light: amber, at the chest, reaching
       // about five figure-heights, pulsing with the beat. In transition 6 it rides the beat out
@@ -5096,7 +5225,9 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     }
     {
       // key light: the cluster's light near home, the standing key everywhere after
-      const h = 1 - this.smooth(p, 0.235, 0.262), o = 1 - this.smooth(p, 0.07, 0.19);
+      // (Phase 25: the warm-to-cool change of the key light is spread over the whole drift of the
+      // grab, about 3 s, instead of the 0.5 s in the middle of it)
+      const h = 1 - this.smooth(p, 0.228, 0.282), o = 1 - this.smooth(p, 0.07, 0.19);
       const K = this.keyLight, A = this._keyHome, B = this._keyFar, O = this._keyOrigin;
       if (h + o * 2 !== this._keyH) {
         this._keyH = h + o * 2;
@@ -6027,7 +6158,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       bar = w.children[1].firstChild; pct = w.children[2]; this._loadEl = w;
     }
     const progress = () => {
-      const glb = this.astroModelReady ? 1 : Math.min(0.99, (this._glbLoaded || 0) / (this._glbTotal || 1917544));
+      const glb = this.astroModelReady ? 1 : Math.min(0.99, (this._glbLoaded || 0) / (this._glbTotal || 2038408));
       return glb * 0.7 + Math.min(2, this._surfaceMaps || 0) * 0.15;
     };
     const ready = () => this.astroModelReady && (this._surfaceMaps || 0) >= 2;
@@ -6077,11 +6208,13 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     // (POSES[0], Origin/"Lounge" — endIntro() hands off into act 0) exactly as the ascent
     // completes, so the main loop's applyRigPose picks up an already-posed skeleton with nothing
     // left to blend.
+    this._introFloat = floatMix; this.floatUpdate(dt, time);
     if (e < 1600) this.applyLaunchSkeletonPose(this.LAUNCH_STAND, this.LAUNCH_STAND, 0);
     else if (e < 2100) this.applyLaunchSkeletonPose(this.LAUNCH_STAND, this.LAUNCH_CROUCH, this.smooth(e, 1600, 2100));
     else if (e < 2500) this.applyLaunchSkeletonPose(this.LAUNCH_CROUCH, this.LAUNCH_EXTEND, this.smooth(e, 2100, 2500));
     else if (e < 3700) this.applyLaunchSkeletonPose(this.LAUNCH_EXTEND, this.POSES[0], this.smooth(e, 2500, 3700));
     else this.applyLaunchSkeletonPose(this.POSES[0], this.POSES[0], 1);
+    this.floatApply();
 
     const rise = push * 0.5 + ascE * 1.0;
     // instantaneous rise rate, carried into the coast so the figure keeps drifting upward
@@ -8311,7 +8444,7 @@ LOGS = [
     const curve = new T.CatmullRomCurve3(P, false, 'centripetal');
     tr.pts = curve.getSpacedPoints(240);                      // z falls all the way along it
     tr.gapA = A.cam.z - tr.p1.z; tr.gapB = B.cam.z - t0.z;
-    tr.qStar = new T.Quaternion(); tr.qFly = new T.Quaternion(); tr.qCross = new T.Quaternion();
+    tr.qStar = this.faceQ(star.clone().sub(A.astro), new T.Quaternion()).clone(); tr.qFly = this.faceQ(d.clone(), new T.Quaternion()).clone(); tr.qCross = new T.Quaternion();
   }
   // point on the flight path at a given z (the path is monotonic in z)
   byZ(pts, z, out) {
@@ -8630,8 +8763,29 @@ LOGS = [
   }
 
   // Figure: position, scale and facing for this q. Runs before the pose is applied.
+  // Phase 25: the easing of a whole-body turn. The window is widened, if need be, so the turn
+  // takes at least 0.8 s at auto-play speed; in zero gravity (over = true) it swings about 4%
+  // past its mark at four-fifths of the way and settles back.
+  turnE(tr, q, a, b, over) {
+    const need = 0.8 / tr.dur / (over ? 0.82 : 1);
+    if (b - a < need) { const m = (a + b) / 2; a = m - need / 2; b = m + need / 2; if (a < 0) { b -= a; a = 0; } if (b > 1) { a -= b - 1; b = 1; } }
+    const u = q <= a ? 0 : (q >= b ? 1 : (q - a) / (b - a));
+    if (!over) return this.smooth(u, 0, 1);
+    const sw = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.6) / 0.4)));
+    return this.smooth(u, 0, 0.82) + 0.04 * sw * sw;
+  }
+  // a step-turn on the deck: the turn happens in two halves, one under each step
+  stepE(tr, q, a, b) {
+    const need = 0.8 / tr.dur; if (b - a < need) { if (a < 0.5) b = a + need; else a = b - need; }
+    const u = q <= a ? 0 : (q >= b ? 1 : (q - a) / (b - a));
+    this._stepU = u > 0 && u < 1 ? u : -1;
+    return 0.5 * this.ss5(u, 0.04, 0.5) + 0.5 * this.ss5(u, 0.5, 0.96);
+  }
+
   trAstro(tr, time) {
     const q = tr.q, A = tr.A, B = tr.B, a = this.astro, S = this._trS, s = this.ss5.bind(this);
+    const E = (x, y, over) => this.turnE(tr, q, x, y, over);
+    this._stepU = -1;
     let scale = A.scale;
     if (tr.k === 2) {
       const w = s(q, 0.2, 0.55), yaw = tr.yawA + (tr.yawB - tr.yawA) * w;
@@ -8643,23 +8797,23 @@ LOGS = [
       const toCam = S.v1.set(Math.sin(yaw), 0, Math.cos(yaw));
       if (q > 0.55) { tr.camCurve.getPoint(u, S.v2); toCam.copy(S.v2).sub(a.position); toCam.y = 0; toCam.normalize(); }
       this.faceQ(toCam, tr.qFace);
-      a.quaternion.copy(A.aq).slerp(tr.qFace, s(q, 0, 0.16)).slerp(B.aq, s(q, 0.86, 1));
+      a.quaternion.copy(A.aq).slerp(tr.qFace, E(0, 0.16)).slerp(B.aq, E(0.84, 1, true));
     } else if (tr.k === 3) {
       if (q <= 0.12) a.position.copy(A.astro).lerp(tr.p1, s(q, 0, 0.12));
       else if (q <= 0.62) this.byZ(tr.pts, this.t3z(tr, (q - 0.12) / 0.5), a.position);
       else this.cometCurve.getPointAt(Math.max(0.0001, Math.min(0.9999, s(q, 0.62, 0.94))), a.position);
       scale = A.scale + (B.scale - A.scale) * s(q, 0.12, 0.5);
-      this.faceQ(S.v1.copy(tr.star).sub(a.position), tr.qStar);
-      this.byZ(tr.pts, this.t3z(tr, Math.min(1, Math.max(0, (q - 0.12) / 0.5) + 0.02)) - 0.5, S.v2);
-      this.faceQ(S.v2.sub(a.position), tr.qFly);
+      // Phase 25: the star and tunnel headings are fixed when the transition is set up. They
+      // used to be re-aimed every frame from the figure's own position, and once it had passed
+      // the star (or stopped at the end of the path) the aim flipped by over 100 deg in a frame.
       this.cometCurve.getTangentAt(Math.max(0.0001, Math.min(0.9999, s(q, 0.62, 0.94))), S.v3);
       this.faceQ(S.v3, tr.qCross);
-      a.quaternion.copy(A.aq).slerp(tr.qStar, s(q, 0.0, 0.07)).slerp(tr.qFly, s(q, 0.13, 0.24)).slerp(tr.qCross, s(q, 0.57, 0.67)).slerp(B.aq, s(q, 0.94, 1));
+      a.quaternion.copy(A.aq).slerp(tr.qStar, E(0.0, 0.08)).slerp(tr.qFly, E(0.13, 0.24, true)).slerp(tr.qCross, E(0.57, 0.67, true)).slerp(B.aq, E(0.92, 1, true));
     } else if (tr.k === 4) {
       const e = s(q, 0.2, 0.8);
       a.position.copy(A.astro).lerp(B.astro, e);
       scale = A.scale + (B.scale - A.scale) * e;
-      a.quaternion.copy(A.aq).slerp(tr.qTravel, s(q, 0.0, 0.1)).slerp(B.aq, s(q, 0.84, 0.99));
+      a.quaternion.copy(A.aq).slerp(tr.qTravel, E(0.0, 0.15, true)).slerp(B.aq, E(0.84, 0.99, true));
     } else if (tr.k === 5) {
       // the haul: six gentle surges, one per pull; forward speed never reaches zero
       // (driven by progress alone, so every bit of scroll moves it: a short ramp in and out, a
@@ -8669,14 +8823,16 @@ LOGS = [
       tr.haulS = sm; tr.haulF = f;
       a.position.copy(A.astro).lerp(B.astro, f);
       scale = A.scale + (B.scale - A.scale) * f;
-      a.quaternion.copy(A.aq).slerp(tr.qBack, s(q, 0.0, 0.12)).slerp(B.aq, s(q, 0.9, 1));
+      a.quaternion.copy(A.aq).slerp(tr.qBack, E(0.0, 0.12, true)).slerp(B.aq, this.stepE(tr, q, 0.9, 1));
       tr.mastDist = a.position.distanceTo(tr.mast);
     } else if (tr.k === 6) {
       const e = s(q, 0.26, 0.9);
       a.position.copy(A.astro).lerp(B.astro, e);
       scale = A.scale + (B.scale - A.scale) * e;
-      a.quaternion.copy(A.aq).slerp(tr.qPlanet, s(q, 0.0, 0.14)).slerp(B.aq, s(q, 0.9, 1));
+      { const st = this.stepE(tr, q, 0.0, 0.14), su = this._stepU;
+        a.quaternion.copy(A.aq).slerp(tr.qPlanet, st).slerp(B.aq, E(0.9, 1, true)); this._stepU = su; }
     }
+    if (this._stepU > 0) { const u = this._stepU, l1 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.04) / 0.46))), l2 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.5) / 0.46))); a.position.y -= 0.045 * scale * (l1 * l1 + l2 * l2); }
     this._as = scale;
     a.scale.setScalar(scale);
   }
@@ -8869,12 +9025,12 @@ LOGS = [
       mix(B.PUSH, s(q, 0.55, 0.63) * (1 - s(q, 0.66, 0.78)));
       mix(B.OPEN, s(q, 0.66, 0.78) * (1 - s(q, 0.8, 1)));
     } else if (tr.k === 3) {
-      mix(B.LIGHT, s(q, 0.03, 0.1) * (1 - s(q, 0.13, 0.2)));
+      mix(B.LIGHT, s(q, 0.02, 0.1) * (1 - s(q, 0.13, 0.21)));
       mix(this.TRANSIT, s(q, 0.16, 0.26) * (1 - s(q, 0.56, 0.66)));           // transit pose through the flight
     } else if (tr.k === 4) {
       mix(this.TRANSIT, s(q, 0.1, 0.26) * (1 - s(q, 0.74, 0.9)));
     } else if (tr.k === 5) {
-      mix(B.CAST, s(q, 0.03, 0.09) * (1 - s(q, 0.11, 0.19)));
+      mix(B.CAST, s(q, 0.02, 0.10) * (1 - s(q, 0.11, 0.19)));
       const hw = s(q, 0.11, 0.2) * (1 - s(q, 0.78, 0.86));
       if (hw > 0.0005) {
         const c = Math.cos(Math.PI * 6 * (tr.haulS || 0));                     // hand over hand, from progress
@@ -8886,11 +9042,11 @@ LOGS = [
         H.foreArmR.x = 0; H.foreArmR.y = K.el + K.elA * c; H.foreArmR.z = 0;
         mix(H, hw);
       }
-      mix(B.LAND, s(q, 0.80, 0.86) * (1 - s(q, 0.875, 0.905)));
-      mix(B.ABSORB, s(q, 0.875, 0.905) * (1 - s(q, 0.91, 0.97)));
+      mix(B.LAND, s(q, 0.78, 0.86) * (1 - s(q, 0.86, 0.94)));
+      mix(B.ABSORB, s(q, 0.86, 0.94) * (1 - s(q, 0.92, 1.0)));
     } else if (tr.k === 6) {
       mix(B.SEND, s(q, 0.04, 0.14) * (1 - s(q, 0.3, 0.42)));
-      mix(B.ABSORB, s(q, 0.2, 0.26) * (1 - s(q, 0.26, 0.31)) * 0.7);          // the crouch before pushing off
+      mix(B.ABSORB, s(q, 0.18, 0.26) * (1 - s(q, 0.26, 0.34)) * 0.7);          // the crouch before pushing off
       mix(this.TRANSIT, s(q, 0.32, 0.46) * (1 - s(q, 0.76, 0.9)));
     }
     return out;

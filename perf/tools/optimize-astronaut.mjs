@@ -22,8 +22,49 @@ const verts = () => root.listMeshes().flatMap(m => m.listPrimitives()).reduce((n
 const names = () => root.listNodes().map(n => n.getName()).sort().join('|');
 const before = { nodes: root.listNodes().length, joints: root.listSkins()[0].listJoints().length, names: names(), tris: tris(), verts: verts() };
 
-// 1. the baked clips are never played (astroAnimEnabled = false; every bone is driven procedurally)
-root.listAnimations().forEach(a => { a.listChannels().forEach(c => c.dispose()); a.listSamplers().forEach(x => { const i = x.getInput(), o = x.getOutput(); x.dispose(); if (i) i.dispose(); if (o) o.dispose(); }); a.dispose(); });
+// 1. Part 3, Phase 25: only the `floating` clip is kept, as the base layer under the pose system.
+// Kept from it: every rotation channel that actually moves, and the root bone's translation.
+// Resampled from 30 to --fps (20) keys a second, with the loop closed by a cross-fade.
+// --no-clip drops it as well (the Phase 1 result).
+const FPS = arg('fps', 20);
+for (const a of root.listAnimations()) {
+  const keepClip = a.getName() === 'floating' && !has('no-clip');
+  for (const c of a.listChannels()) {
+    const s = c.getSampler(), inp = s.getInput(), out = s.getOutput(), path = c.getTargetPath();
+    const A = out.getArray(), n = out.getElementSize(), T0 = inp.getArray();
+    let d = 0; for (let k = n; k < A.length; k++) d = Math.max(d, Math.abs(A[k] - A[k % n]));
+    // (the four neck-ring bones are left out: their source keys pop by 5 to 20 degrees between frames)
+    const keep = keepClip && d > 1e-4 && !/^necklace/.test(c.getTargetNode().getName()) && (path === 'rotation' || (path === 'translation' && /^Center/.test(c.getTargetNode().getName())));
+    if (!keep) { c.dispose(); s.dispose(); continue; }
+    // The clip does not end where it starts. The loop is closed by cross-fading: the first
+    // BLEND seconds are blended from the clip's tail into its head, and the loop is that much shorter.
+    const full = T0[T0.length - 1], BLEND = arg('blend', 1.2), dur = full - BLEND, N = Math.round(dur * FPS), times = new Float32Array(N + 1), vals = new Float32Array((N + 1) * n);
+    const at = t => {
+      let i0 = 0; while (i0 < T0.length - 2 && T0[i0 + 1] <= t) i0++;
+      const u = Math.max(0, Math.min(1, (t - T0[i0]) / (T0[i0 + 1] - T0[i0])));
+      return mix(Array.from(A.subarray(i0 * n, i0 * n + n)), Array.from(A.subarray(i0 * n + n, i0 * n + 2 * n)), u);
+    };
+    const mix = (p, q, u) => {
+      if (n !== 4) return p.map((v, e) => v * (1 - u) + q[e] * u);
+      let dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]; if (dot < 0) { q = q.map(v => -v); dot = -dot; }
+      let wa = 1 - u, wb = u; if (dot < 0.9995) { const th = Math.acos(dot), sn = Math.sin(th); wa = Math.sin((1 - u) * th) / sn; wb = Math.sin(u * th) / sn; }
+      const o = p.map((v, e) => v * wa + q[e] * wb), l = Math.hypot(...o); return o.map(v => v / l);
+    };
+    for (let k = 0; k <= N; k++) {
+      const t = k === N ? 0 : dur * k / N; times[k] = dur * k / N;       // last key = first key
+      let v = at(t);
+      if (t < BLEND) { const u = t / BLEND; v = mix(at(t + dur), v, u * u * (3 - 2 * u)); }
+      vals.set(v, k * n);
+    }
+    let worst = 0; for (let k = 1; k <= N; k++) { let dd = 0; for (let e = 0; e < n; e++) dd = Math.max(dd, Math.abs(vals[k * n + e] - vals[(k - 1) * n + e])); worst = Math.max(worst, dd); }
+    globalThis.__clipWorst = Math.max(globalThis.__clipWorst || 0, n === 4 ? worst : 0);
+    s.setInput(doc.createAccessor().setType('SCALAR').setArray(times).setBuffer(inp.getBuffer()));
+    s.setOutput(doc.createAccessor().setType(out.getType()).setArray(vals).setBuffer(out.getBuffer()));
+  }
+  if (!a.listChannels().length) a.dispose();
+}
+console.log('largest quaternion step between keys:', (globalThis.__clipWorst || 0).toFixed(4));
+console.log('clips kept:', root.listAnimations().map(a => `${a.getName()} (${a.listChannels().length} channels)`).join(', ') || 'none');
 // 1b. The exporter wrote a different tangent on every face corner, which is the only thing keeping
 // 168k vertices apart (36k are distinct by position + normal + UV + skinning). Without a tangent
 // attribute three.js derives the tangent frame per pixel, as it does for most glTF models.
@@ -50,8 +91,8 @@ if (!has('keep-tangents')) {
   }
   console.log('after tangent drop + tolerant weld:', tris(), 'tris', verts(), 'verts');
 }
-// 2. dedup -> prune -> weld -> resample (resample is a no-op once the clips are gone; kept for the documented order)
-await doc.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }), weld(), resample());
+// 2. dedup -> prune -> weld (the clip is already resampled above)
+await doc.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }), weld());
 console.log('after dedup/prune/weld:', tris(), 'tris', verts(), 'verts');
 // 3. simplify, conservatively, only because the mesh is over ~40k triangles
 // Off by default. Tried at ratio 0.7 / error 0.0008 (58k -> 41k triangles): it saved ~40 KB but

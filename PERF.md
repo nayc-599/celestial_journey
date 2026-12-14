@@ -1017,3 +1017,46 @@ Checks: `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass; `tra
 - Launch timing, poses, camera and hand-off untouched.
 
 `input.mjs` (and `--reduced`), `isolation.mjs` pass.
+
+## Phase 25: an astronaut that floats
+
+**1. The `floating` clip is back.** `perf/tools/optimize-astronaut.mjs` now keeps that one clip: 60 channels (59 bone rotations that actually move, plus the root bone's translation), resampled from 30 to 20 keys a second. `assets/astronaut.glb` is 2,038,408 bytes (2.04 MB; was 1.92 MB), under the 2.2 MB cap. Two things in the clip did not drive the rig cleanly and were dealt with in the build:
+- It does not end where it starts. The loop is closed by cross-fading the first 1.2 s from the clip's tail, which shortens it from 6.97 s to 5.77 s. Largest step between keys after that: 0.006 (quaternion component), about 0.7°.
+- The four neck-ring bones pop by 5–20° between source frames (and the rig's `neck` slot is one of them). Their tracks are left out.
+
+**2. Layering.** The clip plays through an `AnimationMixer` on the real skeleton. Before the pose system writes, the clip's rotation of each bone *away from the clip's own average pose* is read; after the pose is written it is multiplied back on at a share of 1 − pose weight: hips and spine 0.5, arms and legs 0.3, head 0.6. **This is not a literal blend of two poses.** A literal blend would pull every authored pose 30–60% toward the clip's pose, which would take the hands off the lens and the line, defeat the look-at, and change every resting pose. Springs, inertia, breathing, look-at and range clamps are untouched. The clip itself is gentle: its largest rotations are about 17° (wrist, elbow), so about 5° reaches a limb.
+
+**3. Zero-gravity body.**
+- Body turn: four slow sines per axis (periods 12–56 s) instead of one; amplitudes ±6° pitch, ±8° yaw, ±5° roll. Root wander ±0.09 units the same way (not on the Trail, which stays frozen, nor on the deck).
+- Counter-rotation: the spine turns and leans against the upper arms' swing rate (up to 4.6°).
+- Trailing: thighs, shins and arms now trail the root's velocity as well as its acceleration.
+- Limb idle sway is 2.4× what it was.
+- A float gain scales all of it: 1 in open space, 0.3 on the deck, 0.25 with a hand on the lens, 0 for the arms while they hold the lens or the line. The gain itself eases over about 0.8 s.
+
+Measured at rest over 12 s (`perf/tools/floatcheck.mjs`), travel of each hand and foot relative to the root, in figure units (the figure is about 2.2 tall): 0.15–0.34 in the six floating acts, 0.06–0.09 on the deck. Worst single-frame step 0.005.
+
+**4. Turns.**
+- Every whole-body turn window is at least 0.8 s at auto-play speed (`turnE` widens any that is not), eased with a cubic instead of a quintic. The 180° turn at the start of transition 4 went from 0.95 s to 1.4 s.
+- Head, then shoulders, then hips: taken from the root's turning rate. The head is put 80 ms ahead of the shoulders and the hips 80 ms behind (rate × 0.08 s, capped at 17°). **This is the first-order form of an 80 ms stagger, not three separately delayed rotations**, so it stays a function of progress and reverses cleanly.
+- Swim turn (zero-g): the body leans into the turn, the outside arm sweeps across with the elbow bending, the legs follow through the hips' lag, and the turn overshoots 4% at four-fifths of the way before settling.
+- Step-turn (deck: landing in Skills, setting off in transition 6): the turn happens in two halves, one under each of two small steps (left, then right), with a dip of 4.5% of the figure's scale on each and the float gain at 0.3.
+- Three-quarter rest facing. Facing-to-camera before: Origin 20°, Observer 38°, Cluster 21°, Experience 28°, Projects 10°, Skills 148° (rear three-quarter), Contact 0°. Origin, Cluster, Projects and Contact are now at 35°. Observer, Experience and Skills were left as they were.
+
+**5. Snaps.**
+- Suit light in the grab: the key light's warm-to-cool change and the act light's hand-over ran over about 0.5 s in the middle of transition 2. They now run across the whole drift, about 3 s. The Observer's travel light crosses over in about 1.2 s (was about 0.8 s).
+- Pose windows shorter than 0.8 s were widened in transitions 3, 5 and 6 (star-light pose, cast, landing, absorb, the crouch before lift-off). Transition 2's are rewritten in Phase 26.
+
+**6. Slow-motion check** (`perf/tools/slowcheck.mjs`: every transition at 0.25×, per-frame step of the body, of each posed bone, and of the light reaching the chest; a frame is flagged when it moves more than 4× its neighbours and more than 1.2° / 2° / 3%).
+
+| Found | Where | Fix | After |
+|---|---|---|---|
+| Body flips 127°, 113° and 101° in single frames | transition 3, q 0.176, 0.62, 0.627 | the star and tunnel headings are fixed at set-up instead of re-aimed each frame from the figure's own position | worst body step 1.0°/frame, none flagged |
+| A limb kicked 2–9.5° in one frame as each transition handed over to the rest | q = 1, every transition | one frame's acceleration into the inertia is capped and the result smoothed over 0.12 s | worst 0.8–3.3°, none flagged in 4 and 5 |
+| Neck-ring pops, loop seam | every 6 s | see item 1 | worst clip step 0.08°/frame |
+| Suit warm to cool in about 0.5 s | transition 2, q about 0.5 | see item 5 | light step 3.5 → 2.5 %/frame at 0.25× |
+
+Still flagged and left: the left upper arm at transition 2's push-off (2.1° in a frame at 0.25×; rewritten in Phase 26), and the chest light's own heartbeat (28% swing per beat, intended).
+
+**Not done by eye:** I checked numbers and stills, not the motion playing. The swim turn's arm and the step-turn in particular want a look at full speed.
+
+Regression: `transitions.mjs log 2..6` no errors, worst frame 20.5–21.7 ms, no new backward camera step, end-to-rest offsets as before; `input.mjs`, `isolation.mjs`, `cursor.mjs`, `walk.mjs --fast` pass.
