@@ -1439,6 +1439,7 @@ class Component {
         });
         this.astroTumble.add(holder);
         this.astroModel = holder;
+        this.toonSweep();        // restyled before its first draw, so its shaders are built once, not twice
         this.astroProcedural.forEach(o => { o.visible = false; });
         // buildAstroRig() logs bones/parents, SkinnedMesh presence and clip names/durations
         // unconditionally as its own verification pass before it attempts any slot matching.

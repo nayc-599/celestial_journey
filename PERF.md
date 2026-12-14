@@ -1194,3 +1194,109 @@ outlined rather than fully cel-shaded. The ringed planet's bands are softer than
 Transitions 2 to 6: worst frame 20.5 / 20.0 / 19.9 / 21.7 / 21.0 ms, step ratios ≤ 1.35, no
 errors. `isolation.mjs` passes. `input.mjs` passed three runs and reported 3 failures in one
 run that did not repeat; the cause was not found.
+
+## Phase 30: verification (part 3)
+
+Machine: Apple M4 Pro, headless Chrome on Metal. **Not verified on integrated graphics**, the
+stated target; not verified with a physical mouse, trackpad or phone; webcam sync not re-tested
+on a person; nothing deployed.
+
+### Frame times, auto-playing (`measure.mjs p30`, `p30-cpu4x`)
+
+| Act at rest | Avg / worst ms | Worst, 4× slower CPU | > 33 ms | Draw calls | Triangles |
+|---|---|---|---|---|---|
+| Origin | 16.66 / 30.8 | 41.3 (before the fix below) | 0 | 34 | 120,008 |
+| Observer | 16.67 / 19.9 | 20.3 | 0 | 177 | 171,784 |
+| Cluster | 16.67 / 19.0 | 18.3 | 0 | 53 | 127,244 |
+| Trail | 16.66 / 20.8 | 19.8 | 0 | 33 | 118,406 |
+| Signals | 16.68 / 19.9 | 18.4 | 0 | 104 | 248,682 |
+| Waystation | 16.66 / 20.1 | 18.2 | 0 | 138 | 141,884 |
+| Ringed World | 16.68 / 19.4 | 19.0 | 0 | 47 | 134,840 |
+
+| Transition | Avg / worst ms | Worst, 4× slower CPU | > 33 ms |
+|---|---|---|---|
+| Origin → Observer | 16.65 / 19.7 | 22.8 | 0 |
+| Observer → Cluster | 16.66 / 20.1 | 18.7 | 0 |
+| Cluster → Trail | 16.66 / 31.2 | 20.0 | 0 |
+| Trail → Signals | 16.66 / 21.0 | 20.6 | 0 |
+| Signals → Waystation | 16.66 / 21.1 | 20.7 | 0 |
+| Waystation → Ringed World | 16.67 / 19.8 | 18.6 | 0 |
+
+The first full run had one 46.3 ms frame at the Origin rest (41.3 ms throttled): the astronaut's
+shaders were built once at load and again when the restyle reached them. The restyle is now
+applied at load; two re-runs of the Origin rest gave 30.8 and 30.9 ms. The Origin figure above
+is from those re-runs; the throttled run and the other rows were not repeated after the fix.
+Cluster → Trail's 31.2 ms was a single frame in one run (20.4 ms in the per-frame run below).
+
+### Frame times while scrolling (`scroll.mjs p30 --k=2,3,4,5,6`)
+
+Twenty runs (transitions 2 to 6 × mouse wheel, slow trackpad swipe, fast trackpad flick, touch
+drag; synthetic input). **No frame over 33 ms in any run.** Worst frame per run 17.3 to
+22.4 ms; five runs had 3 or 4 frames over 20 ms, the rest none.
+
+### Per-frame checks (`transitions.mjs log`, 1280×720)
+
+| Transition | Frames | Worst ms | Step ratio cam / astro | Backward camera | Yaw | Roll |
+|---|---|---|---|---|---|---|
+| 2 | 382 | 20.3 | 1.31 / 1.26 | yes, by design (47 units) | the 180° turn | 4.58° peak |
+| 3 | 648 | 20.4 | 1.20 / 1.20 | none | −0.69° to 0° | 0° |
+| 4 | 588 | 19.9 | 1.30 / 1.26 | none | −1.82° to 0° | 0.12° |
+| 5 | 619 | 20.5 | 1.30 / 1.30 | only the pull-back after the helmet exit (q 0.67 to 0.93, 30.4 units) | −1.92° to 0° | 0.13° |
+| 6 | 650 | 20.2 | 1.24 / 1.21 | none | 0° to 0.06° | 0° |
+
+Clearances: transition 2 passes 1.83 radii from the planetoid; transition 5 at least 12 radii
+from every platform; transition 6 1.65 radii from the main deck (the shot starts on it) and
+4.1 radii from the ringed planet. The yaw in 4 and 5 (under 2°) is the blend into rests that
+are themselves turned by that much; it was the same in Phase 19. After transition 4 ends the
+astronaut still settles 1.3 units into its rest (1.1 before part 3's Phase 25).
+
+### Tools
+
+`input.mjs`, `isolation.mjs`, `cursor.mjs`, `touchcheck.mjs`, `walk.mjs --fast`,
+`modelcheck.mjs`: all pass, no page errors. (`input.mjs` reported 3 failures in one run during
+Phase 29 and passed four runs since; not explained.)
+
+### Recordings
+
+`reference/transitions/journey.mp4` (2,250 frames, 75.0 s at 30 fps, stepped clock) and one
+file per transition, 1 to 6.
+
+### Lighthouse (local `dist/`, `vercel.json` headers, Lighthouse from the local npx cache)
+
+| Preset | Performance | LCP | TBT | CLS | Total transfer |
+|---|---|---|---|---|---|
+| Desktop | 100 | 0.3 s | 80 ms | 0 | 3,637 KiB |
+| Mobile | 94 | 1.6 s | 250 ms | 0.002 | 3,636 KiB |
+
+The build still reports `assets/Nay-Chi-Moe-Htet-CV.pdf` as referenced but not found.
+
+### Changed or removed without being asked (part 3)
+
+| Change | Why |
+|---|---|
+| Wheel notch pay-out smoothed; transition 5 scroll distance 4.9 viewports | Phase 20's feel targets could not be met with the raw notch or the rule's distance for the haul. |
+| Pulse tunnel: 21 rings at 5.1 spacing, starting 12 units past the star, with a merge waypoint | Moving the Cluster made the astronaut jump 8.6 units in one frame at the old tunnel mouth. |
+| Gait silhouettes 7.6 tall; gait frames begin at q 0.08 | So the figure fits the centre of each frame and the ease in from Experience has no pop. |
+| Email flicker fix; rail at `right:6px` with the whole row as the target | Found while running the input checks. |
+| First society group moved 5.8 closer; two label offsets changed (so the Cluster did not move as a perfectly rigid unit) | Labels left the frame after the Phase 23 move. |
+| Trail faded at the Origin rest and during the intro | The halo Phase 24 removed came from it. |
+| Floating clip layered additively (as an offset from its mean pose), not played literally; neck-ring tracks dropped; loop shortened to 5.77 s with a cross-fade | Literal playback overwrote the poses and the clip had a seam and popping bones. |
+| Cluster and Experience rest facings defined; three-quarter turns at Origin, Cluster, Projects, Contact | The rest facings were undefined and caused body flips at the ends of transitions 2 and 3. |
+| Transition 2: the hand closes at the bottom edge of the view, not on the lens | The lens is 1.85 from the helmet and the arm is about 0.8 long. |
+| Model loader: one retry, loud console error, `?debug=1` banner | Requested in the stand-in report; the retry was my addition. |
+| Haul: gloves cross the SCROLL TO PULL prompt's position | Unavoidable with the gloves in the lower third; the prompt stays on top. |
+| Restyle: normal and occlusion maps set to zero strength rather than removed | Removing them compiled a shader mid-transition 4 (124 ms frame). |
+| Outline also blended over four depth texels (20 reads per pixel) | The plain version drew 2 px blocks on small figures. |
+| Projects: rocks that would appear over the hub are hidden at the rest and return in the first tenth of transition 5 | They were already more than 25 units away in space but still sat over the hub on screen. |
+| Tether hidden during transition 6's beat | It was the line coming up from the bottom of the frame. |
+| `perf/tools/`: `input.mjs` rewritten, `scroll.mjs` dip metric, new `namereveal`, `floatcheck`, `slowcheck`, `modelcheck` | Needed to check the phases. |
+
+### Still open
+
+- `assets/Nay-Chi-Moe-Htet-CV.pdf` missing: the CV button is a broken link until it is added.
+- Restyle: the astronaut at Observer reads as simplified and outlined more than cel-shaded; the
+  ringed planet's bands are softer; the visor highlight I added is unconfirmed.
+- Cluster labels are tight at 1024×768 and at phone width.
+- Motion was judged from numbers and stills, not watched: the haul, the swim turn and the
+  step-turn most of all. The third-person haul was not inspected.
+- `ASTRONAUT_RIG.md` and the v2 prompt file are not in the repo; `assets copy/` is tracked.
