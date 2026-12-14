@@ -16,7 +16,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 const errs = new Set(); page.on('pageerror', e => errs.add(e.message));
 await page.addInitScript(SEED_SCRIPT);
 await page.clock.install({ time: new Date() });
-await page.goto(`${url}/index.html?debug=1`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${url}/index.html?debug=1&haul=auto`, { waitUntil: 'domcontentloaded' });
 await page.clock.pauseAt(new Date(Date.now() + 2000));     // from here time moves only when a frame is stepped
 const ff = spawn(FF, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-r', String(FPS), `${out}/${MAIN}`], { stdio: ['pipe', 'inherit', 'inherit'] });
 let n = 0;

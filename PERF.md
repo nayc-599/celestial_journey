@@ -1577,3 +1577,54 @@ Reference: `reference/grab-push-and-rope-haul-previs.mp4` (the brief names it
 `transitions.mjs log 2`: no errors, worst frame 20.7 ms, step ratios 1.30 / 1.31, roll 4.6°.
 `slowcheck.mjs 2`: no jumps; body 0.65°/frame, limb 3.01°/frame (left forearm, as the fist
 closes). Compared with the previs in stills at nine points; not watched in motion.
+
+## Phase 37: scroll to start, scroll to steer
+
+The Phase 20 model (the scroll is the playhead) is replaced everywhere except the haul.
+
+| | Behaviour |
+|---|---|
+| Start | One forward gesture of a wheel notch, 40 px of trackpad travel or a 40 px touch drag starts the next transition. It plays by itself at its auto-play duration with the existing easing. NEXT and the arrow keys start it the same way. |
+| Boost | Scrolling the way it is playing adds speed, up to 2.2×; it falls back to 1× over about 0.6 s after the last input. The boost is eased out over the last tenth so the arrival is the same shot at the same ease. |
+| Reverse | A backward gesture of the same size turns it round and it plays back to the previous act; forward again turns it forward. It never stops in between. |
+| Haul (transition 5, q 0.17 to 0.78) | Scroll-driven as in Phase 20, lead limit 0.12. Two notches or one swipe are about one pull (0.122 of the transition); a key press is one pull. After 2.5 s without input SCROLL TO PULL pulses amber; after 6 s it pulls on at 0.4× until input or the end of the haul. |
+| Hold to send (transition 6) | Unchanged: it plays to the charge at q 0.12 and waits for the hold. A new forward gesture or key press plays on, as a second key press did before. |
+| Arrival | The gesture still running at the arrival is ignored until it has paused for 150 ms; the next gesture is accepted at once. The fixed 400 ms gate is gone. |
+| Cue | After 2 s at rest in any act but Contact, a small SCROLL fades in under NEXT. |
+| Reduced motion | Unchanged (cross-fade per act). |
+
+The flying, walking and rest-arrival motion all read transition progress, so they speed up and
+reverse with the playhead; nothing in them was changed.
+
+### Not as written
+- **The haul stretch ends at q 0.78, not at the last pull (0.90).** The hands leave the cable at
+  0.78 to land; from there it plays by itself.
+- **Two stops remain by design**: the start of the haul and the charge in transition 6.
+- **The starting gesture can also boost.** The rest of a long swipe that started a transition
+  speeds it up; only at the arrival is leftover momentum ignored.
+- The test harness plays the haul through (`?debug=1&haul=auto`), since it has no hands;
+  `scroll.mjs` and `input.mjs` use the real haul.
+
+### Checks
+`input.mjs` (rewritten for this model): 24 px starts nothing; one notch plays transition 2 to
+the end in 6.4 s; a continuous stream reaches 2.2× and no more, crosses exactly one act in 5.7 s
+and its momentum starts nothing after the arrival; a gesture 200 ms after a stray delta starts
+the next one; back, forward, and back-and-left-alone behave as above; keys and NEXT start it;
+the haul waits, pulses, takes one pull per two notches, and self-pulls after 6 s; transition 6
+waits for the hold. All pass, also with reduced motion. `isolation.mjs` passes.
+
+`scroll.mjs` (rewritten), 25 runs, synthetic input on an M4 Pro:
+
+| Input | First event to first moving frame | Stops in mid-transition | Frames avg / p95 / worst ms |
+|---|---|---|---|
+| One wheel notch | 47–55 ms (202 ms in the very first run) | 0 | 16.7 / 17.5 / 18.5 |
+| One trackpad swipe | 101–111 ms | 0 | 16.7 / 17.8 / 18.2 |
+| Swipe, then two more | 103–118 ms | 0 | 16.7 / 17.6 / 18.3 |
+| Notch, back, forward | 38–63 ms | 0 | 16.7 / 17.6 / 18.2 |
+| One touch swipe | 121–122 ms | 0 | 16.7 / 17.6 / 22.0 |
+
+- **The 100 ms target is met for the wheel and missed for the synthetic trackpad swipe and the
+  touch swipe.** Those times include the hand travelling its first 40 px (about 70–85 ms in
+  these gentle test swipes); the final verification below reports the time from the 40 px
+  point as well.
+- The 202 ms run was the first transition after page load and did not repeat in the other 24.

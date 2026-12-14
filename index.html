@@ -325,6 +325,7 @@ a:hover { color:#ffd39b; }
   <div id="nextRef" style="position:fixed; z-index:4; left:50%; bottom:5vh; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; pointer-events:auto; transition:opacity .45s ease;">
     <div id="nextLabelRef" style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.4em; color:rgba(242,241,238,0.72);">NEXT</div>
     <div id="chevronRef" style="width:11px; height:11px; border-right:1px solid #ffb347; border-bottom:1px solid #ffb347; transform:rotate(45deg); animation:chev 2.2s ease-in-out infinite;"></div>
+    <div id="scrollCueRef" style="position:absolute; top:100%; left:50%; margin-top:9px; transform:translateX(-50%); opacity:0; transition:opacity .6s ease; pointer-events:none; white-space:nowrap; font-family:'Space Grotesk', monospace; font-size:8px; letter-spacing:0.34em; color:rgba(242,241,238,0.46);">SCROLL</div>
   </div>
 </div>
 
@@ -571,6 +572,9 @@ class Component {
     // 3D layer back blank. __cj.snap() forces a fresh render and returns a PNG data URL of it;
     // __cj itself exposes the scene, camera and act state for probing.
     if (DEBUG) window.__cj = this;
+    // test harness only: play the haul of transition 5 through without waiting for a hand
+    this.haulAuto = DEBUG && /[?&]haul=auto/.test(location.search);
+    this.scrollCueEl = document.getElementById('scrollCueRef');
     if (PERF) this.initPerfOverlay();
 
     this.act = 0; this.sub = 0; this.locked = false; this.ready = false;
@@ -666,7 +670,7 @@ class Component {
     // The one wheel listener. It only normalises the delta, adds it to a running total and
     // cancels the page scroll; the frame loop (wheelTick) decides what that total means. No
     // layout reads here: the viewport height is cached on resize.
-    const W = this._wheel = { acc: 0, notch: 0, pend: 0, n: 0, t: -1e9, fresh: false, dir: 0, mag: 0 };
+    const W = this._wheel = { acc: 0, notch: 0, pend: 0, n: 0, t: -1e9, dir: 0, mag: 0, gid: 0, dead: -1, trav: 0 };
     this._vh = window.innerHeight;
     this.onWheel = e => {
       e.preventDefault();
@@ -689,9 +693,12 @@ class Component {
       // everything is counted in viewport heights of travel: a trackpad's pixels directly, a
       // wheel notch as a third of a viewport. How far that moves a transition is trDist()'s business.
       if (notches) W.notch += Math.sign(dy) * Math.min(3, notches) / 3; else W.acc += dy / Math.max(480, this._vh);
-      if (gap >= 400) W.fresh = true;
-      W.t = t; W.dir = dy > 0 ? 1 : -1;
-      if (this.introActive) { W.acc = 0; W.notch = 0; W.pend = 0; W.fresh = false; } else W.n++;
+      // Phase 37: a gesture is a run of deltas less than 150 ms apart; its travel is counted in
+      // pixels (a notch as 100) and decides whether it starts a transition
+      if (gap >= 150) { W.gid++; W.trav = 0; }
+      W.trav += notches ? Math.sign(dy) * Math.min(3, notches) * 100 : dy;
+      W.t = t; W.dir = dy > 0 ? 1 : -1; this._restT = t;
+      if (this.introActive) { W.acc = 0; W.notch = 0; W.pend = 0; W.trav = 0; } else W.n++;
       if (this._slog) this._slog.ev.push([+t.toFixed(1), e.deltaY, mode, e.wheelDeltaY || 0, notches ? 1 : 0]);
     };
     // Once a frame: hand whatever the wheel gathered to the transition in flight, or let it
@@ -704,22 +711,24 @@ class Component {
       W.pend = Math.max(-0.5, Math.min(0.5, W.pend + W.notch)); W.notch = 0;
       const out = Math.abs(W.pend) < 0.004 ? W.pend : W.pend * Math.min(1, (this._lastDt || 0.0167) * 22);
       W.pend -= out;
-      const d = W.acc + out, fresh = W.fresh, dir = d > 0 ? 1 : (d < 0 ? -1 : W.dir);
-      W.acc = 0; W.n = 0; W.fresh = false;
-      if (!this.tr && !fresh) W.pend = 0;                 // nothing left over can start the next transition
+      const d = W.acc + out;
+      W.acc = 0; W.n = 0;
       if (this.introActive || this.jumping) { W.pend = 0; return; }
-      // a transition in flight: every delta moves its playhead, either way
+      // a transition in flight: scrolling steers it (boost, reverse, or the haul's pulls)
       if (this.tr) { this.trPush(d); return; }
+      W.pend = 0;
       if (this.panelOpen || this._crossing) return;
-      // at rest in an act: only a new gesture (400 ms clear of the last delta) starts the next
-      // transition, so momentum left over from an arrival can never run on into the next one
+      // Phase 37, at rest in an act: one gesture of at least a notch, or 40 px of trackpad travel,
+      // starts the next transition, which then plays by itself. The gesture that was still
+      // running at the arrival is ignored until it ends, so its momentum starts nothing.
       if (this._nebPend) return;
+      if (W.gid === W.dead || Math.abs(W.trav) < 40) return;
+      const dir = W.trav > 0 ? 1 : -1;
       const kW = this.trFor(dir);
       if (kW) {
-        if (!fresh || now - (this._arrT || 0) < 150) return;
-        if (this.nebLeave(dir)) return;
-        if (this.reducedMotion) { this.trCross(this.act + dir); return; }
-        if (this.trBegin(kW, dir > 0 ? 0 : 1)) this.trPush(d);
+        if (this.nebLeave(dir)) { W.dead = W.gid; return; }
+        if (this.reducedMotion) { W.dead = W.gid; this.trCross(this.act + dir); return; }
+        if (this.trBegin(kW, dir > 0 ? 0 : 1)) this.trPlay(dir);
         return;
       }
       if (this.inRingAct && this.inRingAct()) return;   // drag act: NEXT, keys or the rail only
@@ -727,21 +736,21 @@ class Component {
       if (!this.noteInput()) return;
       this.advance(dir);
     };
-    this.onTouchStart = e => { this.touchY = this.touchY0 = e.touches[0].clientY; this.touchUsed = false; this._touching = true; this._touchFresh = !this.tr; if (!this.tr && (this.locked || !this.ready)) this.armRest(); };
+    this.onTouchStart = e => { W.gid++; this.touchY = this.touchY0 = e.touches[0].clientY; this.touchUsed = false; this._touching = true; this._touchFresh = !this.tr; if (!this.tr && (this.locked || !this.ready)) this.armRest(); };
     this.onTouchMove = e => {
       e.preventDefault();
       if (this._slog) this._slog.ev.push([+performance.now().toFixed(1), this.touchY - e.touches[0].clientY, 9]);
       if (this.introActive || this.jumping) return;
-      // drag scrubs the transition, counted in viewport heights like the wheel
-      const yT = e.touches[0].clientY;
+      // a drag steers the transition in flight, counted in viewport heights like the wheel
+      const yT = e.touches[0].clientY; this._restT = performance.now();
       if (this.tr) { this.trPush((this.touchY - yT) / Math.max(320, this._vh)); this.touchY = yT; return; }
       if (this.panelOpen || this._crossing) return;
-      const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) > 14 ? this.trFor(dirT) : 0;
+      const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) >= 40 ? this.trFor(dirT) : 0;
       if (this._nebPend) return;
       if (kT && this._touchFresh && this.nebLeave(dirT)) { this._touchFresh = false; return; }
       if (kT && this._touchFresh && !(this.orb && this.orb.drag)) {
         if (this.reducedMotion) { this._touchFresh = false; this.trCross(this.act + dirT); return; }
-        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / Math.max(320, this._vh)); this.touchY = yT; return; }
+        if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPlay(dirT); this.touchY = yT; return; }
       }
       if (kT) return;
       if (this.inRingAct && this.inRingAct()) return;
@@ -768,7 +777,7 @@ class Component {
         return;
       }
       if (['ArrowDown','PageDown',' ','ArrowUp','PageUp','Home','End'].indexOf(k) === -1) return;
-      e.preventDefault();
+      e.preventDefault(); this._restT = performance.now();
       if (k === ' ' && this.tr && this.tr.k === 6 && this.tr.q > 0.1 && this.tr.q < 0.245) { this._holding = true; return; }
       if (this.tr && (k === 'Home' || k === 'End')) return;
       if (this.tr) { if (!e.repeat) this.advance(k === 'ArrowUp' || k === 'PageUp' ? -1 : 1); return; }
@@ -5442,8 +5451,15 @@ class Component {
       if (ro !== this._railOp && this.railRef.current) { this._railOp = ro; this.railRef.current.style.opacity = ro; }
     }
     if (this.tr) this.trStep(dt, now);
+    // Phase 37: after 2 s at rest in an act that scrolls on, a small cue under NEXT
+    if (this.scrollCueEl) {
+      const resting = !this.tr && !this.nav && !this.jumping && !this.locked && this.ready && !this.introActive && !this.panelOpen && this.act < this.LAST;
+      if (!resting) this._restT = now;
+      const on = resting && now - (this._restT || now) > 2000 ? '1' : '0';
+      if (on !== this._cueOn) { this._cueOn = on; this.scrollCueEl.style.opacity = on; }
+    }
     // ?debug=1 scroll log: __cj._slog = { ev: [], fr: [] } starts it (see perf/tools/scroll.mjs)
-    if (this._slog) { const t = this.tr; this._slog.fr.push([+now.toFixed(1), t ? t.k : 0, t ? +t.target.toFixed(5) : -1, t ? +t.q.toFixed(5) : -1, +rawMs.toFixed(1), t ? +(t.v * t.dur).toFixed(3) : 0, +(this._fpW || 0).toFixed(2), this.camera.position.x, this.camera.position.y, this.camera.position.z, this.camera.rotation.y, this.camera.rotation.x]); }
+    if (this._slog) { const t = this.tr; this._slog.fr.push([+now.toFixed(1), t ? t.k : 0, t ? +t.target.toFixed(5) : -1, t ? +t.q.toFixed(5) : -1, +rawMs.toFixed(1), t ? +(t.v * t.dur).toFixed(3) : 0, +(this._fpW || 0).toFixed(2), this.camera.position.x, this.camera.position.y, this.camera.position.z, this.camera.rotation.y, this.camera.rotation.x, t && t.haul ? 1 : 0, t ? t.auto : 0, t ? +t.boost.toFixed(2) : 1]); }
     // p is driven by discrete act navigation (goTo) or by the transition's playhead
     const p = this.p;
     const L = this.liveActs(), G0 = L[0] || L[1];
@@ -8604,7 +8620,8 @@ LOGS = [
     if (this.panelOpen) this.closePanel();
     clearTimeout(this.unlockTimer); clearTimeout(this.restTimer); clearTimeout(this.finalTimer);
     this.clearCheckpoint();
-    const tr = { k: k, a: D.a, b: D.b, dur: D.dur, q: fromEnd, target: fromEnd, v: 0, auto: 0, lastIn: performance.now(), from: fromEnd ? D.b : D.a, go: false };
+    const tr = { k: k, a: D.a, b: D.b, dur: D.dur, q: fromEnd, target: fromEnd, v: 0, auto: 0, lastIn: performance.now(), from: fromEnd ? D.b : D.a, go: false,
+      boost: 1, rev: 0, dirPlay: fromEnd ? -1 : 1, haul: false, idleT: 0, nudge: false, gid0: this._wheel ? this._wheel.gid : 0 };
     tr.A = fromEnd ? this.restOf(D.a) : this.restLive(D.a);
     tr.B = fromEnd ? this.restLive(D.b) : this.restOf(D.b);
     this['trSetup' + k](tr);
@@ -8619,37 +8636,86 @@ LOGS = [
     return true;
   }
 
-  // Scroll, touch and keys all end up here: move the target, the spring does the rest.
-  trPush(d) {
+  // Phase 37, scroll to start: every way of starting a transition ends up here. It plays by
+  // itself from now on, at its auto-play duration.
+  trPlay(dir) {
     const tr = this.tr; if (!tr) return;
-    tr.auto = 0; tr.lastIn = performance.now(); tr.go = true;
-    // input moves the target directly, but never further than TR_LEAD from what is on screen:
-    // anything beyond that is thrown away, so a flick cannot queue up seconds of travel
-    const L = this.TR_LEAD, t = tr.target + d / this.trDist(tr.k);
-    tr.target = Math.max(0, tr.q - L, Math.min(1, tr.q + L, t));
+    tr.auto = tr.dirPlay = dir > 0 ? 1 : -1; tr.go = false; tr.boost = 1; tr.rev = 0;
+    tr.v = tr.auto / tr.dur;                    // already at speed: the first frame moves
+    tr.lastIn = performance.now();
+  }
+  HAUL_Q0 = 0.17; HAUL_Q1 = 0.78;               // the stretch of transition 5 the hands are on the cable
+  HAUL_PULL = 0.73 / 6;                         // one pull, in progress
+
+  // Scroll to steer: wheel, touch and keys during a transition all end up here. d is travel in
+  // viewport heights. With the playhead running it boosts or reverses; in the haul it pulls.
+  trPush(d) {
+    const tr = this.tr; if (!tr || !d) return;
+    const now = performance.now(), dirIn = d > 0 ? 1 : -1;
+    tr.lastIn = now;
+    if (tr.haul) {
+      // the haul keeps the Phase 20 model: input moves the target, never more than TR_LEAD
+      // ahead of the picture, and it holds where it is left
+      tr.idleT = now;
+      const L = this.TR_LEAD, H0 = this.HAUL_Q0, H1 = this.HAUL_Q1;
+      const t = Math.max(tr.q - L, Math.min(tr.q + L, tr.target + d / this.trDist(tr.k)));
+      if (t >= H1) { tr.haul = false; tr.auto = tr.dirPlay = 1; tr.target = Math.min(1, t); tr.rev = 0; return; }
+      if (dirIn < 0 && tr.target <= H0 + 0.002) {
+        // back at the start of the haul: a backward gesture plays the transition home
+        tr.rev += -d;
+        if (tr.rev >= 0.05) { tr.haul = false; tr.auto = tr.dirPlay = -1; tr.target = H0 - 0.0005; tr.rev = 0; }
+        return;
+      }
+      tr.rev = 0; tr.target = Math.max(H0, t);
+      return;
+    }
+    if (dirIn === tr.dirPlay) {
+      tr.rev = 0;
+      if (tr.auto) tr.boost = Math.min(2.2, tr.boost + Math.abs(d) * 2);
+      // waiting at transition 6's charge: a new forward gesture plays on, as a second key press does
+      else if (tr.k === 6 && !tr.go && dirIn > 0 && this._wheel.gid !== tr.gid0) { tr.go = true; tr.auto = 1; }
+    } else {
+      tr.rev += Math.abs(d);
+      if (tr.rev >= 0.05) { tr.rev = 0; tr.boost = 1; tr.auto = tr.dirPlay = dirIn; }
+    }
   }
 
   trStep(dt, now) {
     const tr = this.tr; if (!tr) return;
-    const idle = now - tr.lastIn > 150 && !this._touching;
-    // the charge in transition 6 waits for a press-and-hold (or more scrolling)
+    if (now - tr.lastIn > 150 && !this._touching) tr.rev = 0;
+    // the boost falls back to 1x over about 0.6 s once input stops
+    if (now - tr.lastIn > 60) tr.boost = 1 + (tr.boost - 1) * Math.exp(-dt / 0.2);
+    // the charge in transition 6 waits for a press-and-hold (or a new gesture)
     const gate = tr.k === 6 && !tr.go;
     if (tr.k === 6) {
       const charging = tr.q > 0.105 && tr.q < 0.245;
       if (this._holding && charging) { tr.target = Math.min(0.24, Math.max(tr.target, 0.12) + 0.15 * dt); tr.auto = 0; tr.held = true; tr.lastIn = now - 151; }
       else if (tr.held && !this._holding) { tr.held = false; if (tr.target >= 0.235) { tr.auto = 1; tr.go = true; } }
     }
-    if (tr.auto) {
-      let t = tr.target + tr.auto * dt / tr.dur;
+    // transition 5: the playhead hands over to the visitor's pulls for the haul
+    const H0 = this.HAUL_Q0, H1 = this.HAUL_Q1;
+    if (tr.k === 5 && !tr.haul && !this.haulAuto && tr.pin === undefined &&
+        ((tr.auto > 0 && tr.target >= H0 && tr.target < H1) || (tr.auto < 0 && tr.target <= H1 && tr.target > H0))) {
+      tr.haul = true; tr.dirPlay = tr.auto; tr.auto = 0; tr.boost = 1; tr.rev = 0; tr.idleT = now;
+    }
+    tr.nudge = false;
+    if (tr.haul) {
+      // nobody gets stuck: the readout pulses after 2.5 s without input, and after 6 s the
+      // haul goes on slowly by itself
+      const idle = now - tr.idleT;
+      tr.nudge = idle > 2500;
+      if (idle > 6000) {
+        const t = tr.target + tr.dirPlay * 0.4 * dt / tr.dur;
+        if (t >= H1 || t <= H0) { tr.haul = false; tr.auto = tr.dirPlay; }
+        tr.target = t;
+      }
+    } else if (tr.auto) {
+      // boost only away from the ends, so every arrival eases into its resting shot
+      const ease = tr.auto > 0 ? 1 - this.ss5(tr.target, 0.86, 0.97) : this.ss5(tr.target, 0.03, 0.14);
+      let t = tr.target + tr.auto * (1 + (tr.boost - 1) * ease) * dt / tr.dur;
       if (gate && tr.auto > 0 && tr.target <= 0.12 && t > 0.12) { t = 0.12; tr.auto = 0; }
       tr.target = Math.max(0, Math.min(1, t));
-    } else if (idle && !tr.held) {
-      // magnets, only at the very ends: anywhere between, it holds exactly where it was left
-      const lo = tr.k === 6 ? 0.06 : 0.07;
-      if (tr.target > 0.93) tr.auto = 1;
-      else if (tr.target < lo) tr.auto = -1;
-      else if (tr.k === 6 && tr.target < 0.12) tr.target = Math.min(0.12, tr.target + dt / tr.dur);
-    }
+    } else if (!gate && !tr.held && tr.pin === undefined) tr.auto = tr.dirPlay || 1;      // never stops on its own
     // A short critically damped spring toward the target (w = 11, about 120 ms to settle). There
     // is no speed cap: how far ahead the target can be is limited instead (see trPush).
     const w = 11;
@@ -8691,7 +8757,8 @@ LOGS = [
     this.trGroup.visible = false;
     this._arrDir = (this._arrDir || new (window.THREE.Vector3)()).copy(tr.B.astro).sub(tr.A.astro).normalize().multiplyScalar(act === tr.b ? 1 : -1);
     this.tr = null; this._fromAct = undefined;
-    this._arrT = performance.now();
+    this._arrT = performance.now(); this._restT = this._arrT;
+    if (this._wheel && this._arrT - this._wheel.t < 150) this._wheel.dead = this._wheel.gid;
     if (act === this.LAST && this.collected && !this.collected[this.LAST]) {
       clearTimeout(this.finalTimer);
       this.finalTimer = setTimeout(() => {
@@ -8829,7 +8896,7 @@ LOGS = [
       '<div data-k="b" style="position:absolute; left:50%; bottom:15%; transform:translateX(-50%); text-align:center; white-space:nowrap; ' + mono + '">SCROLL TO PULL<div style="display:flex; gap:7px; justify-content:center; margin-top:9px;">' +
       Array(6).fill('<i style="display:block; width:14px; height:3px; background:rgba(255,179,71,0.22);"></i>').join('') + '</div></div>');
     E.helmBpm = E.helm.querySelector('[data-k="l"] span'); E.helmWave = E.helm.querySelector('canvas');
-    E.helmDist = E.helm.querySelector('[data-k="r"] span'); E.helmTicks = Array.from(E.helm.querySelectorAll('i'));
+    E.helmDist = E.helm.querySelector('[data-k="r"] span'); E.helmTicks = Array.from(E.helm.querySelectorAll('i')); E.helmPull = E.helm.querySelector('[data-k="b"]');
     E.pulseWave = E.pulse.querySelector('canvas'); E.pulseTxt = E.pulse.querySelector('span');
     E.charge = el('left:0; top:0; z-index:5; opacity:0; width:0; height:0;',
       '<svg width="120" height="120" viewBox="-60 -60 120 120" style="position:absolute; left:-60px; top:-60px; overflow:visible;">' +
@@ -8957,6 +9024,8 @@ LOGS = [
       const pulls = Math.floor((tr.haulS || 0) * 6 + 0.02);
       if (H.hp !== pulls) { H.hp = pulls; E.helmTicks.forEach((t, i) => { t.style.background = i < pulls ? '#ffb347' : 'rgba(255,179,71,0.22)'; }); }
       this.drawWave(E.helmWave, time);
+      const po = tr.nudge ? (0.6 + 0.4 * Math.sin(time * 7)).toFixed(2) : '1';
+      if (H.po !== po) { H.po = po; E.helmPull.style.opacity = po; E.helmPull.style.color = tr.nudge ? '#ffb347' : ''; }
     }
     // transition 6: the charge ring around the chest light, then the warm wash of the answer
     const ch = tr.k === 6 && !end ? s(q, 0.10, 0.125) * (1 - s(q, 0.25, 0.29)) : 0;
@@ -9966,7 +10035,7 @@ LOGS = [
       if (V && V.i === 0 && V.k >= 1) {
         const dir = this._nebPend; this._nebPend = 0;
         const k = this.trFor(dir, true);
-        if (k && this.trBegin(k, dir > 0 ? 0 : 1)) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = false; }
+        if (k && this.trBegin(k, dir > 0 ? 0 : 1)) this.trPlay(dir);
       }
       return;
     }
@@ -9978,13 +10047,17 @@ LOGS = [
 
   advance(dir) {
     // mid-transition: play on (or back) from where the playhead is, at the auto-play rate
-    if (this.tr) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = true; this.tr.lastIn = performance.now(); return; }
+    if (this.tr) {
+      const tr = this.tr;
+      if (tr.haul) { this.trPush((dir > 0 ? 1 : -1) * this.HAUL_PULL * this.trDist(5)); return; }      // one pull per press
+      tr.auto = tr.dirPlay = dir > 0 ? 1 : -1; tr.go = true; tr.lastIn = performance.now(); return;
+    }
     if (this.locked) return;
     if (this._nebPend || this.nebLeave(dir)) return;
     const kA = this.trFor(dir, true);
     if (kA) {
       if (this.reducedMotion) return this.trCross(this.act + (dir > 0 ? 1 : -1));
-      if (this.trBegin(kA, dir > 0 ? 0 : 1)) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = false; }
+      if (this.trBegin(kA, dir > 0 ? 0 : 1)) this.trPlay(dir);
       return;
     }
     const D = this.DURATIONS;

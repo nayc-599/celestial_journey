@@ -35,7 +35,10 @@ export const SEED_SCRIPT = `(() => {
     set(v) { seed(0x51ed270b); Object.defineProperty(this, 'asteroids', { value: v, writable: true, configurable: true, enumerable: true }); } });
 })();`;
 
-export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0, init = '' } = {}) {
+export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0, init = '', haul = 'auto' } = {}) {
+  // the harness has no hands: unless a tool asks for the real thing (haul: 'scroll'), the haul of
+  // transition 5 plays through by itself
+  if (haul === 'auto') query += '&haul=auto';
   const { srv, url } = await serve();
   const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
   if (uncapped) args.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
