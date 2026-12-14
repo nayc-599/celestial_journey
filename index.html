@@ -4660,6 +4660,8 @@ class Component {
   writeRocks() {
     const T = window.THREE, D = this._rockDummy || (this._rockDummy = new T.Object3D());
     const cam = this.camera ? this.camera.position : null;
+    // through the gait tunnel the field is held back until the walls have fallen away
+    const gate = this.tr && this.tr.k === 4 ? this.ss5(this.tr.q, 0.63, 0.78) : 1;
     this.rockMeshes.forEach(im => {
       const list = im.userData.list;
       if (cam) { for (let i = 0; i < list.length; i++) list[i].dist = cam.distanceToSquared(list[i].pos); list.sort((a, b) => b.dist - a.dist); }
@@ -4669,7 +4671,7 @@ class Component {
         D.position.copy(sp.pos); D.quaternion.copy(sp.quat); D.scale.setScalar(sp.scale); D.updateMatrix();
         im.setMatrixAt(i, D.matrix);
         im.instanceColor.setXYZ(i, sp.color.r, sp.color.g, sp.color.b);
-        opA.setX(i, sp.op === undefined ? 1 : sp.op);
+        opA.setX(i, (sp.op === undefined ? 1 : sp.op) * gate);
       }
       im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; opA.needsUpdate = true;
     });
@@ -5152,7 +5154,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     V.cluster  = R_(0.185, 0.335);          // Education cluster
     V.trail    = R_(0.2790, 0.500);         // waypoints + timeline line
     V.hub      = R_(0.441, 0.622);          // opens only past the Experience act's upper bound
-    V.station  = R_(0.441, 0.622);          // heaviest object in the scene — same hard gate
+    V.station  = R_(0.4428, 0.622);         // heaviest object in the scene: a few frames after the hub, so their first draws do not share a frame
     V.way      = R_(0.575, 0.738);          // waystation platforms and their props
     // Visible from the waystation as the place the journey is heading: the same object at its
     // own world position, seen from about 200 units off. It eases in on the approach, then holds.
@@ -5548,6 +5550,17 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     this._buildGen[i] = null;
     if (i === 4 && !this._propsBuilt) { this._propsBuilt = true; this._buildGen[i] = (function* () {})(); this.buildProps.apply(this, this._propArgs); this.fitHub(); return false; }
     this.built[i] = true;
+    if (i === 4 && !this.gait && !this._gaitGen && this.rig) { this._gaitGen = this.gaitBake(); const self = this; this.addJob((function* () {
+      while (self._gaitGen && !self._gaitGen.next().done) yield;
+      self._gaitGen = null;
+      // build the tunnel now and queue its four materials (and the transit lines) for the same
+      // one-at-a-time warm-up the acts get, so none of them compiles on the transition's first frame
+      yield; if (!self._trS) self.trInit();
+      yield; self.gaitTunnelBuild();
+      const q = self._warmQ || (self._warmQ = []); if (self._warmI >= q.length) { q.length = 0; self._warmI = 0; }
+      self.trGroup.children.forEach(o => { if (o.material && !Array.isArray(o.material) && !self._warmSeen.has(o.material)) { self._warmSeen.add(o.material); q.push(o); } });
+      self._warmI = self._warmI || 0;
+    })()); }
     this.queueWarm(i);
     return true;
   }
@@ -5579,8 +5592,9 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       if (this.nav || this.jumping || this.tr) { this._jobTimer = setTimeout(() => { this._jobTimer = 0; this.pumpJobs(); }, 250); return; }
       const idle = deadline && deadline.timeRemaining ? deadline.timeRemaining() : 0;
       // budget follows the idle time actually on offer; with none (the callback fired on its
-      // timeout) or after a long frame, exactly one step runs so a slow machine is never pushed over
-      const tight = idle < 2 || (this._lastDt || 0) > 0.021;
+      // timeout because the frames left no gap), exactly one step runs, so a slow machine is
+      // never pushed over
+      const tight = idle < 2;
       const end = performance.now() + (tight ? 0 : Math.min(8, idle - 1));
       let first = true;
       while (this.jobs.length && (first || performance.now() < end)) {
@@ -6556,7 +6570,9 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         const th = [0.16, 0.40, 0.62, 0.85][idx], nx = [0.40, 0.62, 0.85, 9][idx];
         const rev = Math.max(0, Math.min(1, (t - th) / 0.05));
         const past = Math.max(0, Math.min(1, (t - nx) / 0.05));
-        const exit = 1 - Math.max(0, Math.min(1, (p - 0.452) / 0.028));
+        // (in transition 4 the journey position is held while the tunnel is up, so the cards
+        // leave on the transition's own progress instead)
+        const exit = (1 - Math.max(0, Math.min(1, (p - 0.452) / 0.028))) * (this.tr && this.tr.k === 4 ? 1 - this.ss5(this.tr.q, 0.14, 0.3) : 1);
         op = rev * (1 - past * 0.4) * exit;
       } else op = this.win(p, o.a, o.b, o.fixed ? 0.25 : 0.22, 0.22);
       if (o.fixed) {
@@ -7868,6 +7884,15 @@ LOGS = [
     E.fade = el('inset:0; z-index:7; background:#04050a; opacity:0;');
     E.wipe = el('inset:0; z-index:5; background:#020308; opacity:0;');
     E.wash = el('inset:0; z-index:5; background:#ffb347; opacity:0; mix-blend-mode:screen;');
+    // transition 4: the knee measurement ring and the gait cycle readout
+    E.knee = el('left:0; top:0; z-index:4; opacity:0; will-change:transform;',
+      '<div style="position:absolute; left:0; top:0; width:22px; height:22px; border:1px solid #7ddce8; border-radius:50%; transform:translate(-50%,-50%); transition:transform .18s ease, border-color .18s ease;"></div>' +
+      '<span style="position:absolute; left:20px; top:-6px; white-space:nowrap; ' + mono + ' color:#7ddce8; transition:color .18s ease;"></span>');
+    E.kneeRing = E.knee.firstChild; E.kneeTxt = E.knee.lastChild;
+    E.gait = el('left:32px; bottom:21vh; z-index:4; opacity:0; ' + mono + ' color:#7ddce8;',
+      'GAIT CYCLE<div style="width:120px; height:2px; margin-top:8px; background:rgba(125,220,232,0.2);"><div style="width:100%; height:100%; background:#7ddce8; transform-origin:0 50%; transform:scaleX(0);"></div></div>' +
+      '<div style="display:flex; align-items:flex-end; gap:12px; margin-top:10px;"><canvas width="60" height="80" style="width:30px; height:40px;"></canvas><span style="color:rgba(242,241,238,0.5);">YOU WALK IT BY MOVING</span></div>');
+    E.gaitBar = E.gait.children[0].firstChild; E.gaitCv = E.gait.querySelector('canvas');
     E.tunnel = el('right:32px; top:54px; z-index:4; opacity:0; text-align:right; ' + mono, 'PULSE TUNNEL · ONE RING PER BEAT');
     E.pulse = el('left:32px; bottom:21vh; z-index:4; opacity:0; ' + mono,
       '<canvas width="150" height="26" style="display:block; width:150px; height:26px; margin-bottom:7px;"></canvas><span></span>');
@@ -8021,6 +8046,12 @@ LOGS = [
       this.drawWave(E.pulseWave, time);
     }
     set(E.tunnel, 'tunnel', tr.k === 3 && !end ? 0.8 * (tr.tunOn || 0) : 0);
+    // transition 4: the gait cycle readout and the knee ring
+    set(E.knee, 'knee', tr.k === 4 && !end ? (tr.kneeOn || 0) : 0);
+    if (set(E.gait, 'gait', tr.k === 4 && !end && this.gait ? 0.9 * (tr.gaitOn || 0) : 0) > 0) {
+      const ph = Math.round((tr.gaitPh || 0) * 400) / 400;
+      if (H.gp !== ph) { H.gp = ph; E.gaitBar.style.transform = 'scaleX(' + ph.toFixed(3) + ')'; this.gaitWalker(E.gaitCv, ph); }
+    }
     // transition 5: the helmet
     // (in from the entry wipe; out from the moment the 4th pull completes, under the exit wipe)
     const qx = tr.qx || 0.65;
@@ -8055,7 +8086,9 @@ LOGS = [
     const v = q < 0.62 ? 0.1 * this.ss5(q, 0.12, 0.34) : 0.1 + 0.9 * this.ss5(q, 0.62, 0.94);
     return 0.285 + 0.148 * v;
   }
-  trP4(q) { return 0.433 + 0.087 * this.ss5(q, 0.08, 0.9); }
+  // journey position: held just short of where the hub opens (0.441) until the tunnel's walls
+  // are falling away, so the planets, asteroids and station fade in from about 0.66
+  trP4(q) { return 0.433 + 0.0075 * this.ss5(q, 0.08, 0.64) + 0.0795 * this.ss5(q, 0.64, 0.93); }
   trP5(q) { return 0.52 + 0.145 * this.ss5(q, 0.2, 0.9); }
   trP6(q) { return 0.665 + 0.125 * this.ss5(q, 0.3, 0.9); }
 
@@ -8134,10 +8167,244 @@ LOGS = [
     return out.copy(pts[lo]).lerp(pts[hi], (pts[lo].z - z) / (pts[lo].z - pts[hi].z));
   }
 
+  // ── The gait tunnel (transition 4) ───────────────────────────────────────────────────────
+  // One made-up walking cycle, driven through the real rig. phi 0 is the right heel strike.
+  // Hip +-22 degrees, knee about 15 just after heel strike and about 60 in swing, arms opposite
+  // the legs. sg holds the rig's measured flexion signs (see gaitBake).
+  GAIT_N = 17; GAIT_LIFT = 3.2; GAIT_SHIFT = 0;   // frames; how far their centre sits above / beside the figure's line
+  gaitPose(phi, sg) {
+    const D = Math.PI / 180, wrap = x => ((x % 1) + 1) % 1;
+    const bump = (x, c, w) => { const d = Math.abs(wrap(x - c + 0.5) - 0.5); return Math.exp(-d * d / (2 * w * w)); };
+    const leg = p0 => {
+      const p = wrap(p0);
+      // the hip extends through stance (0 to 0.5), swings forward by 0.82 and holds for the strike
+      const hip = p < 0.5 ? Math.cos(2 * Math.PI * p) : (p < 0.82 ? -Math.cos(Math.PI * (p - 0.5) / 0.32) : 1);
+      return { hip: (22 * hip) * D, knee: (5 + 11 * bump(p, 0.1, 0.055) + 55 * bump(p, 0.72, 0.095)) * D, foot: 0.03 + 0.28 * bump(p, 0.6, 0.06) };
+    };
+    const R = leg(phi), L = leg(phi + 0.5), c = Math.cos(2 * Math.PI * phi), sw = 18 * D;
+    const fL = c, fR = -c;                                   // left arm forward with the right leg
+    return {
+      hips: { x: 0, y: 0.04 * c, z: 0 }, spine: { x: 0.04, y: -0.07 * c, z: 0 }, neck: { x: 0, y: 0.03 * c, z: 0 }, head: { x: 0, y: 0, z: 0 },
+      upperArmL: { x: 0, y: -0.10 + sg.aL * sw * fL, z: -1.20 }, foreArmL: { x: 0, y: -(0.26 + 0.24 * Math.max(0, fL)), z: 0 }, handL: { x: 0, y: 0, z: 0 },
+      upperArmR: { x: 0, y: 0.08 + sg.aR * sw * fR, z: -1.02 }, foreArmR: { x: 0, y: 0.22 + 0.24 * Math.max(0, fR), z: 0 }, handR: { x: 0, y: 0, z: 0 },
+      thighL: { x: -0.06, y: 0, z: sg.h * L.hip }, shinL: { x: 0, y: 0, z: -Math.max(0.06, L.knee) }, footL: { x: L.foot, y: 0, z: 0 },
+      thighR: { x: 0.08, y: 0, z: sg.h * R.hip }, shinR: { x: 0, y: 0, z: -Math.max(0.06, R.knee) }, footR: { x: R.foot, y: 0, z: 0 }
+    };
+  }
+  GAIT_BONES = [[0, 1], [1, 2], [1, 3], [2, 4], [4, 6], [3, 5], [5, 7], [2, 8], [3, 9], [8, 9], [8, 10], [10, 12], [12, 14], [9, 11], [11, 13], [13, 15]];
+  // Renders the 8 phases once, in side view, into one small atlas (8 cells of 240 x 320), and
+  // records where the rig's real joints land in each cell. A generator: one phase per step, and
+  // the rig is put back before each step returns, so the frame on screen never sees it.
+  *gaitBake() {
+    if (this.gait || !this.rig || !this.astro || !this.renderer) return;
+    const T = window.THREE, R = this.rig, A = this.astro, rn = this.renderer;
+    const CW = 240, CH = 320, N = 8;
+    const skinned = [], others = [];
+    A.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); else if (o !== A && (o.isMesh || o.isSprite || o.isLine || o.isPoints)) others.push(o); });
+    if (!skinned.length) return;
+    const rt = new T.WebGLRenderTarget(CW * N, CH, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+    // flat footage look: no lights, brightness from depth alone (near limbs lighter, far darker)
+    const mat = new T.ShaderMaterial({ skinning: true, uniforms: { uN: { value: 0 }, uF: { value: 1 } },
+      vertexShader: ['#include <common>', '#include <skinning_pars_vertex>', 'varying float vD; varying vec3 vN;', 'void main(){',
+        '#include <beginnormal_vertex>', '#include <skinbase_vertex>', '#include <skinnormal_vertex>', '#include <defaultnormal_vertex>',
+        '#include <begin_vertex>', '#include <skinning_vertex>', '#include <project_vertex>',
+        'vD = -mvPosition.z; vN = normalize(transformedNormal);', '}'].join('\n'),
+      fragmentShader: 'uniform float uN; uniform float uF; varying float vD; varying vec3 vN; void main(){ float k = 1.0 - smoothstep(uN, uF, vD); float sh = 0.74 + 0.26 * abs(normalize(vN).z); gl_FragColor = vec4(vec3((0.26 + 0.66 * k) * sh), 1.0); }' });
+    const keys = Object.keys(R), saved = {}, e = new T.Euler(), q = new T.Quaternion();
+    keys.forEach(k => { saved[k] = new T.Quaternion(); });
+    const save = () => keys.forEach(k => saved[k].copy(R[k].quaternion));
+    const restore = () => keys.forEach(k => R[k].quaternion.copy(saved[k]));
+    const apply = P => keys.forEach(k => {
+      const b = R[k], o = P[k], g = this.RANGE[k];
+      if (!o || !b.userData.restQ) { if (b.userData.restQ) b.quaternion.copy(b.userData.restQ); return; }
+      let x = o.x || 0, y = o.y || 0, z = o.z || 0;
+      if (g) { x = Math.max(g[0][0], Math.min(g[0][1], x)); y = Math.max(g[1][0], Math.min(g[1][1], y)); z = Math.max(g[2][0], Math.min(g[2][1], z)); }
+      b.quaternion.copy(b.userData.restQ).multiply(q.setFromEuler(e.set(x, y, z, 'XYZ')));
+    });
+    const pos = new T.Vector3(), quat = new T.Quaternion(), scl = new T.Vector3(), front = new T.Vector3(), up = new T.Vector3(), side = new T.Vector3();
+    const frame = () => {
+      A.updateMatrixWorld(true); A.matrixWorld.decompose(pos, quat, scl);
+      front.set(0, 0, this._astroFrontSign || 1).applyQuaternion(quat); up.set(0, 1, 0).applyQuaternion(quat); side.copy(front).cross(up).normalize();
+    };
+    const toe = s => (R['foot' + s] && R['foot' + s].children.find(c => c.isBone)) || R['foot' + s];
+    const JB = [R.head, R.neck, R.upperArmL, R.upperArmR, R.foreArmL, R.foreArmR, R.handL, R.handR, R.thighL, R.thighR, R.shinL, R.shinR, R.footL, R.footR, toe('L'), toe('R')];
+    if (JB.some(b => !b)) return;
+    const jp = JB.map(() => new T.Vector3());
+    const joints = () => { JB.forEach((b, i) => jp[i].setFromMatrixPosition(b.matrixWorld)); jp[0].addScaledVector(up, 0.11 * scl.x); return jp; };
+    // measure which way this rig flexes, instead of assuming it
+    save();
+    const stand = this.LAUNCH_STAND, clone = (P, k, ax, v) => { const o = {}; Object.keys(P).forEach(n => { o[n] = Object.assign({}, P[n]); }); o[k][ax] = v; return o; };
+    const fwd = (P, ji) => { apply(P); frame(); return joints()[ji].clone().sub(pos).dot(front); };
+    const k0 = fwd(stand, 11), wl0 = joints()[6].clone().sub(pos).dot(front), wr0 = joints()[7].clone().sub(pos).dot(front);
+    const sg = { h: fwd(clone(stand, 'thighR', 'z', 0.5), 11) > k0 ? 1 : -1,
+      aL: fwd(clone(stand, 'upperArmL', 'y', stand.upperArmL.y + 0.4), 6) > wl0 ? 1 : -1,
+      aR: fwd(clone(stand, 'upperArmR', 'y', stand.upperArmR.y + 0.4), 7) > wr0 ? 1 : -1 };
+    // frame the figure from the standing pose: head to toe with a margin for the helmet and soles
+    apply(stand); frame();
+    let y0 = 1e9, y1 = -1e9; joints().forEach(v => { const y = v.clone().sub(pos).dot(up); if (y < y0) y0 = y; if (y > y1) y1 = y; });
+    const sc = scl.x; y0 -= 0.13 * sc; y1 += 0.26 * sc;
+    const hh = (y1 - y0) / 2 * 1.03, hw = hh * CW / CH, cy = (y0 + y1) / 2;
+    restore();
+    const cam = new T.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 30 * sc);
+    const G = { tex: rt.texture, rt: rt, kp: [], knee: [], sg: sg, n: N, ground: (0.06 * sc) / (2 * hh) };
+    const v = new T.Vector3(), a1 = new T.Vector3(), a2 = new T.Vector3();
+    const oldC = new T.Color();
+    yield;
+    for (let i = 0; i < N; i++) {
+      const phi = i / N;
+      save(); apply(this.gaitPose(phi, sg)); frame();
+      skinned.forEach(m => { if (m.skeleton) m.skeleton.update(); });
+      // a slight bob: highest at mid-stance, lowest at each heel strike
+      const bob = -0.022 * sc * Math.cos(4 * Math.PI * phi);
+      const tgt = v.copy(pos).addScaledVector(up, cy - bob).clone();
+      cam.position.copy(tgt).addScaledVector(side, 12 * sc); cam.up.copy(up); cam.lookAt(tgt); cam.updateMatrixWorld(true);
+      mat.uniforms.uN.value = 12 * sc - 0.42 * sc; mat.uniforms.uF.value = 12 * sc + 0.42 * sc;
+      const J = joints();
+      G.kp.push(J.map(p => { const n = p.clone().project(cam); return [n.x * 0.5 + 0.5, n.y * 0.5 + 0.5]; }));
+      if (i === 0) G.near = J[8].distanceTo(cam.position) < J[9].distanceTo(cam.position) ? 0 : 1;   // 0 left, 1 right
+      const h = 8 + G.near, kn = 10 + G.near, an = 12 + G.near;
+      G.knee.push(Math.round(a1.copy(J[h]).sub(J[kn]).angleTo(a2.copy(J[an]).sub(J[kn])) * 180 / Math.PI));
+      const om = skinned.map(m => m.material), ov = others.map(o => o.visible), oc = skinned.map(m => m.frustumCulled);
+      skinned.forEach(m => { m.material = mat; m.frustumCulled = false; }); others.forEach(o => { o.visible = false; });
+      const oldA = rn.getClearAlpha(); rn.getClearColor(oldC);
+      const oldT = rn.getRenderTarget();
+      rt.viewport.set(i * CW, 0, CW, CH); rt.scissor.set(i * CW, 0, CW, CH); rt.scissorTest = true;
+      rn.setRenderTarget(rt); rn.setClearColor(0x000000, 0); rn.clear(); rn.render(A, cam);
+      rn.setRenderTarget(oldT); rn.setClearColor(oldC, oldA);
+      skinned.forEach((m, j) => { m.material = om[j]; m.frustumCulled = oc[j]; }); others.forEach((o, j) => { o.visible = ov[j]; });
+      restore(); frame();
+      yield;
+    }
+    mat.dispose();
+    this.gait = G;
+  }
+
+  // Per frame of transition 4: 17 brightness values, the label values, the exit scale, the
+  // knee ring and the readout. No geometry is touched.
+  gaitFrame(tr, q, time) {
+    const GT = this.gaitT, g = tr.gt, E = this.trEls, s = this.ss5.bind(this);
+    if (!GT || !g) return;
+    const U = GT.U, C = this.camera, S = this._trS, exit = s(q, 0.52, 0.68);
+    const camS = S.v5.copy(C.position).sub(g.c0).dot(g.dir), A = U.uA.value, Lb = U.uL.value;
+    let any = 0, near = -1;
+    for (let k = 0; k < g.n; k++) {
+      const d = k * g.len - camS;
+      // front to back as the transition starts; in from about 75 units, out within 5 of the lens
+      const v = s(q, 0.03 + 0.01 * k, 0.09 + 0.01 * k) * (1 - exit) * (1 - this.smooth(d, 58, 75)) * this.smooth(d, 0.6, 5);
+      A[k] = v; Lb[k] = v * (1 - this.smooth(d, 21, 26));
+      if (v > any) any = v;
+      if (near < 0 && d > 3.5) near = k;
+    }
+    U.uS.value = 1 + 2.6 * exit; U.uTime.value = time;
+    U.uPx.value = 3 * Math.min(2, window.devicePixelRatio || 1);
+    const on = any > 0.003;
+    if (GT.on !== on) { GT.on = on; GT.objs.forEach(o => { o.visible = on; }); }
+    tr.gaitOn = s(q, 0.03, 0.09) * (1 - exit);
+    // how far through the walk the figure is: one phase per frame passed, either direction
+    const sa = S.v5.copy(this.astro.position).sub(g.c0).dot(g.dir) / g.len;
+    tr.gaitPh = (((sa / 8) % 1) + 1) % 1;
+    // live measurement: a ring on the near knee of the nearest frame ahead
+    let ko = 0;
+    if (near >= 0 && A[near] > 0.02) {
+      const P = GT.kpl(near, 10 + this.gait.near), w = GT.wk.copy(g.c0).addScaledVector(U.uStep.value, near);
+      w.x += P[0] * U.uS.value; w.y += P[1] * U.uS.value; w.project(C);
+      if (w.z < 1) {
+        const x = (w.x * 0.5 + 0.5) * window.innerWidth, y = (-w.y * 0.5 + 0.5) * window.innerHeight;
+        const hot = this.mx !== undefined && !this.mobile && Math.hypot(this.mx - x, this.my - y) < 160;
+        ko = A[near];
+        E.knee.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+        const t = 'KNEE ' + this.gait.knee[near % 8] + '\u00b0';
+        if (E.knee._t !== t) { E.knee._t = t; E.kneeTxt.textContent = t; }
+        if (E.knee._h !== hot) { E.knee._h = hot; E.kneeRing.style.transform = 'translate(-50%,-50%) scale(' + (hot ? 1.7 : 1) + ')'; E.kneeRing.style.borderColor = hot ? '#ffb347' : '#7ddce8'; E.kneeTxt.style.color = hot ? '#ffb347' : '#7ddce8'; }
+      }
+    }
+    tr.kneeOn = ko;
+  }
+  // the tiny walker in the readout: the stored keypoints, blended between the two nearest phases
+  gaitWalker(cv, ph) {
+    const G = this.gait, c = cv.getContext('2d'), w = cv.width, h = cv.height;
+    const f = ph * 8, i0 = Math.floor(f) % 8, i1 = (i0 + 1) % 8, t = f - Math.floor(f);
+    const P = j => { const a = G.kp[i0][j], b = G.kp[i1][j]; return [(a[0] + (b[0] - a[0]) * t) * w, (1 - (a[1] + (b[1] - a[1]) * t)) * h]; };
+    c.clearRect(0, 0, w, h);
+    c.strokeStyle = '#7ddce8'; c.lineWidth = Math.max(1, w / 42); c.beginPath();
+    this.GAIT_BONES.forEach(([a, b]) => { const A = P(a), B = P(b); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); });
+    c.stroke();
+    c.fillStyle = '#ffb347';
+    for (let j = 0; j < 16; j++) { const A = P(j); c.fillRect(A[0] - w / 48, A[1] - w / 48, w / 24, w / 24); }
+  }
+
+  // The 17 frames, built once: every kind of mark is one static buffer and one shared material
+  // (lines, keypoints, footage, labels: four draw calls for the whole tunnel). Each vertex
+  // carries its frame index; the shader places it, scales it for the exit and fades it.
+  gaitTunnelBuild() {
+    if (this.gaitT || !this.gait || !this.trGroup) return;
+    const T = window.THREE, G = this.gait, N = this.GAIT_N, W = 19, H = 11.5, SH = 8.4, SW = SH * 240 / 320;
+    const sx0 = -W / 2 + (W / 3 - SW) / 2, sy0 = -H / 2 + 0.85;
+    const U = { uC0: { value: new T.Vector3() }, uStep: { value: new T.Vector3() }, uS: { value: 1 }, uA: { value: new Float32Array(N) }, uL: { value: new Float32Array(N) },
+      uMap: { value: G.tex }, uTime: { value: 0 }, uCyan: { value: new T.Color(0x7ddce8) }, uAmber: { value: new T.Color(0xffb347) }, uPx: { value: 3 }, uLab: { value: null } };
+    const head = 'attribute float aF; uniform vec3 uC0; uniform vec3 uStep; uniform float uS; uniform float uA[' + N + '];\n' +
+      'vec4 place(vec3 p){ return projectionMatrix * viewMatrix * vec4(uC0 + uStep * aF + vec3(p.xy, 0.0) * uS, 1.0); }\n';
+    const kpl = (k, j) => { const p = G.kp[k % 8][j]; return [sx0 + p[0] * SW, sy0 + p[1] * SH]; };
+    // lines: dim border, corner brackets, ground line, skeleton
+    const lp = [], lf = [], lb = [];
+    const seg = (k, x0, y0, x1, y1, b) => { lp.push(x0, y0, 0, x1, y1, 0); lf.push(k, k); lb.push(b, b); };
+    const pp = [], pf = [], sp = [], suv = [], sf = [], tp = [], tuv = [], tf = [];
+    for (let k = 0; k < N; k++) {
+      const x = W / 2, y = H / 2, c = 1.5;
+      seg(k, -x, -y, x, -y, 0.15); seg(k, x, -y, x, y, 0.15); seg(k, x, y, -x, y, 0.15); seg(k, -x, y, -x, -y, 0.15);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => { seg(k, a * x, b * y, a * (x - c), b * y, 0.95); seg(k, a * x, b * y, a * x, b * (y - c), 0.95); });
+      const gy = sy0 + G.ground * SH;
+      seg(k, sx0 + 0.2, gy, sx0 + SW - 0.2, gy, 0.4);
+      this.GAIT_BONES.forEach(([a, b]) => { const A2 = kpl(k, a), B2 = kpl(k, b); seg(k, A2[0], A2[1], B2[0], B2[1], 0.8); });
+      for (let j = 0; j < 16; j++) { const P = kpl(k, j); pp.push(P[0], P[1], 0); pf.push(k); }
+      // footage quad: its cell of the atlas
+      const u0 = (k % 8) / 8, u1 = u0 + 1 / 8;
+      [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(([a, b]) => { sp.push(sx0 + a * SW, sy0 + b * SH, 0); suv.push(u0 + (u1 - u0) * a, b); sf.push(k); });
+      // label quad at top left
+      const LH = 0.6, LW = LH * 256 / 24, lx = -x + 0.5, ly = y - 0.42, v1 = 1 - k * 24 / 512, v0 = v1 - 24 / 512;
+      [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(([a, b]) => { tp.push(lx + a * LW, ly - LH + b * LH, 0); tuv.push(a, v0 + (v1 - v0) * b); tf.push(k); });
+    }
+    const geo = (p, f, extra) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('aF', new T.Float32BufferAttribute(f, 1)); if (extra) extra(g); return g; };
+    const add = o => { o.frustumCulled = false; o.visible = false; this.trGroup.add(o); return o; };
+    const base = { uniforms: U, transparent: true, depthWrite: false };
+    const lines = add(new T.LineSegments(geo(lp, lf, g => g.setAttribute('aB', new T.Float32BufferAttribute(lb, 1))), new T.ShaderMaterial(Object.assign({}, base, { blending: T.AdditiveBlending,
+      vertexShader: head + 'attribute float aB; varying float vA; void main(){ vA = aB * uA[int(aF + 0.5)]; gl_Position = place(position); }',
+      fragmentShader: 'uniform vec3 uCyan; varying float vA; void main(){ gl_FragColor = vec4(uCyan * vA, 1.0); }' }))));
+    const dots = add(new T.Points(geo(pp, pf), new T.ShaderMaterial(Object.assign({}, base, { blending: T.AdditiveBlending,
+      vertexShader: head + 'uniform float uPx; varying float vA; void main(){ vA = uA[int(aF + 0.5)]; gl_Position = place(position); gl_PointSize = uPx * clamp(26.0 / gl_Position.w, 0.7, 2.2); }',
+      fragmentShader: 'uniform vec3 uAmber; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(uAmber * vA * smoothstep(0.5, 0.3, d), 1.0); }' }))));
+    // footage: desaturated, fine grain, faint scanlines, 55% opacity
+    const film = add(new T.Mesh(geo(sp, sf, g => g.setAttribute('uv', new T.Float32BufferAttribute(suv, 2))), new T.ShaderMaterial(Object.assign({}, base, { side: T.DoubleSide,
+      vertexShader: head + 'varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = uA[int(aF + 0.5)]; gl_Position = place(position); }',
+      fragmentShader: ['uniform sampler2D uMap; uniform float uTime; varying vec2 vUv; varying float vA;',
+        'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
+        'void main(){ vec4 t = texture2D(uMap, vUv);',
+        '  float g = (h(floor(vUv * vec2(1920.0, 320.0)) + floor(uTime * 12.0)) - 0.5) * 0.16;',
+        '  float sl = 0.86 + 0.14 * sin(vUv.y * 320.0 * 3.14159);',
+        '  vec3 c = vec3(0.86, 0.93, 0.97) * (t.r + g) * sl;',
+        '  gl_FragColor = vec4(c, t.a * 0.55 * vA); }'].join('\n') }))));
+    // labels: one small canvas, a row per frame
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512;
+    const cx = cv.getContext('2d');
+    cx.font = "500 15px 'Space Grotesk', monospace"; cx.textBaseline = 'middle';
+    for (let k = 0; k < N; k++) {
+      const y = k * 24 + 12; let x = 2;
+      const put = (s, col) => { for (const ch of s) { cx.fillStyle = col; cx.fillText(ch, x, y); x += cx.measureText(ch).width + 2.4; } };
+      put('F' + String(k + 1).padStart(3, '0'), 'rgba(125,220,232,0.6)'); x += 12; put('KNEE ' + G.knee[k % 8] + '°', 'rgba(125,220,232,1)');
+    }
+    U.uLab.value = new T.CanvasTexture(cv); U.uLab.value.minFilter = T.LinearFilter; U.uLab.value.generateMipmaps = false;
+    const labels = add(new T.Mesh(geo(tp, tf, g => g.setAttribute('uv', new T.Float32BufferAttribute(tuv, 2))), new T.ShaderMaterial(Object.assign({}, base, { blending: T.AdditiveBlending, side: T.DoubleSide,
+      vertexShader: head + 'uniform float uL[' + N + ']; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = uL[int(aF + 0.5)]; gl_Position = place(position); }',
+      fragmentShader: 'uniform sampler2D uLab; varying vec2 vUv; varying float vA; void main(){ vec4 t = texture2D(uLab, vUv); gl_FragColor = vec4(t.rgb * t.a * vA, 1.0); }' }))));
+    this.gaitT = { U: U, objs: [lines, dots, film, labels], W: W, H: H, kpl: kpl, wk: new T.Vector3() };
+  }
+
   // ── 4. Experience -> Projects: over the shoulder ──
   trSetup4(tr) {
     const T = window.THREE;
-    tr.off = new T.Vector3(1.3, 1.7, 5.5);
+    // over the left shoulder: the footage sits in the left third of every frame and converges on
+    // the centre of the view, so from the right shoulder (1.3, as it was) the figure covered it
+    tr.off = new T.Vector3(-1.5, 1.7, 5.5);
     tr.qLevel = new T.Quaternion().setFromEuler(new T.Euler(-0.09, 0, 0, 'YXZ'));
     tr.qTravel = new T.Quaternion();
     this.faceQ(tr.B.astro.clone().sub(tr.A.astro).normalize(), tr.qTravel);
@@ -8148,6 +8415,21 @@ LOGS = [
       // the angle (in the hub plane) at which the branch from the hub meets the ring
       return { c: c, rr: rr, a0: Math.atan2(-d.dot(this.hubUp), -d.dot(this.hubRight)), entry: c.clone().addScaledVector(d, -rr / len) };
     });
+    // the gait tunnel: 17 frames on the straight line between the two rests, from just after
+    // the timeline to short of the hub, centred above the figure's line so it passes through
+    // the lower middle of each
+    if (this._gaitGen) { while (!this._gaitGen.next().done) { /* finish the bake now */ } this._gaitGen = null; }
+    else if (!this.gait) { const g = this.gaitBake(); while (!g.next().done) { /* first use */ } }
+    this.gaitTunnelBuild();
+    tr.gt = null;
+    if (this.gaitT) {
+      const A = tr.A.astro, B = tr.B.astro, N = this.GAIT_N, L = A.distanceTo(B), U = this.gaitT.U;
+      const t0 = 9 / L, t1 = (L - 40) / L, dir = B.clone().sub(A).normalize();
+      const c0 = A.clone().lerp(B, t0); c0.y += this.GAIT_LIFT; c0.x += this.GAIT_SHIFT;
+      const step = dir.clone().multiplyScalar((t1 - t0) * L / (N - 1));
+      U.uC0.value.copy(c0); U.uStep.value.copy(step);
+      tr.gt = { c0: c0, dir: dir, len: step.length(), n: N };
+    }
   }
 
   // ── 5. Projects -> Skills: inside the helmet ──
@@ -8322,6 +8604,7 @@ LOGS = [
       C.position.x += (B.cam.x - C.position.x) * wo; C.position.y += (B.cam.y - C.position.y) * wo;
       C.position.z += (B.cam.z - C.position.z) * s(q, 0.8, 0.94);
       C.quaternion.copy(A.quat).slerp(tr.qLevel, wi).slerp(B.quat, wo);
+      this.gaitFrame(tr, q, time);
       // the line runs from the timeline end to the hub, its tip leading the figure by a few units
       const fade = 1 - s(q, 0.92, 1), tip = Math.min(1, Math.max(s(q, 0, 0.14) * 0.06, s(q, 0.2, 0.8) + 0.06 * s(q, 0.04, 0.2)));
       const n = 60; lineN = n;
@@ -8329,7 +8612,7 @@ LOGS = [
       // at the hub it splits in four and draws each planet's orbit, 0.04 apart, Pulse first
       tr.rings.forEach((R, i) => {
         const d = s(q, 0.66 + 0.04 * i, 0.80 + 0.04 * i), ln = this.trRings[i];
-        this.trSig[i] = 0.3 * s(q, 0.3, 0.4) + 0.7 * s(q, 0.78 + 0.04 * i, 0.84 + 0.04 * i);
+        this.trSig[i] = 0.3 * s(q, 0.66, 0.74) + 0.7 * s(q, 0.78 + 0.04 * i, 0.84 + 0.04 * i);   // not before the walls have fallen away
         if (d <= 0.001 || fade <= 0.003) { ln.visible = false; return; }
         const m = Math.max(2, Math.round(96 * d) + 1);
         this.lineSet(ln, m, (j, o) => {
@@ -8407,6 +8690,7 @@ LOGS = [
     if (!lineN) L.visible = false;
     if (tr.k !== 4) this.trRings.forEach(r => { r.visible = false; });
     if (tr.k !== 3) this.trTunnel.visible = false;
+    if (tr.k !== 4 && this.gaitT && this.gaitT.on) { this.gaitT.on = false; this.gaitT.objs.forEach(o => { o.visible = false; }); }
     if (tr.k !== 6) { this.trBeat.visible = false; this.trWave.visible = false; }
   }
 

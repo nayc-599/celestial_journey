@@ -671,3 +671,66 @@ pull-back (pitch only). Worst camera delta ratio 1.39. Starts on the Projects re
 - Cost: +1 draw call during transition 3 only; worst frame in the transition 18.9 ms.
 - No cursor effect on touch devices (the cursor uniform is parked off-screen).
 
+## Phase 15: the gait tunnel (transition 4)
+
+**The cycle.** One invented walking cycle (`gaitPose`), driven through the real rig with the
+same rest-times-Euler write and `RANGE` clamp the pose system uses. Hip ±22°, knee 5° in
+stance, about 16° just after heel strike and about 60° in swing, arms ±18° opposite the legs,
+a 2% bob. Which way this rig's hip and shoulders flex is measured at bake time, not assumed.
+Knee angle of the near leg at the 8 phases, measured from the posed joints: 168, 161, 171,
+171, 167, 138, 119, 156°.
+
+**The bake** (`gaitBake`, a background job that starts when the Projects act has been built,
+one phase per idle step, rig restored before each step returns). Each phase is rendered once,
+side view, orthographic, with a flat depth-shaded material (near limbs lighter, far darker),
+into one 1920×320 atlas: 8 cells of 240×320. So the per-phase asset is one small render
+target, not 8 separate textures. The 16 joints (head, neck, shoulders, elbows, wrists, hips,
+knees, ankles, toes) are projected with the same camera and stored, so the skeleton sits on the
+silhouette exactly. Grain, scanlines, desaturation and the 55% opacity are done in the frame
+shader, not baked.
+
+**The frames.** 17, on the straight line between the two astronaut rests, from 9 units past
+the timeline to 40 short of the hub (5 units apart), each 19×11.5, centred 3.2 above the
+astronaut's line. Four draw calls for the whole tunnel, static buffers, one shared material
+each: lines (dim border, cyan corner brackets, ground line, skeleton), amber keypoints,
+footage, labels (one 256×512 canvas, a row per frame). Every vertex carries its frame index;
+the shader places it, scales it for the exit and reads its brightness from a 17-value uniform.
+Per frame the script writes those 17 values and nothing else.
+- Appear front to back from progress 0.03 + 0.01 per frame; fade in from 75 units; fade out
+  within 5 units of the lens; labels only within about 25 units.
+- Exit 0.52 to 0.68: frames scale outward 3.6x and fade.
+- Planets, station and asteroids now come in from about 0.66 (was about 0.27): the journey
+  position is held just short of where the hub opens until 0.64, the asteroid field has its own
+  gate (0.63 to 0.78), and the station's first draw is a few frames after the hub's so the two
+  do not share a frame. The Experience cards leave on the transition's own progress (0.14 to
+  0.30) since the journey position no longer carries them out.
+
+**Live measurement.** A ring on the near knee of the nearest frame ahead with `KNEE nnn°`;
+within 160 px of the cursor it grows 1.7x and turns amber.
+
+**Readout.** Bottom left: `GAIT CYCLE`, a bar that fills through the 8 phases, a small walker
+drawn from the stored keypoints (blended between phases), `YOU WALK IT BY MOVING`. Phase comes
+from how far the astronaut is along the tunnel, so it runs backward when scrolled back.
+
+**Framing: what changed.** The follow moved from over the right shoulder to over the left:
+offset (1.3, 1.7, 5.5) → (−1.5, 1.7, 5.5). The footage is in the left third of each frame and
+the frames converge on the centre of the view, so from the right shoulder the astronaut sat
+exactly on that line and covered the middle-distance silhouettes. From the left shoulder the
+astronaut is right of centre and never crosses them. The frames were not shifted sideways.
+This differs from the previs, where the astronaut is left of centre.
+
+**Checks.** `transitions.mjs log 4`: 7.5 s, no backward step, yaw −1.82..0°, roll 0.10°, worst
+delta ratio 1.32, camera to helmet never under 6.0. With builds and warm-up finished there is no
+frame over 28 ms in the transition and nothing compiles in it; the tunnel's four materials are
+warmed one at a time after the bake.
+
+**Found on the way.** The Phase 12 carry-over change that made the background job pump take a
+single step after any frame over 21 ms also throttled it at Experience, where the locked shot
+deliberately draws at half rate, so the Projects act was not finished before transition 4 and
+got built on its first frame (465 ms). The pump now only looks at the idle time the browser
+reports. Origin at 4x CPU is still clean (worst 27.8 ms).
+
+**Not done / to know.** If a visitor scrolls on within a second or two of a logbook jump,
+before the next act's warm-up has drained, first-use shader compiles land inside the transition
+(up to about 40 ms measured). The walking cycle is plausible, not measured data.
+
