@@ -2,3 +2,5 @@
 /perf/tools/node_modules
 /assets/source
 .DS_Store
+/perf/astronaut/before/*.png
+/perf/astronaut/after/*.png

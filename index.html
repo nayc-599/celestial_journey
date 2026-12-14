@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&amp;family=Inter:wght@300;400;500&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet">
 <script src="./vendor/three.min.js"></script>
 <script src="./vendor/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 <style>
 html, body { margin:0; padding:0; background:#04050a; color:#f2f1ee; }
 body { overflow:hidden; height:100%; overscroll-behavior:none; }
@@ -1147,6 +1148,16 @@ class Component {
     const resolve = () => { this.astroModelReady = true; };
     let loader;
     try { loader = new T.GLTFLoader(); } catch (e) { console.error('[astronaut] GLTFLoader unavailable, keeping procedural fallback:', e); revealAstroFallback(); resolve(); return; }
+    // The model's geometry is Draco-compressed (see perf/tools/optimize-astronaut.mjs); the decoder
+    // is the r128 build matching vendor/three.min.js.
+    if (T.DRACOLoader) {
+      try {
+        const draco = new T.DRACOLoader();
+        draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/');
+        loader.setDRACOLoader(draco);
+        this._draco = draco;
+      } catch (e) { console.error('[astronaut] DRACOLoader unavailable:', e); }
+    }
     loader.load(url, gltf => {
       try {
         const m = gltf.scene;

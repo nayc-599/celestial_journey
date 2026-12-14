@@ -96,3 +96,29 @@ A per-frame `texImage2D` call also shows up at rest, which means at least one ca
 - Because the field is hidden, the baseline numbers above do **not** include its cost. Shown as it is built today it would add 150 draw calls to Projects and Experience.
 
 Shots saved for each of Projects and Experience: two close views and one group view per tier (18 files).
+
+## Phase 1: astronaut model
+
+| | Before | After |
+|---|---|---|
+| File size | 46.62 MB (44.46 MiB) | **1.83 MB** |
+| Triangles | 58,312 | 58,312 |
+| Vertices | 168,011 | 36,573 |
+| Textures | 8 PNG: six at 2048, two at 1024 (25 MB) | 8 WebP at 1024 (1.6 MB) |
+| Animation clips | 4 (`floating`, `idle`, `wave`, `moon_walk`), 3.1 MB | none |
+| Geometry | uncompressed, 12 MB | Draco, 254 KB |
+| Bones / nodes | 90 / 97 | 90 / 97, identical names and hierarchy |
+
+What was done, in order (`perf/tools/optimize-astronaut.mjs` rebuilds it from `assets/source/astronaut_original.glb`):
+
+1. **Clips removed.** The code never plays them (`astroAnimEnabled = false`; every bone is driven procedurally).
+2. **Tangents dropped, then vertices welded.** The exporter wrote a different tangent on every face corner, which was the only thing keeping 168k vertices apart; 36.5k are distinct by position, normal, UV and skinning. Without a tangent attribute three.js derives the tangent frame per pixel. A side-by-side with tangents kept showed no visible difference.
+3. **`dedup`, `prune`, `weld`, `resample`** (the last is a no-op once the clips are gone).
+4. **Textures resized to 1024 and converted to WebP**, with per-map settings: colour and normal at quality 95, occlusion at 92, specular/gloss at 88 with its gloss (alpha) channel at 80 instead of lossless.
+5. **Draco** geometry compression last. The r128 `GLTFLoader` decodes `EXT_texture_webp`, so WebP was kept.
+
+**Simplification was tried and rejected.** At ratio 0.7 (58k → 41k triangles) it saved about 40 KB but flattened the metal wrist cuffs and faceted the thigh in the 1-unit glove close-up. The model is over the 40k guideline, but the gloves are seen from 1 unit away in the transitions, so the full mesh is kept. It can be switched on with `--simplify`.
+
+**Skeleton check.** `perf/tools/rig.mjs` dumps every bone and applies each act's pose through `__poseDebug` at a fixed time. Before vs after: 90 bones, identical parent chain, identical slot mapping, identical bone rotations in all seven acts (difference ≤ 1e-5), identical `__poseDebug` output, and the same normalisation scale (1.06262) and recentre offset.
+
+**Visual check.** `perf/astronaut/sbs-*.png` are before/after pairs of the helmet and visor, both gloves, torso seams, knee seams and the full body. Silhouettes, cuffs, seams and the visor match. The one visible change is that the fine fabric weave is softer, which comes from the 1024 texture cap.
