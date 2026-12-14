@@ -1,0 +1,13 @@
+# Only what build.mjs reads is uploaded; only dist/ is served.
+/assets/source
+/assets copy
+/assets/astronaut-pose.json
+/assets/astronaut-pose.md
+/reference
+/perf
+/dist
+/PERF.md
+/.claude
+*.mp4
+*.mov
+.DS_Store

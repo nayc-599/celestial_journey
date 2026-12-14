@@ -778,3 +778,28 @@ One shared state (`this.cur`), updated once a frame in `cursorFrame()`; everythi
 | Touch | `(hover: hover) and (pointer: fine)` must match, otherwise none of it is created. A tap's synthetic mouse event is ignored. |
 
 Checks: `cursor.mjs` (all seven acts: hover found, overlay shown, planet flare, ring-plane hit, no errors), `touchcheck.mjs` (no cursor element, no class, parting 0), `input.mjs` (+ `--reduced`), `isolation.mjs`, `transitions.mjs log 2 5` unchanged. Frame times unchanged: worst rest frame 19–21 ms (Origin 28.7 while acts build), worst transition frame 19.2–20.1 ms, none over 33 ms.
+
+## Phase 18: hosting on Vercel
+
+The site had no build step, so file names could not carry a hash. `build.mjs` (no dependencies) now writes `dist/`: every script, the GLB, textures, images and the Draco decoder folder are copied to `dist/_a/` under a content-hashed name and `index.html` is rewritten to match. `vercel.json` runs it (`buildCommand: node build.mjs`, `outputDirectory: dist`).
+
+**Headers set**
+
+| Path | Cache-Control |
+|---|---|
+| `/_a/*` (all hashed assets) | `public, max-age=31536000, immutable` |
+| `/` and `/*.html` | `public, max-age=0, must-revalidate` |
+| `/assets/*.pdf` | Vercel's default (revalidated); names kept so links to them stay valid |
+
+**Excluded from the deploy.** Only `dist/` is served, and it holds only what `index.html` refers to (9.6 MB on disk, including the 4.3 MB report PDF and the unrequested Draco asm.js fallback). `.vercelignore` also keeps `assets/source/`, `assets copy/`, `reference/`, `perf/`, the pose notes, `PERF.md` and any video out of the upload.
+
+**Transfer** (`perf/tools/transfer.mjs`: `dist/` served locally with these headers and brotli on text, keyboard through all seven acts; not yet measured on Vercel itself)
+
+| | Requests | Transferred |
+|---|---|---|
+| First visit, every act | 14 | 3,507 KB (own origin 3,404 KB, Google Fonts 103 KB) |
+| Return visit, every act | 14 (13 from cache) | under 1 KB (the HTML revalidation) |
+
+Largest items on a first visit: astronaut GLB 1,873 KB, planetoid normal map 681 KB, planetoid colour map 467 KB, HTML 156 KB, three.js 134 KB. Project screenshots and the PDF load only when a dossier is opened.
+
+**Found while building:** `index.html` links to `assets/Nay-Chi-Moe-Htet-CV.pdf` in two places and that file is not in the repository, so the CV button would 404. Left as is.
