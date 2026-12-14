@@ -1311,6 +1311,9 @@ one-hand grab and the Phase 27 haul as they stand.
 
 ## The three changes after Phase 30: not applied
 
+**Update, later the same day:** the owner re-sent the three changes and they were built as
+Phases 36 to 38 (see Part 5 below). The text here is the status as it stood before that.
+
 Status as of 15 Dec 2026. None of the three is in the site. The message that carried them never
 reached a working session: both session transcripts for this project were searched, and the only
 mention of them is the one line in the part 4 brief. No commit, branch or stash holds them
