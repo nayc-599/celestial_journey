@@ -762,3 +762,19 @@ Draw-call and triangle counts are now for the whole frame (the counters used to 
 **Checks:** `transitions.mjs log 3 4 5 6` unchanged from Phase 15 (no backward step except the Phase 13 pull-back, worst frame 20.7 ms); `input.mjs` and `isolation.mjs` pass.
 
 **Shots:** `reference/look/act-N-<name>-before.png`, `-after.png` and `-side-by-side.jpg`. The "before" set was rendered from the Phase 15 commit with the same harness, because the Phase 11 shots predate the Skills re-framing and would not line up; the look of that build is the Phase 11 look.
+
+## Phase 17: the scene answers the cursor
+
+One shared state (`this.cur`), updated once a frame in `cursorFrame()`; everything else reads it.
+
+| Item | How |
+|---|---|
+| Custom cursor | 18 px white ring plus a 3 px centre dot, two fixed DOM elements; the system pointer is hidden page-wide while a mouse is in use. The ring follows on a critically damped spring (ω = 34, about 60 ms); the dot sits exactly on the pointer so clicks land where it is. Ring grows and turns amber over anything clickable, shrinks while pressed. The existing cursor labels are unchanged and still follow it. |
+| Dust | Three uniforms on the existing star shader; near dust (and mid dust at half strength) within 150 px is pushed up to 24 px away from a slow follower of the cursor, in the vertex shader. Off under reduced motion. |
+| Head | `lookTarget()` returns a point on the cursor's ray, 55% of the way to the astronaut, at rest. Existing clamps (±0.35 / ±0.25 rad) and the existing 4–8 s glance away apply. A hovered project or selected station still wins. |
+| Astronaut hover | Ray against a capsule along the spine (never the mesh), minimum 14 px wide; shows the Observer keypoint overlay in every act while hovered. |
+| Planet hover | Ray against the four planet spheres in Projects; entering one (or its label) flares its broadcast rings ×4, decaying over about a second. |
+| Signal nearby | Timeline nodes swell up to 28%, broadcast rings brighten up to ×2.2, ring bands up to +30%, each falling to nothing 150 px from the cursor. Ring bands use the same ray against the ring plane. |
+| Touch | `(hover: hover) and (pointer: fine)` must match, otherwise none of it is created. A tap's synthetic mouse event is ignored. |
+
+Checks: `cursor.mjs` (all seven acts: hover found, overlay shown, planet flare, ring-plane hit, no errors), `touchcheck.mjs` (no cursor element, no class, parting 0), `input.mjs` (+ `--reduced`), `isolation.mjs`, `transitions.mjs log 2 5` unchanged. Frame times unchanged: worst rest frame 19–21 ms (Origin 28.7 while acts build), worst transition frame 19.2–20.1 ms, none over 33 ms.
