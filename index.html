@@ -975,8 +975,24 @@ class Component {
   }
   smooth(x, a, b) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
+  // Where the camera looks ahead to. It is the ORIGINAL path's point a little further on, carried
+  // by the offset of the act the visitor is in, so each act keeps the heading its resting shot
+  // was composed with even though the acts now sit in a line.
+  lookAheadAt(p, out) {
+    const T = window.THREE, K = this.KEYS_LEGACY, A = this.ANCHORS, O = this.ACT_OFFSET;
+    const q = Math.min(1, p + 0.05);
+    let i = 0; while (i < K.length - 2 && q > K[i + 1].p) i++;
+    const t = this.smooth(q, K[i].p, K[i + 1].p), a = K[i].pos, b = K[i + 1].pos;
+    out.set(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+    let j = 0; while (j < A.length - 1 && p > A[j + 1]) j++;
+    const k = Math.min(A.length - 1, j + 1), u = p <= A[0] ? 0 : this.smooth(p, A[j], A[k] === A[j] ? A[j] + 1 : A[k]);
+    out.x += O[j][0] + (O[k][0] - O[j][0]) * u; out.y += O[j][1] + (O[k][1] - O[j][1]) * u; out.z += O[j][2] + (O[k][2] - O[j][2]) * u;
+    return out;
+  }
   pathAt(p) {
-    const K = this.KEYS, T = window.THREE;
+    const T = window.THREE;
+    // identical to the pre-corridor path through the Cluster's rest point
+    const K = p <= 0.285 ? this.KEYS_LEGACY : this.KEYS;
     for (let i = 0; i < K.length - 1; i++) {
       if (p <= K[i + 1].p || i === K.length - 2) {
         const t = this.smooth(p, K[i].p, K[i + 1].p);
@@ -1574,21 +1590,47 @@ class Component {
     const camera = new T.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 2400); this.camera = camera;
     camera.position.set(0, 2, 16);
 
+    // ── The corridor. Origin, Observer and the Cluster sit where they always did. Every later
+    // act is moved as a rigid unit (objects, astronaut rest and camera rest together) so that
+    // they line up one behind the next along -z. ACT_OFFSET is the single source of that move:
+    // the path keys, the timeline, the hub, the platforms and the ringed planet all read it.
+    const OFF = this.ACT_OFFSET = [
+      [0, 0, 0], [0, 0, 0], [0, 0, 0],
+      [-49, 0, -100],          // Trail
+      [-60, 0, -202.8],        // Signals
+      [-122.6, 0, -293.9],     // Waystation
+      [-183.6, 0, -432.4]      // Ringed World
+    ];
+    const sh = (v, act) => [v[0] + OFF[act][0], v[1] + OFF[act][1], v[2] + OFF[act][2]];
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    // The path as it was before the corridor move. Two things still read it: the path itself up
+    // to the Cluster's rest point (so acts 1-3 are untouched to the last decimal), and the
+    // camera's look-ahead, which keeps every act's original heading (see lookAheadAt).
+    this.KEYS_LEGACY = [
+      { p: 0.00, pos: [-13, -9.5, 9.5] }, { p: 0.08, pos: [-3, -1.5, 4] }, { p: 0.18, pos: [13, 4.5, -15] },
+      { p: 0.225, pos: [24, 10, -34] }, { p: 0.255, pos: [28, 12, -60] }, { p: 0.30, pos: [78, 8, -55] },
+      { p: 0.44, pos: [122, 6.5, -55] }, { p: 0.52, pos: [136, 6, -82] }, { p: 0.593, pos: [175, 6, -117] },
+      { p: 0.665, pos: [199, 6, -138] }, { p: 0.72, pos: [226, 7, -163] }, { p: 0.79, pos: [261, 6, -194] },
+      { p: 0.86, pos: [272, 9, -204] }, { p: 1.00, pos: [288, 5, -218] }
+    ];
     this.KEYS = [
       { p: 0.00, pos: [-13, -9.5, 9.5], cam: [0.5, 1.4, 13] },
       { p: 0.08, pos: [-3, -1.5, 4], cam: [1.2, 1.2, 11] },
       { p: 0.18, pos: [13, 4.5, -15], cam: [2.6, 1.8, 12.5] },
       { p: 0.225, pos: [24, 10, -34], cam: [2.8, 2.0, 13] },
       { p: 0.255, pos: [28, 12, -60], cam: [3.0, 2.2, 13] },
-      { p: 0.30, pos: [78, 8, -55], cam: [2.8, 2.0, 12.5] },
-      { p: 0.44, pos: [122, 6.5, -55], cam: [2.2, 1.8, 12.5] },
-      { p: 0.52, pos: [136, 6, -82], cam: [2.0, 1.8, 12.5] },      // Projects hub
-      { p: 0.593, pos: [175, 6, -117], cam: [1.8, 1.4, 12] },      // midpoint of the crossing
-      { p: 0.665, pos: [199, 6, -138], cam: [1.6, 1.2, 11.5] },    // Skills — midpoint, 84 out
-      { p: 0.72, pos: [226, 7, -163], cam: [0.5, 1.6, 12] },
-      { p: 0.79, pos: [261, 6, -194], cam: [0, 1.5, 14] },         // Ringed World — 168 out
-      { p: 0.86, pos: [272, 9, -204], cam: [0, 1.4, 15] },
-      { p: 1.00, pos: [288, 5, -218], cam: [0, 0.6, 24] }
+      // the Cluster's rest point, pinned where the old path put it (it used to be an
+      // interpolation toward the Trail, which has moved)
+      { p: 0.285, pos: [65.037, 9.037, -56.296], cam: [2.852, 2.052, 12.63] },
+      { p: 0.30, pos: sh([78, 8, -55], 3), cam: [2.8, 2.0, 12.5] },
+      { p: 0.44, pos: sh([122, 6.5, -55], 3), cam: [2.2, 1.8, 12.5] },
+      { p: 0.52, pos: sh([136, 6, -82], 4), cam: [2.0, 1.8, 12.5] },      // Projects hub
+      { p: 0.593, pos: mix(sh([136, 6, -82], 4), sh([199, 6, -138], 5), 0.62), cam: [1.8, 1.4, 12] },   // the crossing
+      { p: 0.665, pos: sh([199, 6, -138], 5), cam: [1.6, 1.2, 11.5] },    // Skills
+      { p: 0.72, pos: mix(sh([199, 6, -138], 5), sh([261, 6, -194], 6), 0.435).map((v, i) => i === 1 ? 7 : v), cam: [0.5, 1.6, 12] },
+      { p: 0.79, pos: sh([261, 6, -194], 6), cam: [0, 1.5, 14] },         // Ringed World
+      { p: 0.86, pos: sh([272, 9, -204], 6), cam: [0, 1.4, 15] },
+      { p: 1.00, pos: sh([288, 5, -218], 6), cam: [0, 0.6, 24] }
     ];
     // Observer gets its own rest framing: rear three-quarter, looking back at the home planetoid
     this.observerView = new T.Vector3(29, 21, -50);
@@ -1749,7 +1791,7 @@ class Component {
     // layout the rest of the journey reads before the acts themselves exist
     this.clusterCenter = new T.Vector3(48, 9.8, -47);
     this.nebulaCenter = this.pathAt(0.665).clone();
-    this.planetPos = new T.Vector3(261, 12, -194);
+    this.planetPos = new T.Vector3().fromArray(sh([261, 12, -194], 6));
     const BUILD = this._builders = []; this._buildGen = [];
     BUILD[2] = function* () {
     // Cluster (Act 4 — Education): one gold anchor star, a tight dense swarm, four named
@@ -1829,12 +1871,12 @@ class Component {
     };
     BUILD[3] = function* () {
     // Comet + timeline (Act 5 — Experience): a flat left-to-right arc read from a locked camera
+    const TRAIL_OFF = new T.Vector3().fromArray(this.ACT_OFFSET[3]);
     this.cometCurve = new T.CatmullRomCurve3([
-      new T.Vector3(78, 8, -55), new T.Vector3(89, 10.4, -55.8), new T.Vector3(100, 11.2, -56),
-      new T.Vector3(111, 9.6, -55.8), new T.Vector3(122, 6.5, -55)
-    ]);
-    this.EXP_CAM = new T.Vector3(100, 12, -13);
-    this.EXP_LOOK = new T.Vector3(100, 9, -56);
+      [78, 8, -55], [89, 10.4, -55.8], [100, 11.2, -56], [111, 9.6, -55.8], [122, 6.5, -55]
+    ].map(v => new T.Vector3().fromArray(v).add(TRAIL_OFF)));
+    this.EXP_CAM = new T.Vector3(100, 12, -13).add(TRAIL_OFF);
+    this.EXP_LOOK = new T.Vector3(100, 9, -56).add(TRAIL_OFF);
     this.comet = new T.Group();
     this.comet.add(new T.Mesh(new T.SphereGeometry(0.3, 16, 12), new T.MeshBasicMaterial({ color: 0xfff3e0 })));
     this.comet.add(sprite(accent, 4.5)); AG(3).add(this.comet);
@@ -2704,7 +2746,9 @@ class Component {
     // the Skills anchor, and each next deck steps sideways and slightly onward, so the
     // destination stays far off while the three still recede across the frame.
     {
-      const dir = this.pathAt(0.79).clone().sub(this.pathAt(0.52)).setY(0).normalize();
+      // the heading the decks were laid out against (Projects -> Ringed World before the corridor
+      // move); fixed, so the three platforms keep their arrangement as one rigid unit
+      const dir = new T.Vector3(125, 0, -112).normalize();
       const perp = new T.Vector3(0, 1, 0).cross(dir).normalize();
       // deck 3 is solved against the camera's own forward axis so the ringed planet sits behind
       // and beyond it at ~118 units — far enough to read as a distant presence, not a backdrop
@@ -4279,7 +4323,7 @@ class Component {
       const w = 1 - (sk * sk * (3 - 2 * sk));
       this._free.lerp(this.settle.cam, w);
     }
-    const lookAhead = this.pathAt(Math.min(1, p + 0.05));
+    const lookAhead = this.lookAheadAt(p, tv());
     const lookGoal = tv().copy(this.astro.position).lerp(lookAhead, 0.35);
     if (pv > 0.001) lookGoal.lerp(tv().copy(this.planet.position).add(tv().set(0, -1.5, 0)), pv * 0.88);
     if (cv > 0.001) lookGoal.lerp(this.clusterLook, cv * 0.92);

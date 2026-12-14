@@ -187,3 +187,18 @@ What changed:
 - **Not applicable here:** the background audio is synthesised with Web Audio, so there is no audio file to mark `preload="none"`; there are no dossier image files in the repo to convert to WebP (the `<img>` falls back to a placeholder).
 - `?eager=1` builds everything up front as before. The asteroid comparison uses it so the seeded random stream reaches the rocks in the same order; with it the 18 shots still match Phase 0 (mean difference ≤ 0.017).
 - **Dependency to know about:** the Draco decoder comes from jsDelivr, as specified. If that CDN stalls, the model cannot decode and the loader waits out its 30 s cap.
+
+## Phase 5: the corridor
+
+Trail, Signals, Waystation and Ringed World were each moved as one rigid unit by the offsets in the brief (`ACT_OFFSET` in `initScene` is the single source; the path keys, the timeline, the hub, the platforms and the ringed planet all read it). Origin, Observer and the Cluster did not move.
+
+| Act | Astronaut rest after the move | Moved by (astronaut and camera alike) |
+|---|---|---|
+| Trail | (73.0, 6.5, -155.0) | (-49.0, 0, -100.0) |
+| Signals | (75.1, 6.1, -285.0) | (-60.0, 0, -202.8) |
+| Waystation | (75.1, 9.4, -430.0) | (-122.5, 0, -293.9) |
+| Ringed World | (72.0, 21.6, -600.0) | (-183.6, 0, -432.4) |
+
+The small differences from the targets are the idle bob at the instant of capture. Two things needed care to keep the resting shots: the camera's look-ahead still uses each act's original heading (`lookAheadAt`), and the platforms are laid out against their original heading instead of the new Projects-to-Contact line. Rest shots for acts 1 to 3 are pixel-stable against the pre-move build; acts 4 to 7 differ only in which background stars sit behind them. No act needed pushing further along -z.
+
+`reference/layout.json` and `reference/top-down-all-acts.png` were regenerated with `perf/tools/capture-reference.mjs` (needs a static server on port 8765). The originals are kept beside them as `*.before-corridor.*`. The seven act screenshots in `reference/` were left as they were.
