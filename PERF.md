@@ -298,3 +298,54 @@ The pose is now built in layers every frame: act pose (through a shared `TRANSIT
 - **Chest light** sits on the chest unit, attached to the spine bone.
 
 Transition checks re-run with the pose system on: same results as Phase 7 (worst frame 21.1 ms, no backward camera step, step ratios ≤ 1.36). `walk.mjs`: no errors.
+
+## Phase 9: Skills, "stand and survey"
+
+The platform hop is gone. The astronaut stands on the main deck for the whole act and the
+visitor surveys the three stations from one level, uncanted shot.
+
+**Resting camera (1280×720).** Position (76.6, 22.6, −322.2), heading 0.00°, pitch −3.7°,
+roll 0.00°. The distance is solved from the viewport so the right platform and its label stack
+stay inside the frame; at 16:9 that is 110 units behind the main deck. The old shot's 13° cant
+and its ±2.4-unit sway are removed; what is left is a ±0.5-unit drift that only translates.
+
+| Station | Screen position at rest |
+| --- | --- |
+| Main (ML and data) | 640, 424 (centre) |
+| Upper-left (Languages) | 510, 258 |
+| Right (Tools) | 1006, 316 |
+
+**Transitions re-measured after the change** (`node perf/tools/transitions.mjs log 5 6`):
+
+| | Frames | Worst frame | Yaw range | Max roll | Backward z | Start offset | End drift |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 Projects → Skills | 613 | 19.8 ms | −1.76° … 0° | 0.12° | none | 0.0000 | 0.0000 |
+| 6 Skills → Contact | 690 | 19.9 ms | 0° … 0.06° | 0.00° | none | 0.0000 | 0.0000 |
+
+Both now meet the "never turns" rule (they failed it in Phase 7 at −3.49°/13° and −8.5°/13°
+because of the old canted rest). Transition 6 still passes 1.64× the main deck's radius from
+its centre, because the shot is taken from on the deck.
+
+**Hover gesture, measured on the rig** (degrees right of the corridor axis; stations sit at
+−30° and +98° from the figure):
+
+| | Spine | Head | Left arm elevation | Right arm elevation |
+| --- | --- | --- | --- | --- |
+| Rest | 29° | 21° | −68° | −57° |
+| Hover upper-left | 15° | −12° | −39° | −58° |
+| Hover right | 52° | 64° | −67° | −35° |
+
+**Behaviour checked in the browser:** hover shows "SELECT A STATION" (or "FOCUS" on the
+focused one) and brightens the beacon; click and the left/right arrow keys move the focus and
+the camera eases there in 0.9 s with heading and roll at 0; a scroll from a focused station
+first eases home and starts transition 6 after 1.0 s; `input.mjs`, `input.mjs --reduced` and
+`walk.mjs --fast` report no errors.
+
+**Notes.**
+- In the wide shot the astronaut is about 3% of the frame height, so the turn and half-reach
+  are small on screen. That follows from keeping all three stations in frame with the main
+  deck centred.
+- Label stacks scale with camera distance so the skill names stay readable from 110 units.
+- The ringed planet is a still backdrop for the whole act: body, bands and glint points are
+  set when its fade level changes and not touched again; no rotation, notes, sky text, orbit
+  controls or contact block.

@@ -41,7 +41,7 @@ const out = { label, uncapped, throttle, gpu, viewport: '1440x900 @2x', when: ne
 await start(); await page.waitForTimeout(4000); out.rest[0] = { act: NAMES[0], ...(await stop()) };
 for (let a = 1; a < NAMES.length; a++) {
   await start();
-  // the Skills act takes its platform hops first, so keep advancing until the act changes
+  // keep advancing until the act changes (transition 6 waits at its charge gate)
   for (let n = 0; n < 4; n++) {
     await page.evaluate(() => window.__cj.advance(1));
     await page.waitForTimeout(300);

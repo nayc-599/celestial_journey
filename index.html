@@ -251,7 +251,7 @@ a:hover { color:#ffd39b; }
     <div data-fixed="1" data-range="0.575,0.706" style="position:absolute; left:8vw; top:14vh; max-width:min(380px,40vw);">
       <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.4em; color:#ffb347;">ACT VI — THE WAYSTATION</div>
       <h2 style="margin:14px 0 12px; font-family:Sora, sans-serif; font-weight:400; font-size:clamp(26px,3.2vw,42px); letter-spacing:-0.03em; color:#f7f6f3;">Skills</h2>
-      <p style="margin:0; font-size:15px; line-height:1.7; color:rgba(242,241,238,0.72); text-wrap:pretty;">Three platforms anchored in open space, crossed one hop at a time.</p>
+      <p style="margin:0; font-size:15px; line-height:1.7; color:rgba(242,241,238,0.72); text-wrap:pretty;">Three platforms anchored in open space, surveyed from the main deck.</p>
     </div>
 
     <div data-fixed="1" data-range="0.716,1.001" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(620px,86vw); text-align:center; pointer-events:none;">
@@ -476,8 +476,8 @@ class Component {
           // the deck — near-neutral hips/knees (not the old floating pose's crouch), flat feet
           // (the one act where the figure is on a surface, so pointed toes would read wrong),
           // weight settled onto the left leg, neck pitched back so the helmet angles up toward
-          // the labels. During a hop, applyRigPose blends through the wind-up/push-off/flight/
-          // landing/recovery phases — see nebHopTo() and the nebHop branch there.
+          // the labels. The turn and half-reach toward a hovered station are layered on in
+          // poseTarget().
       hips: { x: -0.02, y: 0.04, z: 0.03 }, spine: { x: -0.04, y: 0.05, z: -0.02 },
       neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 },
       upperArmL: { x: -0.08, y: -0.18, z: -1.20 }, foreArmL: { x: 0.03, y: -0.30, z: 0.02 }, handL: { x: 0.06, y: -0.10, z: -0.06 },
@@ -631,6 +631,14 @@ class Component {
     window.addEventListener('mouseup', this.onUp);
     window.addEventListener('mousemove', this.onHover);
     window.addEventListener('click', this.onClickScene);
+    // Skills: click (or tap) a station to focus it
+    this.onClickNeb = e => {
+      if (this.act !== 5 || this.tr || this.nav || this.jumping || !this.islands || this.panelOpen) return;
+      if (e.target && e.target.closest && e.target.closest('button, a, input, [role="button"]')) return;
+      const hit = this.nebPick(e.clientX, e.clientY);
+      if (hit >= 0) this.nebSetFocus(hit);
+    };
+    window.addEventListener('click', this.onClickNeb);
     window.addEventListener('touchstart', this.onDown, { passive: true });
     window.addEventListener('touchmove', this.onMove, { passive: true });
     window.addEventListener('touchend', this.onUp, { passive: true });
@@ -661,9 +669,11 @@ class Component {
       if (this.panelOpen || this._crossing) return;
       // at rest in an act: only a new gesture (400 ms clear of the last delta) starts the next
       // transition, so momentum left over from an arrival can never run on into the next one
+      if (this._nebPend) return;
       const kW = this.trFor(e.deltaY > 0 ? 1 : -1);
       if (kW) {
         if (gapW < 400 || nowW - (this._arrT || 0) < 150) return;
+        if (this.nebLeave(e.deltaY > 0 ? 1 : -1)) return;
         if (this.reducedMotion) { this.trCross(this.act + (e.deltaY > 0 ? 1 : -1)); return; }
         if (this.trBegin(kW, e.deltaY > 0 ? 0 : 1)) this.trPush(this.wheelShare(e));
         return;
@@ -671,7 +681,6 @@ class Component {
       if (this.inRingAct && this.inRingAct()) return;   // drag act: NEXT, keys or the rail only
       if (this.locked) { this.armRest(); return; }
       if (!this.noteInput()) return;
-      // at the waystation, a gesture hops between platforms before it advances the act
       this.advance(e.deltaY > 0 ? 1 : -1);
     };
     this.onTouchStart = e => { this.touchY = this.touchY0 = e.touches[0].clientY; this.touchUsed = false; this._touching = true; this._touchFresh = !this.tr; if (!this.tr && (this.locked || !this.ready)) this.armRest(); };
@@ -683,6 +692,8 @@ class Component {
       if (this.tr) { this.trPush((this.touchY - yT) / (2 * Math.max(320, window.innerHeight))); this.touchY = yT; return; }
       if (this.panelOpen || this._crossing) return;
       const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) > 14 ? this.trFor(dirT) : 0;
+      if (this._nebPend) return;
+      if (kT && this._touchFresh && this.nebLeave(dirT)) { this._touchFresh = false; return; }
       if (kT && this._touchFresh && !(this.orb && this.orb.drag)) {
         if (this.reducedMotion) { this._touchFresh = false; this.trCross(this.act + dirT); return; }
         if (this.trBegin(kT, dirT > 0 ? 0 : 1)) { this.trPush((this.touchY0 - yT) / (2 * Math.max(320, window.innerHeight))); this.touchY = yT; return; }
@@ -704,6 +715,13 @@ class Component {
       if (this.panelOpen) return;
       if (this.introActive) { if (k === ' ' || k === 'Escape') this.endIntro(); return; }
       if (this.jumping) return;
+      // Skills: left and right step the focus across the stations as they sit on screen
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && this.act === 5 && !this.tr && !this.nav && this.islands) {
+        e.preventDefault();
+        const order = [1, 0, 2], at = order.indexOf(this.nebFocus || 0) + (k === 'ArrowRight' ? 1 : -1);
+        if (at >= 0 && at < 3) this.nebSetFocus(order[at]);
+        return;
+      }
       if (['ArrowDown','PageDown',' ','ArrowUp','PageUp','Home','End'].indexOf(k) === -1) return;
       e.preventDefault();
       if (k === ' ' && this.tr && this.tr.k === 6 && this.tr.q > 0.1 && this.tr.q < 0.245) { this._holding = true; return; }
@@ -834,6 +852,7 @@ class Component {
     window.removeEventListener('touchmove', this.onTouchMove);
     window.removeEventListener('touchend', this.onTouchEnd);
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('click', this.onClickNeb);
     ['pointerdown'].forEach(ev => window.removeEventListener(ev, this.onHoldDown));
     ['pointerup', 'pointercancel', 'keyup'].forEach(ev => window.removeEventListener(ev, this.onHoldUp));
     window.removeEventListener('resize', this.onResize);
@@ -2965,7 +2984,7 @@ class Component {
         spin: (ii % 2 ? -1 : 1) * (0.008 + Math.random() * 0.006) * (ii === 0 ? 0 : 1),
         bob: Math.random() * 6.28, blink: Math.random() * 6.28, seen: false };
     });
-    this.nebSub = 0; this.nebHop = null;
+    this.nebFocus = 0; this.nebHover = -1;
 
     yield;
     // (Phase 6: the Skills act keeps only its three platforms. The guide cables, utility pod,
@@ -3279,49 +3298,21 @@ class Component {
     // see the comment there for why this is required, not optional.
     const hero0 = this.act === 0 ? 1 : 0;
     if (hero0 > 0.001 && this._heroCamPos) this.camTarget.lerp(this._heroCamPos, hero0);
-    // A wide shot slightly below the platforms looking up: the figure reads at roughly 8% of
-    // viewport height, with the current deck, the next one and the gas backdrop all in view.
+    // Skills, "stand and survey": one level, uncanted shot straight down the corridor with the
+    // main platform in the centre of the frame; focusing a platform slides the camera across to
+    // it (translate and pitch only, the heading never changes).
     const nv = Math.max(0, this.smooth(p, 0.60, 0.655) - this.smooth(p, 0.688, 0.722));
+    let nebLock = false;
     if (nv > 0.001 && this.islands) {
-      const cur = this.islands[this.nebSub], nxt = this.islands[Math.min(2, this.nebSub + 1)];
-      if (!cur.home) this.islands.forEach(I => { I.home = I.grp.position.clone(); });
-      const focus = tv().copy(cur.home).lerp(nxt.home, this.nebSub < 2 ? 0.45 : 0.12);
-      // Distance is COMPUTED, not hand-tuned: solve for the range that puts the astronaut at 8%
-      // of viewport height, then push back further if the deck would still exceed 25% of width.
-      // Anchor purely on the ASTRONAUT so its on-screen size is the governed quantity — blending
-      // the anchor toward `focus` used to shorten the true range and let the figure grow. Framing
-      // toward the next deck is handled by the aim below, not by moving the camera in.
-      // Measure the figure's real bounding height live — a value cached before the GLB swaps in
-      // reads the placeholder and leaves the figure oversized for the rest of the act. The factor
-      // accounts for the bounding corners projecting wider than the centre-line height.
-      const abb = (this._bb5 || (this._bb5 = new T.Box3())).setFromObject(this.astro), asz = tv();
-      abb.getSize(asz);
-      if (isFinite(asz.y) && asz.y > 0.01) this._astroPx = asz.y;
-      const tanV = Math.tan((this.camera.fov * Math.PI / 180) / 2);
-      const dAstro = (this._astroPx || 2.9) / (2 * 0.08 * tanV);   // figure at 8% of height
-      const dDeck = (cur.size * 2) / (2 * 0.22 * tanV * this.camera.aspect);   // deck <= 22% of width
-      let dist = Math.max(dAstro, dDeck);
-      // Narrow the ZOOM RANGE, not the starting position: track the raw distance this act ever
-      // asks for, keep the closest as-is, and cap the far end at 60% of the former span. The
-      // next platform is allowed to fall partly outside the frame rather than exceed the cap —
-      // the current deck and the figure matter more than showing the whole path.
-      const Z = snap ? (this._nebZoom ? { lo: this._nebZoom.lo, hi: this._nebZoom.hi } : { lo: dist, hi: dist }) : (this._nebZoom || (this._nebZoom = { lo: dist, hi: dist }));
-      if (dist < Z.lo) Z.lo = dist;
-      if (dist > Z.hi) Z.hi = dist;
-      dist = Math.min(dist, Z.lo + (Z.hi - Z.lo) * 0.6);
-      // ~19 degrees above the deck plane, so the deck surface, the figure and the labels above it
-      // are all open to the lens rather than hidden behind the underside truss
-      const dir = tv().set(-0.112, 0.245, 0.963).normalize();
-      const camGoal = tv().copy(this.astro.position).addScaledVector(dir, dist)
-        .add(tv().set(
-          Math.sin(time * 0.071) * 2.4,
-          Math.sin(time * 0.055) * 1.4,
-          Math.cos(time * 0.045) * 1.8
-        ).multiplyScalar(S));
-      this.camTarget.lerp(camGoal, nv);
-    }
+      if (!this.islands[0].home) this.islands.forEach(I => { I.home = I.grp.position.clone(); });
+      const N = this.nebView(snap ? null : now, time);
+      this.camTarget.lerp(N.cam, nv);
+      // at rest the eased shot is the camera, with no extra follow lag on top of the 0.9 s ease
+      if (snap || this.act !== 5 || this.nav || this.jumping) this._nebLocked = false;
+      else if (this._nebLocked || this._free.distanceToSquared(N.cam) < 0.01) nebLock = this._nebLocked = true;
+    } else this._nebLocked = false;
     const follow = snap ? 1 : (inCluster ? 0.13 : 0.035) * (1 - this.calm * 0.65);
-    this._free.lerp(this.camTarget, follow);
+    this._free.lerp(this.camTarget, nebLock ? 1 : follow);
     if (this.settle && !snap) {
       const sk = Math.min(1, (now - this.settle.t0) / this.settle.dur);
       const w = 1 - (sk * sk * (3 - 2 * sk));
@@ -3334,15 +3325,8 @@ class Component {
     if (ov > 0.001) lookGoal.lerp(this.observerLook, ov * 0.85);
     if (hv > 0.001) lookGoal.lerp(this.hubCenter, hv * 0.9);
     if (hero0 > 0.001 && this._heroLookPt) lookGoal.lerp(this._heroLookPt, hero0 * 0.85);
-    if (nv > 0.001 && this.islands) {
-      // Anchor the framing on the current island and the next one, then let the figure pull it
-      // only slightly — so the figure drifts within frame instead of dragging the shot upward.
-      const I = this.islands[this.nebSub], N = this.islands[Math.min(2, this.nebSub + 1)];
-      const aim = tv().copy(I.home).lerp(N.home, this.nebSub < 2 ? 0.3 : 0.08)
-        .add(tv().set(0, (this.astroHeight || 2.1) * 2.9, 0));   // deck low, labels above it
-      lookGoal.lerp(aim.lerp(this.astro.position, 0.26), nv * 0.92);
-    }
-    this.camLook.lerp(lookGoal, snap ? 1 : (inCluster ? 0.16 : 0.05));
+    if (nv > 0.001 && this.islands) lookGoal.lerp(this._nebV.look, nv);
+    this.camLook.lerp(lookGoal, snap || nebLock ? 1 : (inCluster ? 0.16 : 0.05));
     if (this.settle && !snap) {
       const sk = Math.min(1, (now - this.settle.t0) / this.settle.dur);
       this.camLook.lerp(this.settle.look, 1 - (sk * sk * (3 - 2 * sk)));
@@ -3386,10 +3370,45 @@ class Component {
       this.camera.position.copy(this._free);
       this.camera.lookAt(this.camLook);
     }
-    // canted horizon in the nebula act, a different relationship from every other shot
-    if (snap) { if (nv > 0.001) this.camera.rotateZ(0.227 * nv); return; }
-    this._roll = (this._roll || 0) + ((nv > 0.001 ? 0.227 * nv : 0) - (this._roll || 0)) * 0.05;
-    if (Math.abs(this._roll) > 0.0004) this.camera.rotateZ(this._roll);
+  }
+
+  // Skills framing. Shot 0 (default, main platform focused): far enough back that the
+  // upper-left and right platforms sit inside the frame with their label stacks. Shots 1 and 2
+  // stand in front of that platform at about half the distance. `now` null = the settled
+  // default (used to predict the rest); otherwise the 0.9 s ease toward the focused shot.
+  nebShot(i, cam, look) {
+    const M = this.islands[0].home, tanH = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
+    let D = 90;
+    for (let k = 1; k < 3; k++) {
+      const H = this.islands[k].home;
+      D = Math.max(D, (Math.abs(H.x - M.x) + 20) / (0.8 * tanH) - (M.z - H.z));
+    }
+    D = Math.min(D, 190);
+    if (i > 0) {
+      const H = this.islands[i].home, I = this.islands[i], d = Math.max(46, D * 0.5);
+      const cx = H.x + (I.size * 0.55 + 3.2) * 0.6;
+      cam.set(cx, H.y + d * 0.2 + 3, H.z + d); look.set(cx, H.y + d * 0.09 + 4, H.z);
+    } else {
+      cam.set(M.x, M.y + D * 0.15, M.z + D); look.set(M.x, M.y + D * 0.085, M.z);
+    }
+  }
+  nebView(now, time) {
+    const T = window.THREE;
+    const V = this._nebV || (this._nebV = { cam: new T.Vector3(), look: new T.Vector3(), c0: new T.Vector3(), l0: new T.Vector3(), c1: new T.Vector3(), l1: new T.Vector3(), bc: new T.Vector3(), bl: new T.Vector3(), i: 0, t0: -1e9, k: 1 });
+    if (now === null) { this.nebShot(0, V.cam, V.look); return V; }
+    const f = this.nebFocus || 0;
+    if (f !== V.i) { V.c0.copy(V.bc); V.l0.copy(V.bl); V.i = f; V.t0 = now; }
+    this.nebShot(f, V.c1, V.l1);
+    const k = Math.max(0, Math.min(1, (now - V.t0) / 900));
+    V.k = k;
+    const e = this.ss5(k, 0, 1);
+    V.bc.copy(V.c0).lerp(V.c1, e); V.bl.copy(V.l0).lerp(V.l1, e);
+    V.cam.copy(V.bc); V.look.copy(V.bl);
+    // a slow drift that only ever translates, counted from arrival so the act opens on its rest
+    const ts = time - (this._nebT0 === undefined ? time : this._nebT0);
+    const sx = Math.sin(ts * 0.071) * 0.5, sy = Math.sin(ts * 0.055) * 0.35;
+    V.cam.x += sx; V.cam.y += sy; V.look.x += sx; V.look.y += sy;
+    return V;
   }
 
   // Fixed orientation per act, recomputed fresh every frame from the already-resolved position
@@ -3432,39 +3451,10 @@ class Component {
       return this.astro.quaternion.clone();
     }
     if (act === 5) {
-      // Upright stance: facing the skill labels (offset to the camera's right of the mast) with
-      // the look direction's Y zeroed, so the spine stays vertical instead of the old up-angled
-      // target pitching the torso backward.
-      const wR = new T.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      wR.y = 0;
-      if (wR.lengthSq() < 1e-6) wR.set(0, 0, 1); else wR.normalize();
-      let dest = this.astro.position.clone().add(wR);
-      // Turning into the hop happens BEFORE departure now: nebHopTo() records the horizontal
-      // direction to the destination island on this.nebHop.dir and reserves a 400ms wind-up
-      // (during which nebAstroPos keeps the figure on the deck) before the flight starts. Ease
-      // the facing toward that direction across the wind-up, hold it through the whole flight,
-      // then ease back to the label-facing stance once nebHop clears — one persistent,
-      // exponentially-smoothed weight handles both edges, since it decays back toward 0 the same
-      // way once the target drops to 0 on arrival.
-      let faceTarget = 0, pitchK = 0;
-      if (this.nebHop) {
-        const H = this.nebHop, el = performance.now() - H.t0;
-        if (el < H.windup) {
-          faceTarget = Math.min(1, el / H.windup);
-        } else {
-          faceTarget = 1;
-          const fk = Math.min(1, (el - H.windup) / H.flight);
-          pitchK = Math.sin(Math.PI * fk);   // 0 at either end of the flight, peaks mid-arc
-        }
-        this._hopFaceDir = H.dir;
-      }
-      if (this._hopFaceW === undefined) this._hopFaceW = 0;
-      this._hopFaceW += (faceTarget - this._hopFaceW) * 0.14;
-      if (this._hopFaceW > 0.001 && this._hopFaceDir) {
-        dest = dest.lerp(this.astro.position.clone().add(this._hopFaceDir), this._hopFaceW);
-      }
-      this.astroLookAtFront(dest);
-      if (pitchK > 0.001) this.astro.rotateX(-pitchK * 10 * DEG);
+      // Standing on the main deck looking out along the corridor, a little toward the right
+      // platform, so both stations are a turn of the shoulders away and the visitor sees the
+      // figure in three-quarter back view with the ringed planet beyond it.
+      this.astroLookAtFront(this.astro.position.clone().add(new T.Vector3(0.5, 0, -0.866)));
       return this.astro.quaternion.clone();
     }
     if (act === 6) {
@@ -3535,11 +3525,32 @@ class Component {
     const moving = (this.nav || this.jumping) ? 1 : 0;
     S.transit += (moving - S.transit) * 0.07;
     mix(this.TRANSIT, S.transit * 0.85);
+    // Skills: a turn of the shoulders and a soft half-reach toward the station under the pointer
+    if (S.nebW === undefined) { S.nebW = 0; S.nebSide = 1; }
+    const hv = this.act === 5 && !moving && this.nebHover > 0 ? this.nebHover : 0;
+    if (hv && S.nebW < 0.02) S.nebSide = this.nebSideOf(hv);
+    S.nebW += ((hv && S.nebSide === this.nebSideOf(hv) ? 1 : 0) - S.nebW) * 0.09;
+    if (S.nebW > 0.001) {
+      const R = this.POSES[4], w = S.nebW * 0.5, right = S.nebSide > 0;
+      // the Reach arm as authored is the right one; mirrored onto the left it flips Y and X
+      const arm = (dst, src, m) => { const o = out[dst], t = R[src]; o.x += (t.x * m - o.x) * w; o.y += (t.y * m - o.y) * w; o.z += (t.z - o.z) * w; };
+      if (right) { arm('upperArmR', 'upperArmR', 1); arm('foreArmR', 'foreArmR', 1); arm('handR', 'handR', 1); }
+      else { arm('upperArmL', 'upperArmR', -1); arm('foreArmL', 'foreArmR', -1); arm('handL', 'handR', -1); }
+      // +Y on the spine turns toward the figure's left
+      out.spine.y += (right ? -0.3 : 0.3) * S.nebW;
+    }
     // __poseDebug('GRAB') and friends: hold one beat pose for inspection
     if (this._beatDebug && this.POSES[this._beatDebug]) mix(this.POSES[this._beatDebug], 1);
     // the visitor's own arms, when they have opted in to the webcam mirror
     if (this.mirrorPose && this.mirrorPose.w > 0.001) mix(this.mirrorPose.pose, this.mirrorPose.w);
     return out;
+  }
+
+  // which side of the figure a station is on: +1 its right hand, -1 its left
+  nebSideOf(i) {
+    const T = window.THREE, d = (this._nsd || (this._nsd = new T.Vector3())).copy(this.islands[i].grp.position).sub(this.astro.position);
+    const r = (this._nsr || (this._nsr = new T.Vector3())).set(-1, 0, 0).applyQuaternion(this.astro.quaternion);
+    return d.dot(r) >= 0 ? 1 : -1;
   }
 
   // (6) what the head turns toward, or null for "the way it is going"
@@ -3554,9 +3565,8 @@ class Component {
     if (this.act === 1 || this.act === 6) return this.camera.position;
     if (this.act === 4 && this.hoverProj >= 0 && this.signals && this.signals[this.hoverProj]) return this.signals[this.hoverProj].position;
     if (this.act === 5 && this.islands) {
-      const f = this.nebFocus !== undefined ? this.nebFocus : Math.min(2, (this.nebSub || 0) + 1);
-      const I = this.islands[this.nebHover >= 0 ? this.nebHover : f];
-      if (I) return I.grp.position;
+      const li = this.nebHover > 0 ? this.nebHover : (this.nebFocus || 0);
+      if (li > 0) return this.islands[li].grp.position;
     }
     // just arrived: hold the visitor's eye for a few seconds, then look where it is going
     if (this.act >= 2 && now - (this._arrT || 0) < 3500) return this.camera.position;
@@ -3568,10 +3578,8 @@ class Component {
     if (this._boneToolFreeze) return;
     const T = window.THREE;
     if (!this.rig) { this.applyProceduralPose(time); return; }
-    // The launch hand-off and the Origin <-> Observer traverse keep their original blend, and so
-    // does the platform hop, which carries its own phased pose.
-    const legacy = !this.tr && ((this.nav && this.act <= 1 && (this._fromAct === undefined || this._fromAct <= 1)) ||
-      (this.act === 5 && (this.nebHop || this._nebLandT0)));
+    // The launch hand-off and the Origin <-> Observer traverse keep their original blend.
+    const legacy = !this.tr && this.nav && this.act <= 1 && (this._fromAct === undefined || this._fromAct <= 1);
     if (legacy) { if (this._ps) this._ps.init = false; this.applyRigPoseLegacy(time); return; }
     this._poseActFor = -1;                           // so the legacy blend always starts from the live pose
     const now = performance.now();
@@ -3701,65 +3709,6 @@ class Component {
     const T = window.THREE;
     if (!this.rig) { this.applyProceduralPose(time); return; }
     let pose = this.tr ? this.trPose(this.tr) : (this.POSES[this.act] || {});
-    // Waystation hop: layers a physically-phased sequence on top of the standing pose — wind-up
-    // (crouch), push-off (the impulse), flight (loose tuck, toes point now that the feet have
-    // left the deck), landing (legs reach for the surface) and, after arrival, a brief recovery
-    // compression that eases back out. Each phase is a window built from this.smooth() the same
-    // way ov/hv/nv above build their camera windows, so adjacent phases hand off without a pop.
-    // Per the rig convention: thigh.z is hip flexion (positive = forward/up), shin.z is knee fold
-    // (negative = bent), upperArm.y is the mirrored abduct/swing axis, foot.x plantar-flexes.
-    if (this.act === 5 && (this.nebHop || this._nebLandT0)) {
-      const merged = {};
-      Object.keys(pose).forEach(slot => { merged[slot] = Object.assign({}, pose[slot]); });
-      let touched = false;
-      const add = (slot, dx, dy, dz, w) => {
-        if (w <= 0.0005) return;
-        touched = true;
-        const base = merged[slot] || { x: 0, y: 0, z: 0 };
-        merged[slot] = { x: (base.x || 0) + dx * w, y: (base.y || 0) + dy * w, z: (base.z || 0) + dz * w };
-      };
-      if (this.nebHop) {
-        const H = this.nebHop, el = performance.now() - H.t0, tt = el - H.windup;
-        const PUSH = 150, LAND = 200, FL = H.flight;
-        // Wind-up: crouch deepens through the 400ms hold, deepest right at the instant of launch
-        // (tt=0) — arms draw back at the same time.
-        const wu = this.smooth(tt, -H.windup, -60) - this.smooth(tt, -60, 0);
-        add('thighL', 0, 0, 0.55, wu); add('thighR', 0, 0, 0.55, wu);
-        add('shinL', 0, 0, -0.85, wu); add('shinR', 0, 0, -0.85, wu);
-        add('hips', 0.18, 0, 0, wu);
-        add('upperArmL', 0, 0.30, 0, wu); add('upperArmR', 0, -0.24, 0, wu);
-        // Push-off: the impulse — legs snap toward extension over the flight's first 150ms as
-        // the wind-up's crouch weight hands off, arms swing forward/up.
-        const po = this.smooth(tt, -60, 0) - this.smooth(tt, 0, PUSH);
-        add('thighL', 0, 0, -0.35, po); add('thighR', 0, 0, -0.35, po);
-        add('shinL', 0, 0, 0.30, po); add('shinR', 0, 0, 0.30, po);
-        add('upperArmL', 0, -0.55, 0, po); add('upperArmR', 0, 0.50, 0, po);
-        // Flight: a loose tuck, arms drift out for balance, toes point now that the feet are off
-        // the deck, and the torso leans slightly forward into the direction of travel.
-        const fl = Math.max(0, this.smooth(tt, PUSH, PUSH + 200) - this.smooth(tt, FL - LAND - 200, FL - LAND));
-        add('thighL', 0, 0, 0.30, fl); add('thighR', 0, 0, 0.30, fl);
-        add('shinL', 0, 0, -0.35, fl); add('shinR', 0, 0, -0.35, fl);
-        add('footL', 0.22, 0, 0, fl); add('footR', 0.22, 0, 0, fl);
-        add('upperArmL', 0, -0.15, 0, fl); add('upperArmR', 0, 0.15, 0, fl);
-        add('spine', 0.10, 0, 0, fl);
-        // Landing: legs extend down and forward reaching for the deck, arms come out and back.
-        const ld = this.smooth(tt, FL - LAND, FL - 20);
-        add('thighL', 0, 0, -0.10, ld); add('thighR', 0, 0, -0.10, ld);
-        add('shinL', 0, 0, 0.10, ld); add('shinR', 0, 0, 0.10, ld);
-        add('footL', -0.15, 0, 0, ld); add('footR', -0.15, 0, 0, ld);
-        add('upperArmL', 0, 0.20, 0, ld); add('upperArmR', 0, -0.18, 0, ld);
-      } else if (this._nebLandT0) {
-        // Recovery: knees absorb the landing with extra compression, right on arrival, then ease
-        // back to the standing pose over ~650ms — this is what sells the weight.
-        const rel = performance.now() - this._nebLandT0;
-        const rc = Math.max(0, 1 - rel / 650);
-        if (rc <= 0.0005) this._nebLandT0 = null;
-        add('thighL', 0, 0, 0.30, rc); add('thighR', 0, 0, 0.30, rc);
-        add('shinL', 0, 0, -0.45, rc); add('shinR', 0, 0, -0.45, rc);
-        add('hips', 0.08, 0, 0, rc);
-      }
-      if (touched) pose = merged;
-    }
     const slots = Object.keys(this.rig);
     if (this._poseActFor !== this.act) {
       this._poseActFor = this.act;
@@ -4233,8 +4182,9 @@ class Component {
     const G = this.actGroups;
     G[0].visible = !!(L[0] || L[1]);
     for (let i = 1; i < 6; i++) G[i].visible = !!L[i];
-    // the ringed world is also the distant backdrop of the last waystation deck
-    this._ringBackdrop = this.act === 5 && (this.nebSub === 2 || (this._deckIn || 0) > 0.004);
+    // the ringed world is also the distant goal seen from the waystation: a still shape, the one
+    // exception to act isolation
+    this._ringBackdrop = (this.act === 5 || !!(this.tr && this.tr.k === 5)) && (this._deckIn || 0) > 0.004;
     G[6].visible = !!(L[6] || this._ringBackdrop);
     for (let i = 0; i < 7; i++) {
       if (was[i] && !L[i]) this.onActExit(i);
@@ -4377,7 +4327,6 @@ class Component {
       fast = 1;
     } else if (inNeb) {
       base = this.nebAstroPos(now);
-      if (this.nebHop) fast = 1;                 // track the arc tightly, keep the idle drift
     } else if (this.act === 6) {
       // Ringed World now holds a fixed close-to-camera position instead of riding the
       // ring-crossing curve — its p-window (0.706-0.858) overlaps inRing's, so this check has
@@ -4641,11 +4590,12 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     V.hub      = R_(0.441, 0.622);          // opens only past the Experience act's upper bound
     V.station  = R_(0.441, 0.622);          // heaviest object in the scene — same hard gate
     V.way      = R_(0.575, 0.738);          // waystation platforms and their props
-    // Visible from the third waystation deck only, so the destination comes into view as the
-    // visitor progresses — the same object at its own world position, seen from far off.
-    const onLastDeck = this.act === 5 && this.nebSub === 2;
-    // eases up as the visitor settles on the last deck, so the destination appears rather than pops
+    // Visible from the waystation as the place the journey is heading: the same object at its
+    // own world position, seen from about 200 units off. It eases in on the approach, then holds.
+    const onLastDeck = (this.act === 5 || !!(this.tr && this.tr.k === 5 && this.tr.q > 0.45)) && !!this.planetBody && !!this.ringBands;
     this._deckIn = (this._deckIn || 0) + ((onLastDeck ? 1 : 0) - (this._deckIn || 0)) * Math.min(1, dt * 1.6);
+    if (onLastDeck && this._deckIn > 0.995) this._deckIn = 1;
+    else if (!onLastDeck && this._deckIn < 0.004) this._deckIn = 0;
     V.ringed   = p > 0.706 || this._deckIn > 0.004 || !!(this.tr && this.trRing > 0.004);
     V.pulsar   = p > 0.745;
     V.rocks    = p > 0.42;                  // asteroid field: hub and later
@@ -4705,9 +4655,11 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     // Skills act: the platforms simply exist at their world position. No gas, no detonation.
     const atNeb = this.act === 5 && !this.nav && !this.jumping && !this.tr;
     if (atNeb && !this.nebArmed) {
-      this.nebArmed = true; this.nebSub = 0; this.nebHop = null;
-      if (this.islands) this.islands.forEach(I => { I.seen = false; I.arrT0 = 0; });
+      this.nebArmed = true; this.nebFocus = 0; this.nebHover = -1; this._nebPend = 0; this._nebT0 = time;
+      if (this._nebV) { this._nebV.i = 0; this._nebV.t0 = -1e9; }
+      if (this.islands) this.islands.forEach(I => { I.arrT0 = 0; });
     }
+    if (atNeb) this.nebTick(now);
     if (!atNeb && this.act !== 5) this.nebArmed = false;
     // ── The waystation platforms: present at their world position, lit one at a time.
     if (L[5] && this.islands) {
@@ -4726,10 +4678,11 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
       }
       this.islands.forEach((I, ii) => {
         if (!I.home) I.home = I.grp.position.clone();
-        const active = this.nebSub === ii && !this.nebHop;
-        if (active && !I.arrT0) I.arrT0 = now;
-        if (this.nebSub === ii) I.seen = true;
+        // focused = full-size labels; hovered = beacon up and labels out; the rest sit back
+        const active = atNeb && (this.nebFocus || 0) === ii, hot = atNeb && this.nebHover === ii;
+        if (atNeb && !I.arrT0) I.arrT0 = now + ii * 220;
         I._a = (I._a || 0) + ((active ? 1 : 0) - (I._a || 0)) * Math.min(1, dt * 3.2);
+        I._h = (I._h || 0) + ((hot ? 1 : 0) - (I._h || 0)) * Math.min(1, dt * 7);
 
         I.grp.visible = ce > 0.01;
         I.mesh.scale.setScalar(I.size);
@@ -4748,38 +4701,43 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         // irregular blink, matching the craft-light treatment used across the site
         const bph = (time / (2.1 + I.blink * 0.37) + I.blink) % 1;
         const bl = bph < 0.1 ? 1 : (bph < 0.17 ? 0.34 : 0.06);
-        I.beacon.material.opacity = bl * ce;
-        I.bGlow.material.opacity = 0.8 * bl * ce;
+        const bh = Math.max(bl, 0.9 * I._h);
+        I.beacon.material.opacity = bh * ce;
+        I.bGlow.material.opacity = Math.min(1, 0.8 * bh + 0.2 * I._h) * ce;
+        if (I._bg0 === undefined) I._bg0 = I.bGlow.scale.x;
+        I.bGlow.scale.setScalar(I._bg0 * (1 + 0.9 * I._h));
         I.stats.forEach((s, k) => {
           const sb = Math.sin(time * (0.8 + k * 0.5) + I.blink * 2) > 0.4 ? 1 : 0.22;
           s.material.opacity = 1; s.material.transparent = true;
           s.scale.setScalar(0.7 + 0.5 * sb);
         });
 
-        // skills: full on the active island, 45% once passed, nothing before arrival
-        const vis = active ? 1 : (I.seen ? 0.45 : 0);
+        // skills: full size and full strength on the focused station, 30% and smaller on the
+        // others, and sliding out to full strength on whichever one the pointer is over
         const arr = I.arrT0 ? Math.max(0, Math.min(1, (now - I.arrT0) / 500)) : 0;
+        const out = Math.max(I._a, I._h);
+        const vis = 0.3 + 0.7 * out, sc = 0.72 + 0.28 * I._a + 0.1 * I._h * (1 - I._a);
         // Stack sits above the mast and modules, and laterally clear of the mast column, so no
-        // name is ever occluded by the structure. Offsets are camera-relative so the column
-        // stays clear from any angle as the shot drifts.
+        // name is ever occluded by the structure. Offsets are camera-relative.
         const cRgt = tv().set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-        // widened to clear the bigger glyphs below (names at 0.75, category at 0.85 — up from
-        // the old 0.5/0.5) so the stack still sits clear of the mast at any camera angle
-        const lx = I.size * 0.55 + 3.2;
+        // the wide shot stands well back, so the stack grows with distance to stay readable
+        const ls = Math.max(1, Math.min(3, this.camera.position.distanceTo(I.grp.position) / 50)) * sc;
+        const lx = (I.size * 0.55 + 3.2) * (0.55 + 0.45 * out) * Math.max(1, ls * 0.85);
         const top = tv().copy(I.grp.position).add(tv().set(0, I.clearY, 0));
+        I._ls = ls; I._lx = lx;
         I.names.forEach((m, k) => {
           const st = Math.max(0, Math.min(1, (arr - m.userData.ord * 0.45) / 0.55));
           const e = st * st * (3 - 2 * st);
-          m.scale.setScalar(0.75);
-          m.position.copy(top).addScaledVector(cRgt, lx).add(tv().set(0, 1.65 + k * 1.86, 0));
+          m.scale.setScalar(0.75 * ls);
+          m.position.copy(top).addScaledVector(cRgt, lx).add(tv().set(0, (1.65 + k * 1.86) * ls, 0));
           m.material.opacity = vis * e * ce;
           m.visible = m.material.opacity > 0.01;
           if (m.visible) m.quaternion.copy(this.camera.quaternion);
         });
-        I.cat.scale.setScalar(0.85);
+        I.cat.scale.setScalar(0.85 * (1 + (ls - 1) * 0.4));
         I.cat.position.copy(top).addScaledVector(cRgt, lx)
-          .add(tv().set(0, 1.65 + I.names.length * 1.86 + 1.53, 0));
-        I.cat.material.opacity = vis * (arr > 0.05 ? 1 : 0) * ce;
+          .add(tv().set(0, (1.65 + I.names.length * 1.86 + 1.2) * ls + 0.4, 0));
+        I.cat.material.opacity = Math.max(vis, 0.55) * (arr > 0.05 ? 1 : 0) * ce;
         I.cat.visible = I.cat.material.opacity > 0.01;
         if (I.cat.visible) I.cat.quaternion.copy(this.camera.quaternion);
         // light spilling down beneath the deck
@@ -4789,7 +4747,29 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
 
     }
     const ringLive = L[6] || this._ringBackdrop;
-    if (ringLive) {
+    if (ringLive && !L[6]) {
+      // Backdrop only: body, bands and glint points are set when the fade level changes and
+      // then left alone. No rotation, no notes, no sky text, no orbit controls.
+      const d = this._deckIn || 0;
+      if (this._ringStill !== d && this.ringBands) {
+        this._ringStill = d;
+        this.ringBands.forEach((m, i) => {
+          m.material.opacity = Math.min(1, 1.5 * d * this.BANDS[i].dens);
+          if (m.userData.haze) m.userData.haze.material.opacity = 0.1 * d;
+        });
+        if (this.glints) this.glints.forEach(g => {
+          g.userData.glow.scale.setScalar(3.4 * 0.72);
+          g.userData.glow.material.opacity = d * 0.47;
+          g.children[0].material.opacity = d; g.children[0].material.transparent = true;
+          g.visible = d > 0.01;
+        });
+        this.updateGlintNotes(0); this.updateSky(0, time, now);
+        if (this.glintRet) this.glintRet.forEach(r => { r.style.opacity = '0'; });
+        if (this.orbitHintRef.current) this.orbitHintRef.current.style.opacity = '0';
+        if (this.resetRef.current) { this.resetRef.current.style.opacity = '0'; this.resetRef.current.style.pointerEvents = 'none'; }
+      }
+    } else if (ringLive) {
+      this._ringStill = -1;
       // planet
       // ring geometry and textures are built once at load; this only advances rotation
       if (this._vis && this._vis.ringed) {
@@ -4895,8 +4875,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
     if (V.ringed && this.planet) {
       // body and atmosphere ramp in alongside ringOn, so nothing snaps at the gate.
       // As a backdrop on the last deck, p is still well short of 0.706, so hold it visible there.
-      const pIn = onLastDeck ? Math.max(this.smooth(p, 0.706, 0.756), this._deckIn || 0)
-                             : this.smooth(p, 0.706, 0.756);
+      const pIn = Math.max(this.smooth(p, 0.706, 0.756), this._deckIn || 0);
       this.planetBody.material.transparent = true;
       this.planetBody.material.opacity = pIn;
       if (this.planetAtmo) this.planetAtmo.material.opacity = 0.16 * pIn;
@@ -5859,6 +5838,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * 0.06
         if (this.hoverLog >= 0) txt = 'OPEN LOG';
       } else if (this.act === 4) {
         if (this.hoverProj >= 0) txt = 'OPEN DOSSIER';
+      } else if (this.act === 5) {
+        if (this.nebHover >= 0 && !this.tr && !this.nav) txt = this.nebHover === (this.nebFocus || 0) ? 'FOCUS' : 'SELECT A STATION';
       } else if (this.act === 6 && this.p >= 0.771) {
         if (this.hoverGlint >= 0) txt = 'OPEN NOTE';
       }
@@ -6981,12 +6962,12 @@ LOGS = [
   // read for an act the visitor has not reached yet.
   restOf(act) {
     const T = window.THREE, A = this.astro, C = this.camera;
-    const sv = { act: this.act, sub: this.nebSub, hop: this.nebHop, ap: A.position.clone(), aq: A.quaternion.clone(), as: A.scale.x,
+    const sv = { act: this.act, ap: A.position.clone(), aq: A.quaternion.clone(), as: A.scale.x,
       cp: C.position.clone(), cq: C.quaternion.clone(), free: this._free.clone(), tgt: this.camTarget.clone(), look: this.camLook.clone(),
-      clusU: this.clusU, expV: this.expV, hw: this._hopFaceW };
+      clusU: this.clusU, expV: this.expV };
     const pool = []; let pi = 0; const tv = () => pool[pi++] || (pool[pi - 1] = new T.Vector3());
     const p = this.ANCHORS[act], scale = this.astroScaleAt(p);
-    this.act = act; this.nebSub = 0; this.nebHop = null; this.clusU = 1; this.expV = 1; this._hopFaceW = 0;
+    this.act = act; this.clusU = 1; this.expV = 1;
     A.scale.setScalar(scale);
     let pos = new T.Vector3(), aq = new T.Quaternion();
     for (let pass = 0; pass < (act === 5 ? 3 : 1); pass++) {
@@ -7001,7 +6982,7 @@ LOGS = [
       aq.copy(this.astroOrientFor(act, 0, act === 2, act === 3));
     }
     const R = { act: act, cam: C.position.clone(), quat: C.quaternion.clone(), look: this.camLook.clone(), astro: pos, scale: scale, aq: aq, idle: new T.Vector3() };
-    this.act = sv.act; this.nebSub = sv.sub; this.nebHop = sv.hop; this.clusU = sv.clusU; this.expV = sv.expV; this._hopFaceW = sv.hw;
+    this.act = sv.act; this.clusU = sv.clusU; this.expV = sv.expV;
     A.position.copy(sv.ap); A.quaternion.copy(sv.aq); A.scale.setScalar(sv.as); A.updateMatrixWorld(true);
     C.position.copy(sv.cp); C.quaternion.copy(sv.cq);
     this._free.copy(sv.free); this.camTarget.copy(sv.tgt); this.camLook.copy(sv.look);
@@ -7019,14 +7000,13 @@ LOGS = [
   // Which transition a gesture in this direction would scrub, or 0 if the act handles it itself.
   trFor(dir, keys) {
     if (this.introActive || this.jumping || this.nav || !this.rig || !this.built) return 0;
+    if (this._nebPend) return 0;
     const a = this.act;
     if (dir > 0) {
       if (a < 1 || a >= this.LAST) return 0;
-      if (a === 5 && this.islands && (this.nebSub < 2 || this.nebHop)) return 0;   // platforms first
       return a + 1;
     }
     if (a < 2) return 0;
-    if (a === 5 && this.islands && (this.nebSub > 0 || this.nebHop)) return 0;
     if (a === 6 && !keys) return 0;                // the drag act keeps wheel and touch for itself
     return a;
   }
@@ -7125,11 +7105,10 @@ LOGS = [
     // one last frame of the transition at its end, so nothing is left half way
     this.trAstro(tr, this._time || 0); this.trCam(tr, this._time || 0); this.trHud(tr, true); this.cpScrub(tr, true);
     this._free.copy(this.camera.position); this.camTarget.copy(this.camera.position); this.camLook.copy(R.look);
-    this._roll = act === 5 ? 0.227 : 0;
     this._as = this.astro.scale.x;
     this._astroActFor = act; this._astroT0 = undefined; this._astroFrom = null; this._poseActFor = act;
     this._wasNeb = act === 5; this.settle = null;
-    if (act === 5) { this.nebSub = 0; this.nebHop = null; this.nebArmed = true; }
+    if (act === 5) { this.nebArmed = true; }
     if (this.rig && this.rig.head) this.rig.head.scale.setScalar(1);
     this.knotsPassed = act === tr.b ? Math.max(this.knotsPassed, tr.a + 1) : Math.min(this.knotsPassed, tr.a);
     this.anchorActive = -1;
@@ -7162,10 +7141,10 @@ LOGS = [
       this.astro.position.copy(R.astro); this.astro.quaternion.copy(R.aq); this.astro.scale.setScalar(R.scale);
       this.camera.position.copy(R.cam); this.camera.quaternion.copy(R.quat);
       this._free.copy(R.cam); this.camTarget.copy(R.cam); this.camLook.copy(R.look);
-      this._roll = act === 5 ? 0.227 : 0; this._as = R.scale;
+      this._as = R.scale;
       this._astroActFor = act; this._astroT0 = undefined; this._astroFrom = null;
       this._wasNeb = act === 5; this.settle = null;
-      if (act === 5) { this.nebSub = 0; this.nebHop = null; this.nebArmed = true; }
+      if (act === 5) { this.nebArmed = true; }
       const lo = Math.min(from, act);
       this.setSlot(lo, act > from, false);
       this.knotsPassed = act > from ? Math.max(this.knotsPassed, lo + 1) : Math.min(this.knotsPassed, lo);
@@ -7872,65 +7851,79 @@ LOGS = [
       .add(new T.Vector3(-I.size * 0.42, 0, I.size * 0.5));
   }
 
-  // Hovers above (now: stands on) the current island. During a hop: static through the wind-up
-  // (the figure stays put and turns to face the destination — see astroOrientFor), then a real
-  // ballistic arc across the gap once the flight starts.
+  // The astronaut stands on the main deck for the whole act.
   nebAstroPos(now) {
     if (!this.islands) return this.nebRest.clone();
-    if (this.nebHop) {
-      const H = this.nebHop, el = now - H.t0;
-      const a = this.nebIslandHover(H.from), b = this.nebIslandHover(H.to);
-      if (el < H.windup) return a.clone();
-      const ft = Math.min(1, (el - H.windup) / H.flight);
-      // Horizontal: linear in time — nothing accelerates a body sideways in freefall.
-      const pos = a.clone().lerp(b, ft);
-      // Vertical: a genuine v0*t - 0.5*g*t^2 arc, not an eased curve — added on top of the linear
-      // interpolation above so it still lands level with the destination even when the two decks
-      // sit at different heights. v0/g are solved from a target apex height so the arc peaks
-      // exactly at the flight's midpoint; g is kept low ("lunar") so the figure hangs visibly
-      // near the top instead of the old symmetric ease, which floated unnaturally at both ends.
-      const T = H.flight / 1000;
-      const apexH = 9 + a.distanceTo(b) * 0.08;
-      const g = 8 * apexH / (T * T), v0 = g * T / 2;
-      const tS = Math.min(T, (el - H.windup) / 1000);
-      pos.y += v0 * tS - 0.5 * g * tS * tS;
-      return pos;
-    }
-    return this.nebIslandHover(this.nebSub);
+    return this.nebIslandHover(0);
   }
 
-  // a gesture hops to the next island; only past the third does it leave the act
-  nebHopTo(next) {
-    // Direction from the current island to the target, horizontal only — astroOrientFor's act 5
-    // branch turns the figure to face this during the wind-up, before departure.
-    const T = window.THREE;
-    const dir = this.nebIslandHover(next).sub(this.nebIslandHover(this.nebSub)).setY(0);
-    if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1); else dir.normalize();
-    const WINDUP = 400, FLIGHT = 1200;
-    this.nebHop = { from: this.nebSub, to: next, t0: performance.now(), windup: WINDUP, flight: FLIGHT, dir };
-    this.locked = true; this.ready = false;
-    this.islands[next].arrT0 = 0;
-    // lock covers the wind-up AND the flight; recovery plays out afterward, unlocked
-    this.cpTimers.push(setTimeout(() => {
-      this.nebSub = next; this.nebHop = null;
-      this._nebLandT0 = performance.now();
-      this.locked = false; this.armRest();
-    }, WINDUP + FLIGHT));
+  // Which station is under a screen point, or -1. The target is the deck, its mast and its
+  // label stack, as a padded screen rectangle.
+  nebPick(x, y) {
+    if (!this.islands || x === undefined) return -1;
+    const T = window.THREE, v = this._npv || (this._npv = new T.Vector3());
+    const vw = this._vw || window.innerWidth, vh = this._vh || window.innerHeight;
+    const f = vh / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+    let hit = -1, best = 1e9;
+    for (let i = 0; i < 3; i++) {
+      const I = this.islands[i];
+      v.copy(I.grp.position).project(this.camera);
+      if (v.z >= 1) continue;
+      const d = this.camera.position.distanceTo(I.grp.position), px = f / Math.max(1, d);
+      const sx = (v.x * 0.5 + 0.5) * vw, sy = (-v.y * 0.5 + 0.5) * vh;
+      const ls = I._ls || 1;
+      const l = sx - (I.size * 1.1 + 2) * px, r = sx + Math.max(I.size * 1.1 + 2, (I._lx || 6) + 6 * ls) * px;
+      const t = sy - (I.clearY + (1.65 + I.names.length * 1.86 + 3.5) * ls) * px, b = sy + (I.size * 0.4 + 2) * px;
+      if (x < l || x > r || y < t || y > b) continue;
+      const dd = Math.hypot(x - sx, y - (sy + t) / 2);
+      if (dd < best) { best = dd; hit = i; }
+    }
+    return hit;
+  }
+
+  nebSetFocus(i) {
+    if (this.act !== 5 || this.nav || this.jumping || this.tr || this.locked || this.panelOpen || this._nebPend) return;
+    this.nebFocus = Math.max(0, Math.min(2, i));
+  }
+
+  // Leaving the act: the camera first eases back to the default framing, then the transition
+  // plays. Returns true while that is still owed, so the caller holds off.
+  nebLeave(dir) {
+    if (this.act !== 5 || !this.islands || this.reducedMotion) return false;
+    const V = this._nebV;
+    if ((this.nebFocus || 0) === 0 && (!V || (V.i === 0 && V.k >= 1))) return false;
+    this.nebFocus = 0; this._nebPend = dir;
+    return true;
+  }
+
+  // per frame, at rest in Skills: pointer hover, and the pending departure once the camera is home
+  nebTick(now) {
+    const V = this._nebV;
+    if (this._nebPend) {
+      this.nebHover = -1;
+      if (V && V.i === 0 && V.k >= 1) {
+        const dir = this._nebPend; this._nebPend = 0;
+        const k = this.trFor(dir, true);
+        if (k && this.trBegin(k, dir > 0 ? 0 : 1)) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = false; }
+      }
+      return;
+    }
+    const free = !this.panelOpen && !this.introActive && !this._touching && (this.hoverStamp === undefined || this.hoverStamp < 0);
+    this.nebHover = free ? this.nebPick(this.mx, this.my) : -1;
+    const cv = this.canvasRef && this.canvasRef.current;
+    if (cv) { const c = this.nebHover >= 0 ? 'pointer' : ''; if (this._nebCur !== c) { cv.style.cursor = c; this._nebCur = c; } }
   }
 
   advance(dir) {
     // mid-transition: play on (or back) from where the playhead is, at the auto-play rate
     if (this.tr) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = true; this.tr.lastIn = performance.now(); return; }
     if (this.locked) return;
+    if (this._nebPend || this.nebLeave(dir)) return;
     const kA = this.trFor(dir, true);
     if (kA) {
       if (this.reducedMotion) return this.trCross(this.act + (dir > 0 ? 1 : -1));
       if (this.trBegin(kA, dir > 0 ? 0 : 1)) { this.tr.auto = dir > 0 ? 1 : -1; this.tr.go = false; }
       return;
-    }
-    if (this.act === 5 && !this.nav && !this.jumping && !this.tr && this.islands) {
-      const next = this.nebSub + (dir > 0 ? 1 : -1);
-      if (next >= 0 && next <= 2) return this.nebHopTo(next);
     }
     const D = this.DURATIONS;
     const next = this.act + (dir > 0 ? 1 : -1);

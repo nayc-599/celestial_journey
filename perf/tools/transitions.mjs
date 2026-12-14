@@ -10,11 +10,9 @@ page.on('pageerror', e => errs.add(e.message + ' @ ' + ((e.stack || '').split('\
 const rest = async (ms = 500) => { await page.waitForTimeout(250); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 }); await page.waitForTimeout(ms); };
 const goAct = async a => {
   const cur = await page.evaluate(() => window.__cj.act);
-  const hops = async () => { for (const n of [1, 2]) { if (await page.evaluate(() => window.__cj.nebSub) < n) { await page.evaluate(n => window.__cj.nebHopTo(n), n); await rest(3500); } } };
-  if (cur === a) { if (a === 5) await hops(); return; }
+  if (cur === a) return;
   await page.evaluate(a => { const c = window.__cj; c.collected = c.collected.map(() => true); c.jumpTo(a); }, a);
   await rest(a === 5 ? 9000 : 5500);
-  if (a === 5) await hops();
 };
 if (mode === 'shots') {
   const k = +process.argv[3], out = process.argv[4], qs = (process.argv[5] || '0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1').split(',').map(Number);
