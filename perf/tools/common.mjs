@@ -25,7 +25,15 @@ export function serve(port = 0) {
 }
 
 // Deterministic Math.random so layouts repeat between runs of the same build.
-export const SEED_SCRIPT = `(() => { let s = 0x9e3779b9 >>> 0; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
+export const SEED_SCRIPT = `(() => {
+  const seed = s0 => { let s = s0 >>> 0; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  seed(0x9e3779b9);
+  // Rock shapes and textures are generated from Math.random right after the scene code first
+  // assigns "asteroids". Re-seeding at that exact point makes the rocks identical across builds,
+  // whatever ran earlier.
+  Object.defineProperty(Object.prototype, 'asteroids', { configurable: true, get() { return undefined; },
+    set(v) { seed(0x51ed270b); Object.defineProperty(this, 'asteroids', { value: v, writable: true, configurable: true, enumerable: true }); } });
+})();`;
 
 export async function open({ uncapped = false, width = 1440, height = 900, dpr = 2, query = 'debug=1&perf=1', seed = true, throttle = 0 } = {}) {
   const { srv, url } = await serve();
@@ -37,7 +45,7 @@ export async function open({ uncapped = false, width = 1440, height = 900, dpr =
   if (seed) await page.addInitScript(SEED_SCRIPT);
   const cdp = await page.context().newCDPSession(page);
   if (throttle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
-  await page.goto(`${url}/index.html?${query}`, { waitUntil: 'load' });
+  await page.goto(`${url}/index.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.waitForFunction(() => { const a = window.__cj; return a && a.scene && a.camera && !a.introActive && a.ready && !a.locked; }, null, { timeout: 180000, polling: 250 });
   await page.waitForTimeout(1500);
   const close = async () => { await browser.close(); srv.close(); };

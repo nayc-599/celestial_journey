@@ -38,11 +38,14 @@ await page.evaluate(() => {
       const cam = new T.PerspectiveCamera(40, 1440 / 900, 0.02, 2400);
       cam.position.fromArray(camPos); cam.lookAt(new T.Vector3().fromArray(camLook)); cam.updateMatrixWorld(true);
       const restore = [];
+      const keepAll = new Set(); (a.asteroidObjects ? a.asteroidObjects() : a.asteroids).forEach(m => { let o = m; while (o) { keepAll.add(o); o = o.parent; } });
       if (only) {
         const keep = new Set(); (a.asteroidObjects ? a.asteroidObjects() : a.asteroids).forEach(m => { let o = m; while (o) { keep.add(o); o = o.parent; } });
         a.scene.traverse(o => { if (o === a.scene || o.isLight || keep.has(o)) return; let p = o.parent, under = false; while (p) { if ((a.asteroidObjects ? a.asteroidObjects() : a.asteroids).includes(p)) under = true; p = p.parent; } if (under) return; restore.push([o, o.visible]); o.visible = false; });
       }
+      const forced = []; keepAll.forEach(o => { if (!o.visible) { forced.push(o); o.visible = true; } });
       a.renderer.render(a.scene, cam);
+      forced.forEach(o => { o.visible = false; });
       const url = a.renderer.domElement.toDataURL('image/png');
       restore.forEach(([o, v]) => { o.visible = v; });
       return url;

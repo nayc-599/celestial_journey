@@ -1,0 +1,11 @@
+import { chromium } from 'playwright-core';
+import { serve } from './common.mjs';
+const { srv, url } = await serve();
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+const seen = new Set();
+p.on('pageerror', e => { const k = e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'); if (!seen.has(e.message)) { seen.add(e.message); console.log('[pageerror]', k); } });
+p.on('console', m => { if (m.type() === 'error' && !seen.has(m.text())) { seen.add(m.text()); console.log('[console.error]', m.text().slice(0, 400)); } });
+await p.goto(url + '/index.html?debug=1&perf=1'); await p.waitForTimeout(+process.argv[2] || 9000);
+console.log(await p.evaluate(() => { const a = window.__cj; return a ? JSON.stringify({ intro: a.introActive, ready: a.ready, locked: a.locked, act: a.act, scene: !!a.scene }) : 'no app'; }));
+await b.close(); srv.close();

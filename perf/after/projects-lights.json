@@ -1,0 +1,182 @@
+{
+ "reference": [
+  {
+   "type": "AmbientLight",
+   "visible": true,
+   "intensity": 0.96,
+   "color": 2762560,
+   "pos": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "DirectionalLight",
+   "visible": true,
+   "intensity": 0.55,
+   "color": 14673663,
+   "pos": [
+    -6,
+    8,
+    10
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 1.375,
+   "color": 16757575,
+   "pos": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 1.588,
+   "color": 10466559,
+   "pos": [
+    123.996,
+    9.506,
+    -51
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": false,
+   "intensity": 0,
+   "color": 16769184,
+   "pos": [
+    48,
+    9.8,
+    -47
+   ]
+  },
+  {
+   "type": "DirectionalLight",
+   "visible": true,
+   "intensity": 1.8,
+   "color": 16757575,
+   "pos": [
+    -24.933,
+    -19.266,
+    14.263
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 0.45,
+   "color": 14673663,
+   "pos": [
+    -1.933,
+    -14.466,
+    16.263
+   ]
+  },
+  {
+   "type": "HemisphereLight",
+   "visible": true,
+   "intensity": 0.42,
+   "color": 3159615,
+   "pos": [
+    0,
+    -13.22,
+    0
+   ]
+  }
+ ],
+ "now": [
+  {
+   "type": "AmbientLight",
+   "visible": true,
+   "intensity": 0.96,
+   "color": 2762560,
+   "pos": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "DirectionalLight",
+   "visible": true,
+   "intensity": 0.55,
+   "color": 14673663,
+   "pos": [
+    -6,
+    8,
+    10
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 0,
+   "color": 16769184,
+   "pos": [
+    48,
+    9.8,
+    -47
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 1.588,
+   "color": 10466559,
+   "pos": [
+    123.996,
+    9.507,
+    -51
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 0,
+   "color": 14673663,
+   "pos": [
+    121.996,
+    6.857,
+    -54.45
+   ]
+  },
+  {
+   "type": "DirectionalLight",
+   "visible": true,
+   "intensity": 0,
+   "color": 16757575,
+   "pos": [
+    -24.933,
+    -19.402,
+    14.263
+   ]
+  },
+  {
+   "type": "PointLight",
+   "visible": true,
+   "intensity": 0,
+   "color": 14673663,
+   "pos": [
+    -1.933,
+    -14.602,
+    16.263
+   ]
+  },
+  {
+   "type": "HemisphereLight",
+   "visible": true,
+   "intensity": 0,
+   "color": 3159615,
+   "pos": [
+    0,
+    -13.355,
+    0
+   ]
+  }
+ ]
+}

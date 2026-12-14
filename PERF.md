@@ -85,7 +85,7 @@ At rest the frame callback takes 2.2 ms, the GPU process 0.7 ms. Only 0.3 ms of 
 
 The transition into Experience is light on script (0.5 ms per frame). Its dropped frames come from shader compilation (`getProgramInfoLog`, 23 ms in total) on first sight of the timeline materials.
 
-A per-frame `texImage2D` call also shows up at rest, which means at least one canvas texture is being re-uploaded every frame. Phase 2 tracks it down.
+A `texImage2D` call also shows up in the rest trace. Phase 2 checked this: nothing in the frame loop marks a texture for update, so it was a first-use upload of a label texture that happened to land inside the traced window, not a per-frame re-upload.
 
 ## Asteroids: a finding before any change
 
@@ -122,3 +122,47 @@ What was done, in order (`perf/tools/optimize-astronaut.mjs` rebuilds it from `a
 **Skeleton check.** `perf/tools/rig.mjs` dumps every bone and applies each act's pose through `__poseDebug` at a fixed time. Before vs after: 90 bones, identical parent chain, identical slot mapping, identical bone rotations in all seven acts (difference ≤ 1e-5), identical `__poseDebug` output, and the same normalisation scale (1.06262) and recentre offset.
 
 **Visual check.** `perf/astronaut/sbs-*.png` are before/after pairs of the helmet and visor, both gloves, torso seams, knee seams and the full body. Silhouettes, cuffs, seams and the visor match. The one visible change is that the fine fabric weave is softer, which comes from the 1024 texture cap.
+
+## Phase 2: rendering performance
+
+Same machine and method as the baseline (`perf/data/p2-*.json`). This Mac is far faster than the target laptop, so the numbers show the direction and the removal of stalls, not a guarantee of 60 fps on integrated graphics. That still needs a run on the real hardware.
+
+| Act | Draw calls before → after | True frame cost (uncapped avg ms) before → after |
+|---|---|---|
+| ORIGIN | 22 → 19 | 1.24 → 1.17 |
+| OBSERVER | 95 → 91 | 1.71 → 1.35 |
+| CLUSTER | 35 → 32 | 1.31 → 1.28 |
+| TRAIL | 18 → 15 | 1.29 → 0.64 |
+| SIGNALS | 225 → 195 | 1.56 → 1.47 |
+| WAYSTATION | 264 → 188 | 1.68 → 1.53 |
+| RINGED WORLD | 156 → 124 | 1.52 → 1.45 |
+
+Signals now also draws the 150-rock asteroid field, which the baseline never showed (see the finding above), and is still cheaper than before.
+
+| Transition | Worst frame, capped (ms) | Worst frame, 4× CPU throttle (ms) | Worst frame, uncapped (ms) |
+|---|---|---|---|
+| ORIGIN → OBSERVER | 22.1 → **19.5** | 23.2 → **21.1** | 376.9 → **5.3** |
+| OBSERVER → CLUSTER | 19.9 → **19.7** | 19.2 → **18.6** | 194.5 → **5.0** |
+| CLUSTER → TRAIL | 36.6 → **20.1** | 32.3 → **19.5** | 393.3 → **11.7** |
+| TRAIL → SIGNALS | 205.6 → **20.2** | 933.9 → **22.7** | 310.8 → **6.3** |
+| SIGNALS → WAYSTATION | 48.0 → **20.1** | 50.0 → **23.0** | 182.8 → **6.6** |
+| WAYSTATION → RINGED WORLD | 21.5 → **19.8** | 17.9 → **17.8** | 3.2 → **3.2** |
+
+No transition has a frame over 33 ms in any of the three runs.
+
+What changed:
+
+- **Act isolation.** Seven `THREE.Group`s, one per act. Only the current act is visible and updated, plus the act being left during a transition. Everything is gated on the act index (`liveActs()`); hidden acts skip their update code, their props and their DOM overlays.
+- **Renderer.** Pixel ratio capped at 1.5, shadows off, `high-performance` GPU preference. Adaptive quality steps 1.5 → 1.25 → 1.0 → 0.85 after 2 s above 20 ms and back up after 5 s of headroom, never during a transition, with a floor of 1.0 in Experience and Projects. Tone mapping and colour encoding untouched.
+- **Asteroids.** One `InstancedMesh` per rock type, reusing the existing geometry and a clone of the existing material (per-instance tint and fade). 150 draws became one per rock type. The culling bug that hid the field is gone, so it now shows in Projects.
+- **Stars.** Four `Points` layers merged into one draw.
+- **Static parts merged.** The station's hull parts and each platform's deck, truss, rails and modules are merged per material with `BufferGeometryUtils.mergeBufferGeometries` (`vendor/BufferGeometryUtils.js`, r128). Animated parts (lights, beacons, sprites) stay separate. Merged meshes, the star field and the rock meshes have `matrixAutoUpdate = false`.
+- **Lights.** The origin and cluster point lights are one light that changes place. The planetoid's lights are dimmed to zero instead of hidden, so the light count never changes and nothing recompiles mid-flight. The count is still above three; folding the planetoid's lights into the key light is part of the Phase 3 planetoid rebuild, where its look changes anyway.
+- **Stalls removed.** The 1024 planet textures are generated in idle slices while the visitor rests in Experience (this was the 205 ms frame). Each act's materials are drawn once into a single scissored pixel ahead of time, one per frame, so pipelines, buffers and textures exist before the act is first shown. Synchronous shader error checks are off outside `?debug=1`.
+- **Hot loop.** `tick()` takes its temporary vectors from a per-frame scratch pool instead of allocating. Layout reads (`getBoundingClientRect`, `offsetWidth`) are cached and refreshed on resize and when fonts load. Labels, reticles, notes and the cursor label move with `translate3d` and `will-change`. The label solver and leader lines are recomputed only when something moved on screen; leader lines stay visible.
+- **Hover.** The site has no raycaster; hover is a screen-space distance test against four to seven points, so there was nothing to throttle.
+- **Idle.** The loop stops while the tab is hidden and runs at half rate in the locked Experience shot until there is input or idle motion.
+
+**Asteroid check.** `node perf/tools/asteroids.mjs compare perf/after` against the 18 Phase 0 shots: mean difference ≤ 0.017 of 255 per pixel, at most 0.0003% of pixels differ by more than 8. The reference shots were re-captured from the Phase 0 code with a fixed random seed, because rock shapes are random per page load and the first set could not be reproduced.
+
+**Left for later phases.** The guide cables in Skills are rebuilt every frame, and the Observer constellation is about 70 separate line draws. Phase 6 and Phase 9 remove or rebuild both.
