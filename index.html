@@ -281,7 +281,6 @@ a:hover { color:#ffd39b; }
   <div id="coordRef" class="cj-chrome" style="position:fixed; z-index:3; right:32px; top:50px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.22em; color:rgba(255,179,71,0.62); opacity:0; transition:opacity 0.8s ease;">37.91°S 145.13°E · CLAYTON</div>
   <div id="clockRef" class="cj-chrome" style="position:fixed; z-index:3; right:32px; top:30px; pointer-events:none; font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.22em; color:#ffb347;"></div>
 
-  <div id="audioRef" class="cj-chrome" style="position:fixed; z-index:6; left:32px; bottom:30px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .5s ease, color .25s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.42); white-space:nowrap;">AUDIO ON</div>
 
   <div id="cursorRef" style="position:fixed; z-index:9; left:0; top:0; opacity:0; pointer-events:none; transition:opacity .22s ease; padding:4px 8px; background:rgba(8,9,14,0.62); font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.24em; color:#ffb347; white-space:nowrap;"></div>
 
@@ -350,7 +349,6 @@ class Component {
   dotsRef = { current: null };
   railRef = { current: null };
   tipRef = { current: null };
-  audioRef = { current: null };
   cursorRef = { current: null };
   orbitHintRef = { current: null };
   crossRef = { current: null };
@@ -537,7 +535,6 @@ class Component {
     this.railRef = byId('railRef'); this.tipRef = byId('tipRef'); this.flyRef = byId('flyRef');
     this.cursorRef = byId('cursorRef'); this.hintRef = byId('hintRef');
     this.orbitHintRef = byId('orbitHintRef'); this.crossRef = byId('crossRef'); this.resetRef = byId('resetRef');
-    this.audioRef = byId('audioRef');
     this.dimRef = byId('dimRef'); this.panelRef = byId('panelRef'); this.reticleRef = byId('reticleRef');
     this.hubHintRef = byId('hubHintRef'); this.trailHintRef = byId('trailHintRef');
     this.cardRef = byId('cardRef'); this.cardTitleRef = byId('cardTitleRef'); this.cardSubRef = byId('cardSubRef');
@@ -548,11 +545,10 @@ class Component {
 
     document.getElementById('skipIntroBtn').addEventListener('click', () => { if (this.introActive) this.endIntro(); });
     this.nextRef.current.addEventListener('click', () => { if (this.tr) return this.advance(1); if (this.locked || this.introActive) return; if (this.act === this.LAST) this.goTo(0, 0, 1200); else this.advance(1); });
-    this.audioRef.current.addEventListener('click', () => this.toggleAudio());
     this.resetRef.current.addEventListener('click', () => this.resetOrbit());
     document.getElementById('copyEmailBtn').addEventListener('click', () => {
       const btn = document.getElementById('copyEmailBtn');
-      const done = () => { btn.textContent = 'COPIED'; setTimeout(() => { btn.textContent = 'COPY EMAIL'; }, 1800); };
+      const done = () => { this.lifeBeat('salute', 150); btn.textContent = 'COPIED'; setTimeout(() => { btn.textContent = 'COPY EMAIL'; }, 1800); };
       if (navigator.clipboard) navigator.clipboard.writeText(this.EMAIL).then(done).catch(done); else done();
     });
   }
@@ -650,22 +646,6 @@ class Component {
     window.addEventListener('touchstart', this.onDown, { passive: true });
     window.addEventListener('touchmove', this.onMove, { passive: true });
     window.addEventListener('touchend', this.onUp, { passive: true });
-
-    this.audioOff = false;
-    try { this.audioOff = sessionStorage.getItem('cj-audio') === 'off'; } catch (e) {}
-    this.firstGesture = () => {
-      if (this.audioStarted) return;
-      if (!this.audioOff) this.startAudio();
-      else if (this.audioRef.current) {
-        this.audioStarted = true;
-        this.audioRef.current.textContent = 'AUDIO OFF';
-        this.audioRef.current.style.opacity = '1';
-        this.audioRef.current.style.pointerEvents = 'auto';
-        this.audioRef.current.style.color = 'rgba(242,241,238,0.28)';
-      }
-    };
-    ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(ev =>
-      window.addEventListener(ev, this.firstGesture, { once: true, passive: true }));
 
     // The one wheel listener. It only normalises the delta, adds it to a running total and
     // cancels the page scroll; the frame loop (wheelTick) decides what that total means. No
@@ -806,10 +786,6 @@ class Component {
     if (mqR && mqR.addEventListener) mqR.addEventListener('change', e => { this.reducedMotion = e.matches; });
     this.onVis = () => {
       this.hidden = document.hidden;
-      if (this.actx) {
-        if (document.hidden) this.actx.suspend();
-        else if (!this.audioOff && this.audioStarted) this.actx.resume();
-      }
       if (document.hidden) { if (this.nav) this.finishNav(); return; }
       if (this.renderer) { cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.tick); }
       this.pumpJobs();           // carry on with any background job the hidden tab paused
@@ -888,8 +864,6 @@ class Component {
     clearInterval(this._introPoll);
     cancelAnimationFrame(this.jumpRaf);
     clearTimeout(this._scrKick); this.jobs = [];
-    if (this.aSrc) { try { this.aSrc.stop(); } catch (e) {} }
-    if (this.actx) { try { this.actx.close(); } catch (e) {} }
     cancelAnimationFrame(this.navRaf);
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('wheel', this.onWheel);
@@ -1151,149 +1125,6 @@ class Component {
     }));
     s.scale.setScalar(size);
     return s;
-  }
-
-  // ── Audio ───────────────────────────────────────────────────────────────────────────────
-  // Reinstated: these three were collateral damage of the nebula-removal line splice, which
-  // deleted everything between the gasTex comment and glowTex — the audio block happened to sit
-  // in that range. Every call site and all state (audioRef, audioOff, audioStarted, aSrc, aGain,
-  // actx, the cj-audio session key, firstGesture, the visibilitychange suspend/resume and the
-  // unmount teardown) survived and expects them.
-  //
-  // Low, sparse, atmospheric — synthesised offline into a short buffer and looped, so there is
-  // no asset to ship or stream.
-  async startAudio() {
-    if (this.audioStarted) return;
-    this.audioStarted = true;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    try {
-      const ctx = new AC();
-      this.actx = ctx;
-      const LEN = 24, sr = ctx.sampleRate;
-      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const off = new OAC(2, sr * LEN, sr);
-      const bus = off.createGain(); bus.gain.value = 0.5; bus.connect(off.destination);
-      // a slow drifting drone: a few detuned low partials, no rhythm, no melodic movement
-      [55, 82.5, 110, 164.8].forEach((hz, i) => {
-        const o = off.createOscillator(), g = off.createGain(), lp = off.createBiquadFilter();
-        o.type = i > 1 ? 'sine' : 'triangle';
-        o.frequency.value = hz * (1 + (i % 2 ? 0.004 : -0.003));
-        lp.type = 'lowpass'; lp.frequency.value = 320 + i * 90;
-        g.gain.value = 0.0001;
-        // each partial breathes on its own slow cycle so the bed never repeats audibly
-        for (let t = 0; t <= LEN; t += 0.5) {
-          const v = 0.055 / (i + 1) * (0.45 + 0.55 * Math.sin(t * (0.16 + i * 0.043) + i * 1.7));
-          g.gain.linearRampToValueAtTime(Math.max(0.0001, v), t);
-        }
-        o.connect(lp); lp.connect(g); g.connect(bus);
-        o.start(0); o.stop(LEN);
-      });
-      // faint filtered noise for air
-      const nb = off.createBuffer(1, sr * LEN, sr), nd = nb.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < nd.length; i++) { last = (last * 0.994) + (Math.random() * 2 - 1) * 0.006; nd[i] = last; }
-      const ns = off.createBufferSource(); ns.buffer = nb;
-      const nf = off.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 480; nf.Q.value = 0.7;
-      const ng2 = off.createGain(); ng2.gain.value = 0.5;
-      ns.connect(nf); nf.connect(ng2); ng2.connect(bus); ns.start(0);
-
-      const buf = await off.startRendering();
-      const src = ctx.createBufferSource();
-      src.buffer = buf; src.loop = true;
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      // heard through a helmet in first person: a low-pass that is wide open the rest of the time
-      const helm = ctx.createBiquadFilter(); helm.type = 'lowpass'; helm.frequency.value = 18000; helm.Q.value = 0.5;
-      src.connect(helm); helm.connect(gain); gain.connect(ctx.destination);
-      src.start(0);
-      this.aSrc = src; this.aGain = gain; this.aHelm = helm;
-      this.suitAudioInit(ctx, gain);
-      // Fire-and-forget: without real user activation resume() can stay PENDING indefinitely
-      // (not reject), which would stall this async function before it reveals the control.
-      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
-      if (this.audioRef.current) {
-        this.audioRef.current.style.opacity = '1';
-        this.audioRef.current.style.pointerEvents = 'auto';
-      }
-      this.applyVolume(2);          // 2s fade in
-    } catch (e) { /* audio is optional; the journey runs without it */ }
-  }
-
-  // Sound from inside the suit: slow breathing and a soft heartbeat. Both are synthesised here
-  // with the rest of the audio (there is nothing to fetch) and go through the same master gain,
-  // so the audio toggle and the panel ducking cover them too.
-  suitAudioInit(ctx, master) {
-    const sr = ctx.sampleRate;
-    // one 5 s breath (12 a minute): in, a short hold, a longer out, a rest
-    const BL = 5, bb = ctx.createBuffer(1, sr * BL, sr), bd = bb.getChannelData(0);
-    let lp = 0, lp2 = 0;
-    for (let i = 0; i < bd.length; i++) {
-      const t = i / sr;
-      const inn = t < 1.7 ? Math.pow(Math.sin(Math.PI * t / 1.7), 1.5) : 0;
-      const out = t > 2.1 && t < 4.4 ? Math.pow(Math.sin(Math.PI * (t - 2.1) / 2.3), 1.2) : 0;
-      const n = Math.random() * 2 - 1, k = inn > 0 ? 0.16 : 0.085;       // the in-breath is the brighter of the two
-      lp += (n - lp) * k; lp2 += (lp - lp2) * 0.3;
-      bd[i] = lp2 * (inn * 0.8 + out);
-    }
-    const bs = ctx.createBufferSource(); bs.buffer = bb; bs.loop = true;
-    const bg = ctx.createGain(); bg.gain.value = 0;
-    bs.connect(bg); bg.connect(master); bs.start(0);
-    // one heartbeat thump: a low sine that drops in pitch and dies away in about 130 ms
-    const TL = 0.16, tb = ctx.createBuffer(1, Math.ceil(sr * TL), sr), td = tb.getChannelData(0);
-    let ph = 0;
-    for (let i = 0; i < td.length; i++) { const t = i / sr; ph += 2 * Math.PI * (38 + 34 * Math.exp(-t * 30)) / sr; td[i] = Math.sin(ph) * Math.exp(-t * 26) * Math.min(1, t * 400); }
-    const hg = ctx.createGain(); hg.gain.value = 0; hg.connect(master);
-    this.suit = { breath: bg, heart: hg, thump: tb, ph: 0, lvl: -1, hlvl: -1, cut: -1 };
-  }
-
-  // per frame, only once audio exists: levels follow the journey, thumps follow the chest light
-  suitAudioTick(time) {
-    const S = this.suit, ctx = this.actx;
-    if (!S || !ctx || ctx.state !== 'running') return;
-    const fp = this.tr ? (this._fpW || 0) : 0, t = ctx.currentTime;
-    // breathing from About Me onward, closer in first person
-    const lvl = this.act >= 1 && !this.introActive ? 0.14 + 0.3 * fp : 0;
-    if (Math.abs(lvl - S.lvl) > 0.02) { S.lvl = lvl; S.breath.gain.setTargetAtTime(lvl, t, 0.4); }
-    // the heartbeat is the chest light's: silent until it is lit
-    const hl = this.chest && this.chest.on > 0.5 ? 0.22 + 0.3 * fp : 0;
-    if (Math.abs(hl - S.hlvl) > 0.02) { S.hlvl = hl; S.heart.gain.setTargetAtTime(hl, t, 0.3); }
-    const cut = fp > 0.004 ? 18000 * Math.pow(520 / 18000, fp) : 18000;
-    if (Math.abs(cut - S.cut) > 1) { S.cut = cut; this.aHelm.frequency.setTargetAtTime(cut, t, 0.05); }
-    if (hl <= 0) { S.ph = (time * this.bpm() / 60) % 1; return; }
-    const ph = (time * this.bpm() / 60) % 1, was = S.ph; S.ph = ph;
-    const hit = c => (was < c && ph >= c) || (ph < was && (was < c || ph >= c));
-    const a = hit(0.12) ? 1 : (hit(0.34) ? 0.55 : 0);
-    if (a) {
-      const s = ctx.createBufferSource(), g = ctx.createGain();
-      s.buffer = S.thump; g.gain.value = a; s.playbackRate.value = a < 1 ? 1.18 : 1;
-      s.connect(g); g.connect(S.heart); s.start();
-    }
-  }
-
-  // conservative overall level, ducked to 40% while a dossier or log panel is open
-  applyVolume(fade) {
-    if (!this.aGain || !this.actx) return;
-    const target = this.audioOff ? 0 : (this.panelOpen ? 0.4 : 1) * 0.22;
-    const g = this.aGain.gain;
-    g.cancelScheduledValues(this.actx.currentTime);
-    g.setValueAtTime(g.value, this.actx.currentTime);
-    g.linearRampToValueAtTime(target, this.actx.currentTime + (fade || 0.4));
-  }
-
-  toggleAudio() {
-    this.audioOff = !this.audioOff;
-    try { sessionStorage.setItem('cj-audio', this.audioOff ? 'off' : 'on'); } catch (e) {}
-    if (this.audioRef.current) {
-      this.audioRef.current.textContent = this.audioOff ? 'AUDIO OFF' : 'AUDIO ON';
-      this.audioRef.current.style.color = this.audioOff ? 'rgba(242,241,238,0.28)' : 'rgba(242,241,238,0.42)';
-    }
-    if (this.audioOff) this.applyVolume(0.5);
-    else {
-      if (!this.audioStarted) { this.startAudio(); return; }
-      if (this.actx && this.actx.state === 'suspended') this.actx.resume();
-      this.applyVolume(0.8);
-    }
   }
 
   glowTex(inner) {
@@ -3857,7 +3688,7 @@ class Component {
     const q = k => el.querySelector('[data-k="' + k + '"]');
     const Y = this._sync = { el: el, state: 'idle', shown: false, title: q('title'), dot: q('dot'), stop: q('stop'), note: q('note'), live: q('live'),
       inset: q('inset'), bpmEl: q('bpm'), wave: q('wave'), poseT: 0, ts: [], gs: [], lastEst: 0, lastVT: -1, lastDet: 0, cand: 0, wavePts: null };
-    const go = e => { e.stopPropagation(); if (Y.state === 'idle') this.syncStart(); else if (Y.state === 'on') this.syncStop(); };
+    const go = e => { e.stopPropagation(); if (Y.state === 'idle') { this.syncStart(); this.lifeBeat('thumb', 300); } else if (Y.state === 'on') this.syncStop(); };
     el.addEventListener('click', go);
     el.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
     this._syncVis = () => { if (document.hidden && this._sync && this._sync.state !== 'idle') this.syncStop(); };
@@ -4198,7 +4029,7 @@ class Component {
       const li = this.nebHover > 0 ? this.nebHover : (this.nebFocus || 0);
       if (li > 0) return this.islands[li].grp.position;
     }
-    if (this.cur && this.cur.look) return this.cur.pt;            // at rest the head follows the cursor
+    if (this.cur && this.cur.look && this.life && this.life.notice) return this.cur.pt;      // Phase 45: once it has noticed the cursor (200 px, 1 s), it looks at it
     if (this.act === 1 || this.act === 6) return this.camera.position;
     // just arrived: hold the visitor's eye for a few seconds, then look where it is going
     if (this.act >= 2 && now - (this._arrT || 0) < 3500) return this.camera.position;
@@ -4213,6 +4044,9 @@ class Component {
   // transition starting, fades whatever is playing out over 0.8 s.
   LIFE_ACTS = { 1: 1, 2: 1, 3: 1, 4: 1, 6: 1 };
   LIFE_POSE = {
+    // Phase 45: the stretch (both arms up and out, back arched, legs long)
+    stretch: { upperArmL: { x: 0, y: -0.10, z: 0.95 }, foreArmL: { x: 0, y: -0.12, z: 0 }, upperArmR: { x: 0, y: 0.10, z: 0.95 }, foreArmR: { x: 0, y: 0.12, z: 0 },
+      spine: { x: -0.16, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 }, head: { x: -0.14, y: 0, z: 0 }, thighL: { x: 0, y: 0, z: -0.10 }, shinL: { x: 0, y: 0, z: -0.04 }, thighR: { x: 0, y: 0, z: -0.06 }, shinR: { x: 0, y: 0, z: -0.06 } },
     tumble: { spine: { x: 0.14, y: 0, z: 0 }, thighL: { x: -0.06, y: 0, z: 0.55 }, shinL: { x: 0, y: 0, z: -0.75 }, thighR: { x: 0.08, y: 0, z: 0.36 }, shinR: { x: 0, y: 0, z: -0.52 },
       upperArmL: { x: -0.1, y: -0.35, z: -0.62 }, foreArmL: { x: 0, y: -0.55, z: 0 }, upperArmR: { x: 0.1, y: 0.28, z: -0.74 }, foreArmR: { x: 0, y: 0.7, z: 0 } },
     shrug: { upperArmL: { x: 0.3, y: -0.2, z: -0.98 }, foreArmL: { x: 0, y: -1.3, z: 0 }, handL: { x: 0, y: 0, z: 0.3 }, upperArmR: { x: -0.3, y: 0.2, z: -0.98 }, foreArmR: { x: 0, y: 1.3, z: 0 }, handR: { x: 0, y: 0, z: 0.3 },
@@ -4224,10 +4058,46 @@ class Component {
       armW: 0, armSide: 'L', armT: new T.Vector3(), curl: 0, poseN: '', poseW: 0, swing: 0, swingT: 0, set: null, arrSeen: this._arrT, q: new T.Quaternion(), v: new T.Vector3(), v2: new T.Vector3(), v3: new T.Vector3() };
     L.light = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex(1), color: 0xffe2b0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
     L.light.visible = false; L.light.layers.enable(1); this.scene.add(L.light);
-    window.addEventListener('pointerdown', () => this.lifeCancel(), { passive: true });
+    window.addEventListener('pointerdown', e => { this.lifeCancel(); this.lifeReact(e); }, { passive: true });
+    L.nextPlay = performance.now() + 45000 + Math.random() * 30000; L.nT = 0; L.notice = false; L.noticeB = 0; L.thumb = 0; L.nod = 0; L.knee = 0; L.face = '';
     return L;
   }
-  lifeCancel() { const c = this.life && this.life.cur; if (c && !c.cancel) c.cancel = performance.now(); }
+  lifeCancel() { const c = this.life && this.life.cur; if (c && !c.cancel && !c.direct) c.cancel = performance.now(); }
+  // ── Phase 45: personality ──
+  // Beats asked for by something the visitor did (a click, the camera card, the email) or by an
+  // arrival. They are `direct`: a hover or an open panel does not stop them, only travel does.
+  LIFE_DIRECT = { present: 3.4, thumb: 2.4, nod: 0.75, bounce: 0.9, salute: 2.2 };
+  LOOK_ONLY = { 0: 1, 5: 1 };                 // Origin and Skills: it only ever peers at things there
+  lifeBase() { return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.reducedMotion && !this._crossing && !this._boneToolFreeze && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01); }
+  lifeBeat(name, delay) {
+    if (this.reducedMotion || !this.rig) return;
+    const L = this.life || this.lifeInit(), c = L.cur;
+    if (c && c.direct && !c.cancel && (name === 'nod' || name === 'bounce')) return;      // one reaction at a time
+    L.queue = { name: name, at: performance.now() + (delay || 0) };
+  }
+  // a click on anything in the act (not on the page's own chrome)
+  lifeReact(e) {
+    if (!this.lifeBase() || this.locked) return;
+    const t = e && e.target; if (t && t.closest && t.closest('.cj-chrome, #nextRef, #railRef, #skipIntroBtn')) return;
+    this.lifeBeat(Math.random() < 0.5 ? 'nod' : 'bounce', 60);
+  }
+  // world axes of the figure and its right shoulder, for placing a hand
+  lifeFrame() {
+    const T = window.THREE, R = this.rig, K = this._lf || (this._lf = { q: new T.Quaternion(), up: new T.Vector3(), fr: new T.Vector3(), rt: new T.Vector3(), sR: new T.Vector3(), sL: new T.Vector3(), hd: new T.Vector3(), L: 1 });
+    this.astro.updateMatrixWorld(true); this.astroTumble.getWorldQuaternion(K.q);
+    K.up.set(0, 1, 0).applyQuaternion(K.q); K.fr.set(0, 0, this._astroFrontSign || 1).applyQuaternion(K.q);
+    R.upperArmL.getWorldPosition(K.sL); R.upperArmR.getWorldPosition(K.sR); R.head.getWorldPosition(K.hd);
+    K.rt.copy(K.sR).sub(K.sL).normalize();
+    if (!this._armLen) { const a = R.foreArmL.getWorldPosition(new T.Vector3()), b = R.handL.getWorldPosition(new T.Vector3()); this._armLen = (K.sL.distanceTo(a) + a.distanceTo(b)) / (this.astro.scale.x || 1); }
+    K.L = this._armLen * (this.astro.scale.x || 1);
+    return K;
+  }
+  // the wave: right hand up beside the helmet, side to side three and a half times in 2 s
+  waveAt(t, out) {
+    const K = this.lifeFrame(), sm = this.smooth.bind(this), w = sm(t, 0, 0.35) * (1 - sm(t, 1.75, 2.1));
+    out.copy(K.sR).addScaledVector(K.up, 0.66 * K.L).addScaledVector(K.rt, (0.30 + 0.21 * Math.sin(2 * Math.PI * 1.75 * (t - 0.2)) * sm(t, 0.2, 0.45)) * K.L).addScaledVector(K.fr, 0.30 * K.L);
+    return w;
+  }
   lifeOk() {
     return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.panelOpen && !this.reducedMotion && !this._crossing && !this._boneToolFreeze &&
       !!this.LIFE_ACTS[this.act] && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01);
@@ -4255,6 +4125,8 @@ class Component {
   lifeThings() {
     const T = window.THREE, out = [], a = this.act, A = this.astro.position, C = this.camera;
     const R = new T.Vector3(1, 0, 0).applyQuaternion(C.quaternion), F = new T.Vector3(0, 0, -1).applyQuaternion(C.quaternion);
+    if (a === 0 && this.groundBody) out.push(this.groundBody.getWorldPosition(new T.Vector3()));
+    if (a === 5 && this.islands) { const i = 1 + Math.floor(Math.random() * (this.islands.length - 1)); if (this.islands[i]) out.push(this.islands[i].grp.position.clone()); }
     if (a === 1 && this.groundBody) out.push(this.groundBody.getWorldPosition(new T.Vector3()));
     if (a === 2) { out.push(this.clusterCenter.clone()); if (this.eduStars) out.push(this.eduStars[1 + Math.floor(Math.random() * 3)].getWorldPosition(new T.Vector3())); }
     if (a === 3 && this.cometCurve) out.push(this.cometCurve.getPointAt(0.15 + 0.5 * Math.random()));
@@ -4279,6 +4151,13 @@ class Component {
       c.dir = R.clone().multiplyScalar(ndc.x < 0 ? 1 : -1);
       const v = new T.Vector3();
       c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
+    } else if (name === 'present') {
+      // which side the About text is on, from where its block sits on screen
+      let tx = 0; for (const o of this.overlays) { if (o.act !== 1 || !(o.op > 0.15)) continue; const b = o.el.getBoundingClientRect(); if (b.width) { tx = b.left + b.width / 2; break; } }
+      const ax = (A.clone().project(C).x * 0.5 + 0.5) * window.innerWidth, sg = tx && tx > ax ? 1 : -1;
+      c.dir = R.clone().multiplyScalar(sg); c.P = A.clone().addScaledVector(R, sg * 5 * sc); c.P.y += 0.6 * sc;
+      const v = new T.Vector3();
+      c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
     } else if (name === 'look') {
       const th = this.lifeThings(); c.P1 = th[0]; c.P2 = th[th.length > 1 ? 1 + Math.floor(Math.random() * (th.length - 1)) : 0];
     }
@@ -4292,8 +4171,19 @@ class Component {
   }
   lifeUpdate(dt, now, time) {
     const L = this.life || this.lifeInit(), A = this.astro, sc = A.scale.x || 1, s = this.ss5.bind(this), sm = this.smooth.bind(this), fs = this._astroFrontSign || 1;
-    L.pos.set(0, 0, 0); L.rx = L.ry = L.rz = 0; L.look = false; L.armW = 0; L.curl = 0; L.poseW = 0; L.swing = 0;
-    const ok = this.lifeOk();
+    L.pos.set(0, 0, 0); L.rx = L.ry = L.rz = 0; L.look = false; L.armW = 0; L.curl = 0; L.poseW = 0; L.swing = 0; L.thumb = 0; L.nod = 0; L.knee = 0; L.face = ''; L.armPole = null;
+    const look0 = !!this.LOOK_ONLY[this.act], ok = this.lifeOk() || (look0 && this.lifeBase() && !this.panelOpen), base = this.lifeBase();
+    { // Phase 45, it notices you: the cursor resting within about 200 px of it for a second
+      const C = this.cur, rest = !this.tr && !this.nav && !this.jumping && !this.introActive && !!this.rig && !!C && C.on && C.look;
+      let near = false;
+      if (rest) { const v = L.v3.copy(A.position); v.y += 0.45 * sc; v.project(this.camera); const dx = (v.x * 0.5 + 0.5) * window.innerWidth - C.x, dy = (0.5 - v.y * 0.5) * window.innerHeight - C.y; near = dx * dx + dy * dy < (L.notice ? 240 * 240 : 200 * 200); }
+      L.nT = near ? L.nT + dt : 0; L.notice = near && L.nT >= 1;
+      // the head first, the body about half a second after it (never the body with reduced motion)
+      const wantB = L.notice && L.nT >= 1.5 && base && !L.cur ? 1 : 0;
+      L.noticeB += (wantB - L.noticeB) * Math.min(1, dt * 2.2);
+      if (L.noticeB > 0.002 && rest) L.ry += this.lifeYaw(C.pt, 0.5) * L.noticeB;
+      if (L.notice) L.face = 'eyes';
+    }
     // the settle: on every arrival in open space, a small overshoot along the way it came, a bob,
     // and about a second of swinging limbs
     if (this._arrT !== L.arrSeen) {
@@ -4314,10 +4204,23 @@ class Component {
         L.swing = Math.exp(-2.2 * t) * on; L.swingT = t; }
     }
     let c = L.cur;
-    if (!ok || this.lifeHover()) { if (c && !c.cancel) c.cancel = now; if (L.next < now + 4000) L.next = now + 4000 + Math.random() * 3000; }
-    else if (!c && now >= L.next && !L.set) {
-      const names = ['tumble', 'reach', 'current', 'look'].filter(n => n !== L.last && (n !== 'tumble' || this.lifeClear()));
-      c = this.lifeStart(names[Math.floor(Math.random() * names.length)]);
+    // on arriving at About Me it turns to the text, once per arrival
+    if (this._arrT !== L.arrP) { L.arrP = this._arrT; if (this.act === 1 && !this.introActive) this.lifeBeat('present', 2800); }
+    if (c && c.direct) { if (!base && !c.cancel) c.cancel = now; }
+    else if (!ok || this.lifeHover() || L.notice) { if (c && !c.cancel) c.cancel = now; if (L.next < now + 4000) L.next = now + 4000 + Math.random() * 3000; }
+    else if (!c && !L.queue && now >= L.next && !L.set) {
+      // playful, rarely: at most one a minute. Otherwise the curious look and the two drifts.
+      const play = !look0 && now >= L.nextPlay ? ['tumble', 'stretch', 'tap'].filter(n => n !== L.lastPlay && (n !== 'tumble' || this.lifeClear())) : [];
+      if (play.length) { c = this.lifeStart(play[Math.floor(Math.random() * play.length)]); L.lastPlay = c.name; L.nextPlay = now + 60000 + Math.random() * 40000; }
+      else { const names = look0 ? ['look'] : ['look', 'reach', 'current', 'look'].filter(n => n !== L.last); c = this.lifeStart(names[Math.floor(Math.random() * names.length)]); }
+    }
+    if (L.queue) {
+      const Q = L.queue;
+      if (!base || now - Q.at > 4000) L.queue = null;                       // travel began, or it waited too long to still be an answer
+      else if (now >= Q.at) {
+        if (c && !c.cancel) c.cancel = now;                                 // whatever is playing gives way (0.8 s)
+        if (!c || (c.direct && c.cancel && now - c.cancel > 250)) { L.queue = null; c = this.lifeStart(Q.name); c.direct = true; }
+      }
     }
     if (c) {
       const t = (now - c.t0) / 1000, k = c.cancel ? 1 - sm((now - c.cancel) / 800, 0, 1) : 1;
@@ -4329,7 +4232,8 @@ class Component {
           // cancelled part way: carry on to whichever upright is nearer, never quicker than 0.8 s
           if (c.a0 === undefined) { c.a0 = ang; c.d0 = drop; c.a1 = ang < Math.PI ? 0 : 2 * Math.PI; c.cd = Math.max(0.8, Math.abs(c.a1 - ang) / Math.PI * 1.7); }
           const u = sm((now - c.cancel) / 1000 / c.cd, 0, 1); ang = c.a0 + (c.a1 - c.a0) * u; drop = c.d0 * (1 - u); done = u >= 1;
-        } else done = t > 9.4;
+        } else done = t > 9.4 && (!c.spunAt || now - c.spunAt > 1000);
+        if (ang > 5.2 || (c.spunAt && now - c.spunAt < 1000)) { if (!c.spunAt && ang >= 2 * Math.PI - 0.01) c.spunAt = now; if (c.spunAt) L.face = 'spiral'; }
         L.rx = ang * fs; L.pos.y -= this.act === 1 ? -0.5 * drop : drop;      // over the planetoid there is no room below: it rises half a unit instead
         L.poseN = 'tumble'; L.poseW = Math.sin(Math.PI * Math.min(1, ang / (2 * Math.PI))) * 0.85;
       } else if (c.name === 'reach') {
@@ -4343,6 +4247,46 @@ class Component {
         L.poseN = 'shrug'; L.poseW = sm(t, 4.5, 5.1) * (1 - sm(t, 5.7, 6.5)) * k;
         done = t > 6.8 || (c.cancel && k <= 0);
         if (done) L.light.visible = false;
+      } else if (c.name === 'present') {
+        // "this is me": it turns toward the About text and opens a hand to it
+        const K = this.lifeFrame(), w = sm(t, 0.1, 0.9) * (1 - sm(t, 2.3, 3.2)) * k;
+        L.ry = this.lifeYaw(c.P, 0.5) * w; L.look = t > 0.2 && t < 2.2 && k > 0.5; L.lookV.copy(c.P);
+        L.armSide = c.side; L.armW = sm(t, 0.5, 1.2) * (1 - sm(t, 2.2, 3.1)) * k;
+        L.armT.copy(c.side === 'R' ? K.sR : K.sL).addScaledVector(c.dir, 0.66 * K.L).addScaledVector(K.fr, 0.34 * K.L).addScaledVector(K.up, (-0.16 + 0.05 * Math.sin(3.2 * t)) * K.L);
+        done = t > this.LIFE_DIRECT.present || (c.cancel && k <= 0);
+      } else if (c.name === 'thumb') {
+        // a small thumbs up with the right hand, held for a second
+        const K = this.lifeFrame(), w = sm(t, 0, 0.5) * (1 - sm(t, 1.6, 2.3)) * k;
+        L.armSide = 'R'; L.armW = w; L.curl = w; L.thumb = w; L.face = 'wink';
+        L.armT.copy(K.sR).addScaledVector(K.fr, 0.58 * K.L).addScaledVector(K.rt, 0.16 * K.L).addScaledVector(K.up, (-0.06 + 0.03 * Math.sin(9 * t) * (1 - sm(t, 0.5, 1.1))) * K.L);
+        L.look = k > 0.5; L.lookV.copy(this.camera.position);
+        done = t > this.LIFE_DIRECT.thumb || (c.cancel && k <= 0);
+      } else if (c.name === 'nod') {
+        const u = Math.min(1, t / 0.7); L.nod = Math.sin(Math.PI * u) * Math.sin(Math.PI * u) * k; L.face = 'blink';
+        done = t > this.LIFE_DIRECT.nod || (c.cancel && k <= 0);
+      } else if (c.name === 'bounce') {
+        const u = Math.min(1, t / 0.85), b = Math.sin(Math.PI * u); L.pos.y += 0.16 * sc * b * b * k; L.knee = Math.sin(2 * Math.PI * u) * (1 - u) * k; L.face = 'blink';
+        done = t > this.LIFE_DIRECT.bounce || (c.cancel && k <= 0);
+      } else if (c.name === 'salute') {
+        // right hand to the brow of the helmet, held, and down
+        const K = this.lifeFrame(), w = sm(t, 0, 0.45) * (1 - sm(t, 1.4, 2.1)) * k;
+        L.armSide = 'R'; L.armW = w; L.face = 'heart';
+        L.armT.copy(K.hd).addScaledVector(K.rt, 0.26 * K.L).addScaledVector(K.fr, 0.22 * K.L).addScaledVector(K.up, 0.10 * K.L);
+        L.armPole = L.v2.copy(K.rt).addScaledVector(K.up, -0.35);
+        L.look = k > 0.5; L.lookV.copy(this.camera.position);
+        done = t > this.LIFE_DIRECT.salute || (c.cancel && k <= 0);
+      } else if (c.name === 'stretch') {
+        // arms up and out, back arched, held, and let go
+        L.poseN = 'stretch'; L.poseW = sm(t, 0, 1.3) * (1 - sm(t, 2.6, 3.9)) * k;
+        L.pos.y += 0.10 * sc * L.poseW;
+        done = t > 4.1 || (c.cancel && k <= 0);
+      } else if (c.name === 'tap') {
+        // two taps on the side of the helmet, head tilted to it
+        const K = this.lifeFrame(), w = sm(t, 0, 1.0) * (1 - sm(t, 2.2, 3.2)) * k, tp = Math.max(0, Math.sin(2 * Math.PI * 1.6 * (t - 1.05))) * sm(t, 1.05, 1.15) * (1 - sm(t, 2.2, 2.3));
+        L.armSide = 'R'; L.armW = w; L.rz = -0.07 * w * fs;
+        L.armT.copy(K.hd).addScaledVector(K.rt, (0.50 - 0.09 * tp) * K.L).addScaledVector(K.up, 0.10 * K.L).addScaledVector(K.fr, 0.22 * K.L);     // far enough out that the elbow is never folded shut
+        L.armPole = L.v2.copy(K.rt).addScaledVector(K.up, -0.5);
+        done = t > 3.4 || (c.cancel && k <= 0);
       } else if (c.name === 'current') {
         // slides about 1.8 units sideways, leaning; one push of a hand stops it; it drifts back
         L.pos.addScaledVector(c.dir, 1.8 * s(t, 0, 2.7) * (1 - s(t, 3.1, 7.0)) * k);
@@ -4369,6 +4313,8 @@ class Component {
   lifePose(out, mix) {
     const L = this.life; if (!L) return;
     if (L.poseW > 0.001) mix(this.LIFE_POSE[L.poseN], L.poseW);
+    if (L.nod) { out.neck.x += 0.16 * L.nod; out.head.x += 0.24 * L.nod; }
+    if (L.knee) { out.thighL.z += 0.16 * L.knee; out.thighR.z += 0.14 * L.knee; out.shinL.z -= 0.26 * L.knee; out.shinR.z -= 0.22 * L.knee; }
     if (L.swing > 0.002) {
       const a = L.swing * Math.sin(6.6 * L.swingT), b = L.swing * Math.sin(6.6 * L.swingT - 1.3);
       out.upperArmL.z += 0.2 * a; out.upperArmR.z += 0.2 * b; out.upperArmL.y -= 0.16 * b; out.upperArmR.y += 0.16 * a;
@@ -4404,7 +4350,7 @@ class Component {
       f.b.quaternion.copy(q0); f.b.updateMatrixWorld(true);
       const max = f.finger === 'thumb' ? [0.45, 0.6, 0.7][f.joint - 1] : [1.25, 1.45, 1.05][f.joint - 1];
       if (f.finger === 'middle' && f.joint === 1) (this.palmBone || (this.palmBone = {}))[f.side] = f.b;
-      F[f.side].push({ b: f.b, rest: q0.clone(), axis: new T.Vector3(bi === 0 ? 1 : 0, bi === 1 ? 1 : 0, bi === 2 ? 1 : 0), max: (max || 1) * bs, q: new T.Quaternion() });
+      F[f.side].push({ thumb: f.finger === 'thumb', b: f.b, rest: q0.clone(), axis: new T.Vector3(bi === 0 ? 1 : 0, bi === 1 ? 1 : 0, bi === 2 ? 1 : 0), max: (max || 1) * bs, q: new T.Quaternion() });
     });
   }
   // a point in the palm: three-fifths of the way from the wrist to the middle finger's knuckle
@@ -4416,7 +4362,8 @@ class Component {
   }
   applyFingers() {
     const F = this.fingers; if (!F || this._boneToolFreeze) return;
-    for (const side of ['L', 'R']) { const c = this.curl[side] || 0, A = F[side]; for (let i = 0; i < A.length; i++) { const f = A[i]; f.b.quaternion.copy(f.rest); if (c > 0.001) f.b.quaternion.multiply(f.q.setFromAxisAngle(f.axis, f.max * c)); } }
+    const tu = this.life ? this.life.thumb || 0 : 0;      // Phase 45: thumbs up, the right thumb stays out of the fist (and lifts a little)
+    for (const side of ['L', 'R']) { const c = this.curl[side] || 0, A = F[side]; for (let i = 0; i < A.length; i++) { const f = A[i], ck = f.thumb && side === 'R' ? c * (1 - 1.5 * tu) : c; f.b.quaternion.copy(f.rest); if (Math.abs(ck) > 0.001) f.b.quaternion.multiply(f.q.setFromAxisAngle(f.axis, f.max * ck)); } }
   }
   // Puts a wrist on a point: the forearm and upper arm are turned toward it in turn (a few
   // passes), then blended in at weight w over the pose that was already written. Returns how
@@ -4593,7 +4540,7 @@ class Component {
       const L = this.life, T = window.THREE, side = L.armSide, K = this._la || (this._la = { t: new T.Vector3(), h: new T.Vector3(), p: new T.Vector3(), q: new T.Quaternion() });
       this.astro.updateMatrixWorld(true); this.astroTumble.getWorldQuaternion(K.q);
       K.t.copy(L.armT).lerp(this.rig['hand' + side].getWorldPosition(K.h), 1 - L.armW);
-      this.reachArm2(side, K.t, K.p.set(0, -0.6, -0.5 * (this._astroFrontSign || 1)).applyQuaternion(K.q), L.armW);
+      this.reachArm2(side, K.t, L.armPole ? K.p.copy(L.armPole) : K.p.set(0, -0.6, -0.5 * (this._astroFrontSign || 1)).applyQuaternion(K.q), L.armW);
       if (side === 'L') cl = Math.max(cl, L.curl); else cr = Math.max(cr, L.curl);
     }
     if (tr && tr.fly && (tr.k === 3 || tr.k === 4 || tr.k === 6)) {
@@ -4603,9 +4550,9 @@ class Component {
     C.L = cl; C.R = cr;
     this.applyFingers();
   }
-  // Phase 31: the arms of the flying motion, placed in the body's own frame. A stroke sweeps
-  // each hand from ahead of the helmet, out round the side, to the hip; it rests there through
-  // the glide and comes forward again close to the chest. Tucked: hands on the chest. Braking:
+  // Phase 31: the arms of the flying motion, placed in the body's own frame. (Phase 45: the
+  // strokes are gone; see below.) The push-off sweeps each hand once from ahead of the helmet,
+  // out round the side, to the hip, and it rests there through the glide. Tucked: hands on the chest. Braking:
   // both arms out and forward.
   flyArms(tr) {
     const f = tr.fly, wa = Math.max(f.w || 0, f.brake || 0);
@@ -4622,18 +4569,15 @@ class Component {
     for (const side of ['L', 'R']) {
       const sg = side === 'L' ? 1 : -1, sh = side === 'L' ? K.sL : K.sR;
       K.out.copy(K.sL).sub(K.sR).normalize().multiplyScalar(sg);
-      const ph = ((f.ph || 0) + (side === 'R' ? 0.03 * live : 0)) % 1;
+      // Phase 45: no strokes. One push-off as the flight begins (the hands sweep once from ahead
+      // of the helmet to the hips, with the kick), then they stay by the hips for the whole glide.
       // 0 ahead of the helmet .. 1 back at the hip
-      let th, rec = 0, m = 0;
-      const hold = sf + 0.10;
-      if (ph < sf) th = sm(ph / sf);
-      else if (ph < hold) { th = 1; m = sm((ph - sf) / (hold - sf)); }
-      else { const u = (ph - hold) / (1 - hold); th = 1 - sm(u); rec = Math.sin(Math.PI * u); rec *= rec; m = 1; }
-      th *= live;
+      const ph0 = (f.ph || 0) - (side === 'R' ? 0.02 : 0), rec = 0;
+      const th = sm(Math.max(0, Math.min(1, (ph0 - 0.10) / 0.36))), m = sm(Math.max(0, Math.min(1, (ph0 - 0.36) / 0.16)));
       const ang = th * Math.PI * 0.9;
       K.d0.copy(K.up).multiplyScalar(0.9).addScaledVector(K.fr, 0.42).addScaledVector(K.out, 0.14).normalize();
       K.ax.copy(K.out).multiplyScalar(1 - m).addScaledVector(K.fr, m).addScaledVector(K.out, 0.25).normalize();
-      K.t.copy(K.d0).multiplyScalar(Math.cos(ang)).addScaledVector(K.ax, Math.sin(ang)).normalize().multiplyScalar(L * (0.96 - 0.30 * rec * live)).add(sh);
+      K.t.copy(K.d0).multiplyScalar(Math.cos(ang)).addScaledVector(K.ax, Math.sin(ang)).normalize().multiplyScalar(L * (0.96 - 0.10 * th)).add(sh);
       if (f.tuck > 0.001) K.t.lerp(K.b.copy(sh).addScaledVector(K.fr, 0.34 * L).addScaledVector(K.up, -0.2 * L).addScaledVector(K.out, -0.2 * L), f.tuck);
       if (bw > 0.001) K.t.lerp(K.b.copy(K.out).multiplyScalar(0.8).addScaledVector(K.fr, 0.5).addScaledVector(K.up, 0.32).normalize().multiplyScalar(L * 0.94).add(sh), bw);
       // blended by where the hand goes, not by turning the bones part of the way: the written pose
@@ -4860,7 +4804,7 @@ class Component {
       }
     } else { S.glance = null; if (S.glanceAt < now + 1500) S.glanceAt = now + 4000 + Math.random() * 4000; }
     wy = Math.max(-0.35, Math.min(0.35, wy)); wp = Math.max(-0.25, Math.min(0.25, wp));
-    const lw = 5;
+    const lw = this.reducedMotion ? 1.6 : 5;                 // with reduced motion the head still turns to the cursor, slowly
     L.vy += (-2 * lw * L.vy - lw * lw * (L.yaw - wy)) * dt; L.yaw += L.vy * dt;
     L.vp += (-2 * lw * L.vp - lw * lw * (L.pitch - wp)) * dt; L.pitch += L.vp * dt;
     // write the bones
@@ -5709,6 +5653,7 @@ class Component {
     // transition 6: while the beat is sent the only line on screen is the beat's own, from the chest
     if (this.tr && this.tr.k === 6) this.tether.material.opacity *= 1 - this.ss5(this.tr.q, 0.16, 0.23) * (1 - this.ss5(this.tr.q, 0.9, 1));
     this.updateTrail(packW, dt);
+    this.gasUpdate(packW);
 
     // stars
     this.stars.uniforms.uTime.value = time;
@@ -6194,9 +6139,41 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     this.renderFrame();
     this.poseOverlay(dt);
     this.syncTick(now, dt);
-    if (this.suit) this.suitAudioTick(time);
   }
 
+  // Phase 45: each speed burst of a flight is a small puff of pale gas from the backpack. The puff
+  // is a function of the flight's progress: it is left where the pack was when the burst began,
+  // spreads backward (toward the feet: the flight is head first) and is gone in under a second.
+  gasInit() {
+    const T = window.THREE, N = this.GAS_N, g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3));
+    g.setAttribute('aAlpha', new T.BufferAttribute(new Float32Array(N), 1));
+    g.setAttribute('aSize', new T.BufferAttribute(new Float32Array(N), 1));
+    const m = this.trail.material.clone();
+    m.uniforms = { uMap: { value: this.glowTex(0.2) }, uColor: { value: new T.Color(0xd9e2ee) }, uGain: { value: 1 } };
+    m.blending = T.NormalBlending;
+    const P = new T.Points(g, m); P.frustumCulled = false; P.visible = false; this.scene.add(P);
+    const seed = []; for (let i = 0; i < N; i++) { const a = i * 2.399963, r = 0.35 + 0.65 * ((i * 0.618034) % 1); seed.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, v: 0.55 + 0.9 * ((i * 0.381966) % 1), s: 0.8 + 0.6 * ((i * 0.754877) % 1) }); }
+    return this.gas = { pts: P, seed: seed, at: [], q: new T.Quaternion(), u: new T.Vector3(), a: new T.Vector3(), b: new T.Vector3(), v: new T.Vector3() };
+  }
+  GAS_N = 14;
+  gasUpdate(packW) {
+    const tr = this.tr, f = tr && tr.fly, G = this.gas;
+    const b = f && f.n && (f.w || 0) > 0.05 ? Math.floor(f.ph) : 0, t = b >= 1 && b < f.n ? (f.ph - b) * f.burst : -1;
+    if (tr && f && tr.gasK !== tr.k) { tr.gasK = tr.k; tr.gasAt = []; }
+    if (t >= 0 && t < 0.06) (tr.gasAt[b] || (tr.gasAt[b] = packW.clone())).copy(packW);     // where the pack was as the burst began
+    if (t < 0 || t > 0.95 || this.reducedMotion) { if (G && G.pts.visible) G.pts.visible = false; return; }
+    const g = G || this.gasInit(), sc = this.astro.scale.x || 1, P = g.pts.geometry.attributes.position, A = g.pts.geometry.attributes.aAlpha, Z = g.pts.geometry.attributes.aSize;
+    this.astroTumble.getWorldQuaternion(g.q);
+    g.u.set(0, -1, 0).applyQuaternion(g.q); g.a.set(1, 0, 0).applyQuaternion(g.q); g.b.set(0, 0, 1).applyQuaternion(g.q);
+    const O = tr.gasAt[b] || packW, fade = (1 - t / 0.95), on = Math.min(1, t / 0.07);
+    for (let i = 0; i < this.GAS_N; i++) {
+      const e = g.seed[i], d = (1 - Math.exp(-3.2 * t)) / 3.2;                 // the gas slows as it spreads
+      g.v.copy(O).addScaledVector(g.u, e.v * 3.4 * d * sc).addScaledVector(g.a, e.x * 1.5 * d * sc).addScaledVector(g.b, e.z * 1.5 * d * sc);
+      P.setXYZ(i, g.v.x, g.v.y, g.v.z); A.array[i] = 0.34 * on * fade * fade; Z.array[i] = e.s * (0.7 + 3.4 * d) * sc;
+    }
+    P.needsUpdate = true; A.needsUpdate = true; Z.needsUpdate = true; g.pts.visible = true;
+  }
   TRAIL_CAP = 0.35; TRAIL_CAP_FAST = 0.25;   // the trail's summed alpha: ceiling at a standstill, and how much more at full speed (each particle is wider than the
   // visible trail is long, so speed never spreads them out: a ceiling that opened with speed gave a ball of light in flight)
   updateTrail(packW, dt) {
@@ -6712,6 +6689,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     P.needsUpdate = true; A.needsUpdate = true; Z.needsUpdate = true;
   }
 
+  WAVE_MS = 1300;                              // the standing hold is 1.6 s; the wave needs 2.5 s in all
   runIntro() {
     const T = window.THREE;
     this.introActive = true; this.locked = true; this.ready = false;
@@ -6737,9 +6715,12 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (this._introLaunched) return;
       this._introLaunched = true;
       this._launchT0 = performance.now();   // starts the launch-phase clock introFrame reads from
-      at(2100, () => this.buildPuff(this.launchAnchor));
-      at(2900, () => { if (this.introHudRef.current) this.introHudRef.current.style.opacity = '0'; });
-      at(3700, () => this.endIntro());
+      // Phase 45: the wave, once per visit (a reload in the same tab goes straight to the launch)
+      let waved = false; try { waved = sessionStorage.getItem('cj-waved') === '1'; sessionStorage.setItem('cj-waved', '1'); } catch (e) {}
+      const WV = this._waveMs = (waved && !/[?&]wave=1/.test(location.search)) || this.reducedMotion ? 0 : this.WAVE_MS;
+      at(2100 + WV, () => this.buildPuff(this.launchAnchor));
+      at(2900 + WV, () => { if (this.introHudRef.current) this.introHudRef.current.style.opacity = '0'; });
+      at(3700 + WV, () => this.endIntro());
     };
     // Loader: real progress from the bytes of the astronaut model (the bulk of the first load)
     // and the two planetoid maps. The launch does not start until the model is in the scene, so
@@ -6780,7 +6761,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     // 0, which every phase below reads as "standing, pre-launch" — so the figure (now hidden
     // until a definitive GLB failure) never starts crouching/ascending into an empty launch pad,
     // it just holds until the model — real or, on failure, procedural — is actually there.
-    const T = window.THREE, e = this._launchT0 ? performance.now() - this._launchT0 : 0, S = this.standPos;
+    // Phase 45: before the launch it waves (WAVE_MS, once per visit); every phase below is later by that much
+    const T = window.THREE, e0 = this._launchT0 ? performance.now() - this._launchT0 : 0, WV = this._waveMs || 0, e = Math.max(0, e0 - WV), S = this.standPos;
     // phases: 0-1600 hold · 1600-2100 crouch · 2100-2500 push-off · 2500-4000 ascent
     const c1 = Math.max(0, Math.min(1, (e - 1600) / 500));
     const c2 = Math.max(0, Math.min(1, (e - 2100) / 260));
@@ -6810,6 +6792,14 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     else if (e < 2500) this.applyLaunchSkeletonPose(this.LAUNCH_CROUCH, this.LAUNCH_EXTEND, this.smooth(e, 2100, 2500));
     else if (e < 3700) this.applyLaunchSkeletonPose(this.LAUNCH_EXTEND, this.POSES[0], this.smooth(e, 2500, 3700));
     else this.applyLaunchSkeletonPose(this.POSES[0], this.POSES[0], 1);
+    if (WV && e0 > 250 && e0 < 250 + 2200 && this.rig && this.rig.handR) {
+      const K = this._wv || (this._wv = { t: new T.Vector3(), p: new T.Vector3() }), tw = (e0 - 250) / 1000, w = this.waveAt(tw, K.t), F = this._lf;
+      const we = this._we || (this._we = new T.Euler()), wq = this._wq || (this._wq = new T.Quaternion());
+      we.set(0, 0, 0.14 * w); this.rig.head.quaternion.multiply(wq.setFromEuler(we));           // a slight tilt of the head
+      K.t.lerp(this.rig.handR.getWorldPosition(K.p), 1 - w);
+      this.reachArm2('R', K.t, K.p.copy(F.rt).addScaledVector(F.up, -0.6), w);
+      this._waveW = w;
+    } else this._waveW = 0;
     this.floatApply();
 
     const rise = push * 0.5 + ascE * 1.0;
@@ -7960,7 +7950,6 @@ LOGS = [
     this.panelOpen = true;
     // a close scheduled <300ms ago would otherwise blank the panel we are about to fill
     clearTimeout(this.panelTimer);
-    this.applyVolume(0.35);
     this.logOpened[i] = true;
     const cut = 'polygon(22px 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%,0 22px)';
     const bullet = t => '<div style="display:flex; gap:13px; align-items:flex-start;">' +
@@ -8013,7 +8002,6 @@ LOGS = [
     this.panelOpen = true;
     // a close scheduled <300ms ago would otherwise blank the panel we are about to fill
     clearTimeout(this.panelTimer);
-    this.applyVolume(0.35);
     this.opened[i] = true;
     const cut = 'polygon(22px 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%,0 22px)';
     const field = (lab, val) => '<div style="display:flex; flex-direction:column; gap:5px;"><span style="font-family:\'Space Grotesk\', monospace; font-size:8px; letter-spacing:0.28em; color:rgba(242,241,238,0.35);">' + lab + '</span><span style="font-family:\'Space Grotesk\', monospace; font-size:11px; letter-spacing:0.2em; color:#7ddce8;">' + val + '</span></div>';
@@ -8085,7 +8073,6 @@ LOGS = [
     const host = this.panelRef.current;
     if (!host) return;
     this.panelOpen = false;
-    this.applyVolume(0.35);          // after the flag clears, so this restores rather than ducks
     host.style.opacity = '0';
     clearTimeout(this.panelTimer);
     this.panelTimer = setTimeout(() => { host.style.display = 'none'; host.innerHTML = ''; }, 300);
@@ -9721,7 +9708,7 @@ LOGS = [
     const s = this.ss5.bind(this), f = tr.fly || (tr.fly = { tuck: 0, head: 0 });
     const up = s(q, brA, brB);
     f.w = s(q, inA, inB) * (1 - up);
-    f.ph = n * Math.max(0, Math.min(1, (q - q0) / (q1 - q0)));
+    f.ph = n * Math.max(0, Math.min(1, (q - q0) / (q1 - q0))); f.n = n; f.burst = this.TRS[tr.k].dur * (q1 - q0) / n;   // bursts so far, how many, and seconds per burst
     f.env = s(q, q0, q0 + 0.03) * (1 - s(q, q1 - 0.03, q1));
     f.sf = Math.min(0.7, 0.75 / (this.TRS[tr.k].dur * (q1 - q0) / n));     // a stroke takes 0.75 s at the film's own speed
     f.brake = up * (1 - s(q, brB, Math.min(1, brB + (brB - brA) * 1.2)));
@@ -9987,19 +9974,18 @@ LOGS = [
   flyPose(tr, out, mix) {
     const f = tr.fly; if (!f) return;
     mix(this.FLY, f.w);
-    const k = f.w * f.env;
+    // Phase 45: push off and glide. The knees fold and snap straight once, as the flight begins;
+    // after that the legs trail, knees slightly bent (the FLY pose), and each speed burst is a
+    // puff of gas from the pack (gasUpdate) that the legs give to a little.
+    const k = f.w, ph0 = f.ph || 0;
     if (k > 0.001) {
-      const ph = f.ph % 1, acc = Math.sin(2 * Math.PI * ph);
-      const bump = (c, w) => { const d = Math.abs(((ph - c + 0.5) % 1 + 1) % 1 - 0.5); return Math.exp(-d * d / (2 * w * w)); };
-      const kick = bump(0.14, 0.07), prep = bump(0.95, 0.08);
-      // the kick: knees fold just before the stroke and snap straight as it starts
-      out.thighL.z += k * (0.26 * prep - 0.20 * kick); out.thighR.z += k * (0.18 * prep + 0.10 * kick);
-      out.shinL.z -= k * 0.55 * prep; out.shinR.z -= k * 0.40 * prep;
-      // limbs trail under acceleration and float forward as it slows
-      out.thighL.z -= k * 0.14 * acc; out.thighR.z -= k * 0.14 * acc;
-      const slow = Math.max(0, -acc);
-      out.shinL.z -= k * 0.26 * slow; out.shinR.z -= k * 0.30 * slow;
-      out.spine.x += k * 0.06 * acc;
+      const c01 = x => x < 0 ? 0 : (x > 1 ? 1 : x), s3 = x => x * x * (3 - 2 * x);
+      const fold = s3(c01(ph0 / 0.10)) * (1 - s3(c01((ph0 - 0.10) / 0.13))), d = (ph0 - 0.27) / 0.09, kick = Math.exp(-d * d);
+      out.thighL.z += k * (0.50 * fold - 0.18 * kick); out.thighR.z += k * (0.42 * fold - 0.12 * kick);
+      out.shinL.z -= k * 0.80 * fold; out.shinR.z -= k * 0.70 * fold;
+      out.spine.x += k * 0.10 * fold;
+      let pulse = 0; for (let b = 1; b < (f.n || 1); b++) { const e = (ph0 - b - 0.07) / 0.11; pulse += Math.exp(-e * e); }
+      out.thighL.z -= k * 0.09 * pulse; out.thighR.z -= k * 0.09 * pulse; out.shinL.z -= k * 0.10 * pulse; out.shinR.z -= k * 0.12 * pulse; out.spine.x += k * 0.04 * pulse;
     }
     if (f.head) { out.neck.y += 0.30 * f.head * f.w; out.head.y += 0.42 * f.head * f.w; out.spine.y += 0.10 * f.head * f.w; }
     if (f.tuck > 0.001) { const t = f.tuck * f.w; out.thighL.z += 0.75 * t; out.thighR.z += 0.7 * t; out.shinL.z -= 0.9 * t; out.shinR.z -= 0.85 * t; out.spine.x += 0.2 * t; }

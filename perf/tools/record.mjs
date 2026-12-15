@@ -1,6 +1,7 @@
 // Records the journey frame by frame on a stepped clock (not in real time): 1280x720, 30 fps.
 //   node record.mjs <outdir>
 //   GLOW=1 node record.mjs <outdir>          also checks the glow cap in every recorded frame (the frames of the film itself)
+//   node record.mjs <outdir> origin [seconds]  only Origin from the moment the launch sequence begins: the wave, the launch, the rest (origin-wave.mp4, 20 s)
 //   node record.mjs <outdir> rests [seconds]   only the Cluster and Projects rests, 60 s each (rest-cluster.mp4, rest-projects.mp4)
 // Writes <outdir>/journey.mp4 (launch to Contact) and one file per transition cut from it.
 import { chromium } from 'playwright-core';
@@ -8,7 +9,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { serve, atRest, SEED_SCRIPT, figureBox, glowClip, glowIn, GLOW_CAP } from './common.mjs';
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
-const RESTS = process.argv[3] === 'rests', REST_S = +(process.argv[4] || 60), MAIN = RESTS ? 'rests-all.mp4' : 'journey.mp4';
+const RESTS = process.argv[3] === 'rests', ORIGIN = process.argv[3] === 'origin', REST_S = +(process.argv[4] || (ORIGIN ? 20 : 60)), MAIN = RESTS ? 'rests-all.mp4' : (ORIGIN ? 'origin-wave.mp4' : 'journey.mp4');
 let REC = !RESTS;
 const FF = process.env.FFMPEG || '/opt/homebrew/bin/ffmpeg', FPS = 30, STEP = 1000 / FPS;
 const { srv, url } = await serve();
@@ -30,6 +31,7 @@ const st = () => page.evaluate(() => { const a = window.__cj; return a ? { intro
 let t0 = Date.now();
 for (;;) { await frame(false); const s = await st(); if (s && s.launch) break; if (Date.now() - t0 > 240000) throw new Error('launch never started'); await new Promise(r => setTimeout(r, 15)); }
 const marks = [];
+if (ORIGIN) { for (let i = 0; i < REST_S * FPS; i++) await frame(true); ff.stdin.end(); await new Promise(r => ff.on('close', r)); await browser.close(); srv.close(); console.log('origin frames', n, errs.size ? [...errs].join(' | ') : 'no errors'); process.exit(0); }
 const hold = async secs => { for (let i = 0; i < secs * FPS; i++) await frame(true); };
 const until = async (fn, max = 60) => { for (let i = 0; i < max * FPS; i++) { await frame(true); if (await fn()) return; } throw new Error('timed out'); };
 await until(async () => { const s = await st(); return s && !s.intro && s.rest; }, 90);

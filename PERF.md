@@ -1918,3 +1918,74 @@ to "item 2's cap"; without its text, the cap below is defined here.
   at the Origin rest, worst transition frame 21.1 ms).
 - Recorded again: `reference/transitions/journey.mp4` (76.4 s) and all six transition files.
 - Not re-run: `isolation.mjs`, `cursor.mjs`, `lifecheck.mjs`, the 4× CPU run, `scroll.mjs`.
+
+## Phase 45: personality, travel style, no audio
+
+**Phase 44 never reached this session**, so there is no "Phase 44 base pose". Every beat
+starts and ends in whatever pose the act already rests in. `reference/astronaut-pose-study-previs.mp4`
+is not in `reference/`, so the push-off and glide was built from the brief's words alone.
+
+### 1. No audio
+The background bed, the suit breathing and heartbeat, the AUDIO ON/OFF toggle, the
+`cj-audio` session key and every call site are removed. All of it was synthesised in the
+page, so there were no files to delete. The only "audio" left in the page is the webcam
+request's `audio: false`.
+
+### 2. Push off and glide
+- The breaststroke is gone. As a flight begins the knees fold and snap straight once and the
+  hands sweep once from ahead of the helmet to the hips. They stay by the hips for the glide,
+  knees slightly bent.
+- Each later speed burst is a puff of pale gas from the backpack (14 soft grey-white
+  particles, left where the pack was, gone in under a second). The first burst is the push-off
+  itself and has no puff, so transition 3 has two puffs.
+- The head-first lean, the ring head turns, the tuck and the braking pose are unchanged.
+
+### 3. Personality
+| Beat | What triggers it | What it does |
+|---|---|---|
+| Wave | The launch, once per visit (a reload in the same tab skips it; `?wave=1` forces it) | Right hand up beside the helmet, side to side 3.5 times in 2 s, head tilted. The launch starts 1.3 s later than it used to. |
+| "This is me" | 2.8 s after arriving at About Me | Turns toward the About text and opens the nearer hand to it, 3.4 s. |
+| Thumbs up | Clicking the camera card | Right fist forward with the thumb out, 2.4 s. |
+| Notices you | Cursor within 200 px for 1 s | Head turns to the cursor, the body follows half a second later. It lets go when the cursor is 240 px away. |
+| Reacts | A click anywhere but the page's own chrome | A nod or a small bounce, under a second. |
+| Curious | Every 10 to 20 s | Phase 32's look. It now also plays at Origin (the planetoid, a star) and Skills (a platform, a star). |
+| Playful | At most once a minute | One of the somersault (Phase 32's tumble), a stretch, or two taps on the helmet. |
+| Salute | COPY EMAIL | Right hand to the brow, held, 2.2 s. |
+
+- With reduced motion none of these play, including the wave. The head still turns to the
+  cursor, at a third of the speed.
+- A beat the visitor asked for (present, thumbs up, nod, bounce, salute) is not stopped by a
+  hover or an open panel, only by travel. The others still give way to a hover or a click.
+
+### Not as written
+- **The head no longer follows the cursor everywhere at rest.** It used to; now it only does
+  once the cursor has rested within 200 px for a second, as the brief describes.
+- **Phase 32's "reach" and "current" behaviours are kept** in the 10 to 20 s rotation
+  alongside the look. The brief does not mention them.
+- **The thumbs up is a fist with the thumb left out; the hand's angle is whatever the arm
+  gives it.** It was checked in one still only, where it reads as a raised fist with a thumb.
+- **The helmet tap is too small to see at Experience** (the astronaut is about 40 px tall).
+- **One click in six during a "reach" makes the left upper arm jump** (up to 50° in a frame,
+  0.2 s after the click, at the Cluster). The reach itself is Phase 32 code and was not
+  changed; it is not known whether this is new. Not traced.
+- **Transition 6 has one flagged hand step at its last frame** (right hand, 2.6° at quarter
+  speed). Not traced.
+- The wave was not put through the slow-motion check; it was checked in the recording's
+  frames only.
+
+### Checks
+- `beats.mjs slow` (new: each beat at 0.25×): no limb jumps in or out for present, thumbs up,
+  nod, bounce, salute, stretch, tumble and the look at Origin, Experience and Skills. The tap
+  had 28 jumps in that run; its hand now stays further from the helmet, and `lifecheck.mjs`
+  then gives it a worst limb step of 5.9° a frame with no jump. `beats.mjs slow` was not run
+  again for the tap.
+- `lifecheck.mjs`, acts 1, 3, 4, 6: all pass. Act 2: passes except the click-during-reach
+  jump above. Acts 0 and 5 (look only): the look passes; one cancelled look at Origin ended
+  15.5° off upright against a limit of 14° before the check's settling time was doubled, and
+  was not re-run.
+- `transitions.mjs log 3 4 6`: no errors, no backward camera step, worst frame 29.3 ms (in
+  transition 4). `slowcheck.mjs 3,6`: no body jumps, no limb jumps in 3, the one hand step in 6.
+- `input.mjs`, `isolation.mjs`, `cursor.mjs`: pass, no errors.
+- `reference/transitions/origin-wave.mp4`: 20 s of Origin from the start of the launch
+  sequence, with the wave (`record.mjs <dir> origin`).
+- Not run: `measure.mjs`, the journey recording, anything on real hardware.
