@@ -2103,3 +2103,95 @@ last 1.05 s. Tunnel timing is unchanged.
 - `slowcheck.mjs 2,3`: no body or limb jumps (the "light" flag at the last frame of
   transition 3 is the old one).
 - `input.mjs`: all pass (its expected time for transition 2 is now about 8.5 s).
+
+## Phase 49: posture and arms
+
+### The cause of the flare
+It was not the GLB's `floating` clip. That clip is applied only as its deviation from its own
+average pose, at a 30% share, and switching it off moved the arms by 4° at most. The cause was
+the authored rest poses themselves: every act's pose held the upper arms 25° to 67° out from
+the body (measured in the torso's own frame, before this phase: Origin 35°/46°, About Me
+30°/37°, Cluster 25°/37°, Experience 45°/43°, Projects 36°/67°, Skills 24°/26°, Contact
+26°/40°). The travel poses did the same: the glide pose ("OPEN") was 66° out, a T, and the
+launch's push-off pose lifted the arms to 49° and 61°.
+
+### What changed
+- **All seven rest poses rewritten**, including the Act 0 capture and the Act 3 pose that
+  were marked "do not change". Arms are now stated as shapes in degrees (out, forward, elbow)
+  and solved into bone offsets on the live rig by `perf/tools/probe49b.mjs`. Measured over
+  10 s at each rest: upper arms 5° to 14° out, elbows 25° to 34°, left and right always
+  different.
+- **Legs**: floating rests hips 15° to 25°, knees 21° to 35°; standing rests knees 10° to 15°
+  with the weight on one leg and a slight forward lean.
+- **Travel and launch**: the glide, the shared transit pose, the launch crouch and the launch
+  push-off all carry the arms along the sides. In the glide the hands end beside and a little
+  behind the hips with the elbows turned out (they used to end at the hips, turned in).
+- **Standing rests** (the moon at About Me, the Skills deck): every 6 to 10 s the weight moves
+  to the other leg over about 1.2 s; on the moon with a 0.045-unit bounce.
+- **Layers**: breathing on the spine, neck and now the shoulders every 4.5 s; a root drift of
+  0.05 units and 3° to 5° on periods of 7.3, 9.7, 11.1, 12.3 and 13 s on top of the slow
+  noise; forearms 0.24 s and hands 0.34 s behind the torso (were 0.12 and 0.18); fingers
+  half-curled (0.5 left, 0.42 right). The upper arms sway least (30% of the other limbs'
+  sway, 10% of the clip's share) so they stay within the limit.
+- **Projects**: the right arm holds a soft reach toward the planets (a third of the full
+  reach, two-thirds when a planet is under the pointer; the elbow stays bent 30° or more).
+- **Contact**: leaning back 12°, legs loosely bent, drift at 60% size and 70% speed.
+- **Reduced motion**: the base pose, breathing at 60%, and a third of the drift at a third
+  of the speed. Nothing else.
+- **`armState()`** (debug only): arm angles in the torso's frame and the distance in
+  centimetres from the forearm and hand to the torso and backpack. The torso is sampled from
+  the skinned mesh (38,700 points), the arm's thickness from the forearm's own vertices (7 cm
+  radius), and a centimetre is 1/180 of the standing height.
+
+### Not as written
+- **A 4 cm gap from the upper arm is not possible on this suit inside the 15° limit.** The
+  suit's upper arm is about 15 cm thick and its shoulder joint sits inside the torso's width.
+  Sweeping the arm outward, the upper arm's lower half first clears the torso at about 20° out
+  and reaches 4 cm at about 30°. I kept the 15° limit. The upper arm therefore rests against
+  the suit's side (as a real suit's does), and the gap is kept at the forearm and hand, by
+  carrying the arm 19° to 24° forward rather than 10° to 20°.
+- **The forearm gap is 1.5 to 3.4 cm at rest, not 4 cm**, at its end nearest the elbow; the
+  hand is always 6 cm or more clear. The checks fail a frame only when a forearm or hand is
+  inside the torso (surface more than 3.5 cm past the torso's), and report the gap.
+- **Arms are 9° to 10° out at rest, not 5° to 10°**, for the same reason; with the sway they
+  range from 5° to 14°.
+- **"Origin on the moon" is read as the About Me rest**, which is where the astronaut stands
+  on the moon. At Origin it floats beside the name and has the floating base pose.
+- The weight shift is skipped while a behaviour is playing.
+- The Projects reach is a held pose, not aimed at a particular planet. Phase 55 replaces that
+  rest.
+- Facing per rest was left as it was where it already matched (About Me three-quarters,
+  Cluster toward its star, Experience 35° back along the timeline).
+- **Coming back from a click takes 1.15 s, not 0.6 to 1 s** (1.45 s from the full "reach and
+  miss" reach). With the arms now starting at the sides, the way back is longer, and at 0.8 s
+  the arm moved faster than the life check's 9° a frame.
+- **The tuck in the tunnel no longer brings the hands to the chest.** Seen from behind that
+  was what made the astronaut look armless. The arms keep the glide; only the legs tuck.
+- In the glide the upper arms measure about 30° out from the arched torso (the elbows point
+  back and slightly out so the arms show from behind). The 15° limit is checked at rests.
+- In transition 5's first-person haul and its landing on the deck, the left forearm is close
+  in front of the chest (it is holding the line). The slow check counts 118 such frames
+  there; that hold was left alone.
+
+### Also fixed here (two Phase 51 items)
+- **The left upper-arm jump on a click during "reach and miss"** (about 1 click in 6, 21° to
+  50° in one frame). Cause: when the light passed high and in front, the arm pointed almost
+  exactly away from the elbow's guide direction, so the elbow's side was undefined and
+  flipped. The solver now hands the elbow over to the pose's own side as that happens, and the
+  last fifth of any reach is a soft knee so an arm leaving full stretch does not start with a
+  step. 14 clicks in a row: worst arm step 7.4° (limit 9°).
+- **The step on the last frame of transition 6** did not show again in the slow check.
+
+### Checks
+- `armcheck.mjs` (new), 8 s a rest: all seven pass. Arms 5° to 14° out, elbows 23° to 35°,
+  forearm and hand never inside the torso (nearest 1.5 cm), hand always 6 cm or more clear.
+  With reduced motion (Origin, About Me, Experience): arms 9° to 11°, nearest 3.2 cm.
+- `lifecheck.mjs` now also fails a behaviour if the arms are more than 15° out a second after
+  it ends, or if a forearm or hand is inside the torso at any time. Before the speed fixes:
+  60 of 66 pass (six arm moves at 9.05° to 11.6° a frame against 9°). After them the failing
+  behaviours pass on repeat runs, and the whole Cluster set passes.
+- `slowcheck.mjs` now reports arm clearance. Transitions 2, 3, 4 and 6: no body or limb jump
+  and no frame with a forearm or hand inside the torso. Transition 5: no jumps; 118 frames
+  counted inside (see above).
+- `probe48.mjs` again after the solver change: the transition 2 grip is unchanged (elbow 88°
+  to 168°, wrist on the left edge at 59% to 61% down).

@@ -24,6 +24,7 @@ for (const k of ks) {
       lastQ = tr ? tr.q : 1;
       c.astroTumble.getWorldQuaternion(qw);
       const f = { t: performance.now(), q: tr ? tr.q : 1, body: [qw.x, qw.y, qw.z, qw.w], bones: slots.map(s => { const b = c.rig[s].quaternion; return [b.x, b.y, b.z, b.w]; }) };
+      { const A = c.armState(); if (A) f.clr = [Math.min(A.L.parts.forearm, A.L.parts.hand), Math.min(A.R.parts.forearm, A.R.parts.hand)]; }   // Phase 49: forearm and hand against the torso, cm
       c.rig.spine.getWorldPosition(v);
       // light arriving at the chest: ambient + every other light, with point-light falloff
       let R = 0, G = 0, B = 0;
@@ -53,6 +54,11 @@ for (const k of ks) {
     const worst = Math.max(...S), wi = S.indexOf(worst);
     out.push(`  ${key}: worst step ${worst.toFixed(2)} ${UNIT[key]}/frame at q=${r[wi + 1].q.toFixed(3)}${key === 'limb' ? ' (' + slots[who[wi]] + ')' : ''}; jumps flagged: ${flagged.length}` + (flagged.length ? '  ' + flagged.slice(0, 6).map(f => `q=${f.q} ${f.bone} ${f.step} (around it ${f.nb})`).join('; ') : ''));
   }
+  // Phase 49, arm clearance: a forearm or hand counts as inside the torso or backpack when its
+  // surface is more than half its own thickness (3.5 cm) past the torso's
+  { let w = 99, wq = 0, ws = '', n = 0; const qs = [];
+    for (const f of r) { if (!f.clr) continue; f.clr.forEach((c, i) => { if (c < w) { w = c; wq = f.q; ws = i ? 'right' : 'left'; } }); if (Math.min(...f.clr) < -3.5) { n++; if (qs.length < 6 && (!qs.length || f.q - qs[qs.length - 1] > 0.02)) qs.push(+f.q.toFixed(3)); } }
+    out.push(`  arms: nearest a forearm or hand comes to the torso ${w.toFixed(1)} cm (${ws}, q=${wq.toFixed(3)}; 6 means 6 or more); frames with one inside: ${n}` + (n ? '  from q=' + qs.join(', ') : '')); }
   // fastest whole-body turn: shortest time to turn 45 and 90 degrees, converted to 1x
   const fastest = deg => { let best = Infinity, at = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { if (ang(r[i].body, r[j].body) >= deg) { const d = (r[j].t - r[i].t) / 1000 / RATE; if (d < best) { best = d; at = r[i].q; } break; } } return best === Infinity ? 'none' : `${best.toFixed(2)} s from q=${at.toFixed(3)}`; };
   console.log(`== transition ${k} at ${1 / RATE}x: ${r.length} frames, ${((r[r.length - 1].t - r[0].t) / 1000).toFixed(1)} s\n` + out.join('\n') + `\n  fastest body turn (at 1x): 45 deg in ${fastest(45)}; 90 deg in ${fastest(90)}; 150 deg in ${fastest(150)}`);

@@ -14,15 +14,16 @@ const run = (name, cancelAt) => page.evaluate(([name, cancelAt]) => new Promise(
   const c = window.__cj, T = THREE, F = [], v = new T.Vector3(), q = new T.Quaternion();
   if (c.life.cur) { c.life.cur = null; c.life.light.visible = false; }
   c.life.set = null;
-  c.lifeStart(name); const t0 = performance.now(); let cancelled = false;
+  c.lifeStart(name); const t0 = performance.now(); let cancelled = false, ended = -1;
   const cam0 = c.camera.position.clone(), cq0 = c.camera.quaternion.clone();
   const step = () => {
     const t = (performance.now() - t0) / 1000;
     if (cancelAt && !cancelled && t > cancelAt) { cancelled = true; window.dispatchEvent(new Event('pointerdown')); }
     c.rig.spine.getWorldPosition(v).sub(c.astro.position); c.astroTumble.getWorldQuaternion(q);   // chest relative to the root: the root's own idle drift is not the behaviour's
-    F.push({ t, chest: v.toArray(), body: q.toArray(), root: c.astro.position.toArray(), cam: c.camera.position.distanceTo(cam0), camq: c.camera.quaternion.angleTo(cq0),
+    const AS = c.armState();
+    F.push({ t, arm: AS ? [Math.max(AS.L.out, AS.R.out), Math.min(AS.L.parts.forearm, AS.L.parts.hand, AS.R.parts.forearm, AS.R.parts.hand)] : null, chest: v.toArray(), body: q.toArray(), root: c.astro.position.toArray(), cam: c.camera.position.distanceTo(cam0), camq: c.camera.quaternion.angleTo(cq0),
       bones: Object.keys(c.rig).map(s => c.rig[s].quaternion.toArray()), light: c.life.light.visible, cur: !!c.life.cur });
-    if (!c.life.cur && t > 0.5) { let n = 0; const tail = () => { if (++n < 90) return requestAnimationFrame(tail); res(F); }; return tail(); }
+    if (!c.life.cur && t > 0.5) { if (ended < 0) ended = t; if (t - ended > 2.0) return res(F); }        // (Phase 49: 2 s of tail, sampled like the rest)
     if (t > 20) return res(F);
     requestAnimationFrame(step);
   };
@@ -50,10 +51,15 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   }
   const back = d3(F[F.length - 1].chest, F[0].chest), upright = ang(F[F.length - 1].body, F[0].body);
   // (the rest camera itself follows the root's idle drift by up to about 0.25 deg at Projects; behaviours never move the root)
-  const ok = (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
+  // Phase 49: back in the base pose within a second of the end (arms no more than 15 deg out), and no forearm or hand inside the torso at any time
+  const endI = F.findIndex((f, i) => i > 0 && !f.cur && F[i - 1].cur), after = F.filter((f, i) => f.arm && endI >= 0 && i > endI && f.t > F[endI].t + 1.0);
+  const outAfter = after.length ? Math.max(...after.map(f => f.arm[0])) : 0, clrMin = Math.min(...F.filter(f => f.arm).map(f => f.arm[1]));
+  const armOk = outAfter <= 15 && clrMin >= -3.5;
+  const ok = armOk && (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} act ${act} ${name}${cancelAt ? ' (click at ' + cancelAt + ' s)' : ''}: ${end.toFixed(1)} s; chest travels ${travel.toFixed(2)}, body turns ${turn.toFixed(0)} deg in all; ` +
     `fastest per frame: body ${maxBody.toFixed(2)} deg, limb ${maxLimb.toFixed(2)} deg (${limbAt}), chest ${maxChest.toFixed(3)}; ends ${back.toFixed(2)} from the start, ${upright.toFixed(1)} deg off; ` +
+    `arms ${outAfter.toFixed(0)} deg out a second after it ends (limit 15), forearm and hand never nearer the torso than ${clrMin.toFixed(1)} cm; ` +
     (process.env.ONLY ? 'side ' + (await page.evaluate(() => window.__cj.life.armSide)) + '; ' : '') + `camera moved ${camMove.toFixed(4)} / ${camTurn.toFixed(3)} deg; root moved ${rootMove.toFixed(2)}`);
 }
 // the scheduler on its own, at 8x: what plays, and never the same twice running

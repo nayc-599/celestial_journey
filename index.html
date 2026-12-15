@@ -423,79 +423,80 @@ class Component {
   // on shoulderR to square the chest toward camera). Any slot a given act's object leaves out
   // simply holds at rest plus the ambient per-bone drift.
   //
-  // POSES[0] (Act 0) is that live capture verbatim — do not modify it. Every other act below is
+  // (Phase 49 replaced every act's pose, including the Act 0 capture and the frozen Act 3, on
+  // the brief's instruction: the arms in all of them were held far out from the body.)
+  // POSES[0] (Act 0) was that live capture verbatim. Every other act below is
   // authored against the same convention, kept within comparable magnitudes to it, with each
   // act's own character and left/right asymmetry.
+  // Phase 49. The arms used to be authored 25 to 67 degrees out from the sides (upperArm z of
+  // -0.9 is 38 degrees short of hanging), which is what read as an A-pose. They are now stated
+  // as shapes in degrees (out to the side, forward, elbow bend) and the offsets below are those
+  // shapes solved on the rig by perf/tools/probe49b.mjs. Written for the left arm; the right is
+  // the mirror (x and y change sign).
+  // The suit's upper arm is about 15 cm thick and its shoulder sits inside the torso's width,
+  // so within 15 degrees out the upper arm always rests against the suit's side. What is kept
+  // clear is the forearm and the hand, by carrying the arm 14 to 23 degrees forward.
+  //                                        upperArm x, y, z   foreArm y     out fwd elbow
+  ARM_SHAPES = {
+    floatA: [-0.48, 0.32, -1.45, -0.47],   // 10  21  29
+    floatB: [-0.44, 0.32, -1.46, -0.44],   //  9  19  27
+    standA: [-0.42, 0.39, -1.40, -0.42],   // 12  16  26
+    standB: [-0.38, 0.40, -1.42, -0.39],   // 11  14  24
+    glide:  [-0.36, 1.13, -1.11, -0.39],   // 13  -8  24   (a little behind the hips, elbows turned out)
+    leanA:  [-0.52, 0.22, -1.46, -0.51],   // 10  24  31
+    leanB:  [-0.47, 0.41, -1.46, -0.45],   //  9  20  28
+    reach:  [-1.03, 0.01, -1.50, -0.58]    // 12  55  35   (an action, not a rest)
+  };
+  arms = (l, r) => {
+    const L = this.ARM_SHAPES[l], R = this.ARM_SHAPES[r];
+    return { upperArmL: { x: L[0], y: L[1], z: L[2] }, foreArmL: { x: 0, y: L[3], z: 0 }, handL: { x: 0.06, y: -0.06, z: -0.04 },
+             upperArmR: { x: -R[0], y: -R[1], z: R[2] }, foreArmR: { x: 0, y: -R[3], z: 0 }, handR: { x: 0.08, y: 0.05, z: -0.03 } };
+  };
+  // Base pose at every floating rest: upright, arms hanging close with a gap, elbows soft, hips
+  // 15 to 25 degrees, knees 20 to 35. Standing rests (the moon at About Me, the Skills deck):
+  // knees 10 to 15, weight on one leg, a slight forward lean. Left and right never match.
   POSES = [
-    {     // Act 0 — Origin. "Lounge". Root carries the large recline (see astroOrientFor); this
-          // is the figure's own further articulation on top of that.
-      hips: { x: -0.20, y: 0.10, z: 0.05 }, spine: { x: -0.14, y: 0.10, z: 0.06 },
-      neck: { x: 0.26, y: 0.04, z: 0 }, head: { x: 0.18, y: 0.09, z: 0.04 },
-      upperArmL: { x: -0.10, y: -0.62, z: -0.95 }, foreArmL: { x: 0.06, y: -1.30, z: 0.03 }, handL: { x: 0.10, y: -0.18, z: -0.12 },
-      upperArmR: { x: 0.12, y: 0.38, z: -0.82 }, foreArmR: { x: 0.04, y: 1.05, z: -0.06 }, handR: { x: 0.14, y: 0.12, z: -0.06 },
-      thighL: { x: -0.22, y: 0.05, z: 0.95 }, shinL: { x: 0, y: 0, z: -0.28 }, footL: { x: 0.22, y: 0, z: 0 },
-      thighR: { x: 0.34, y: -0.06, z: 0.72 }, shinR: { x: -0.03, y: 0.04, z: -0.15 }, footR: { x: 0.16, y: 0, z: 0 }
+    {     // Act 0 - Origin, floating by the name
+      hips: { x: -0.06, y: 0.08, z: 0.04 }, spine: { x: -0.04, y: 0.08, z: 0.04 },
+      neck: { x: 0.08, y: 0.04, z: 0 }, head: { x: 0.05, y: 0.08, z: 0.03 }, ...this.arms('leanB', 'floatA'),
+      thighL: { x: -0.10, y: 0.04, z: 0.30 }, shinL: { x: 0, y: 0, z: -0.42 }, footL: { x: 0.20, y: 0, z: 0 },
+      thighR: { x: 0.13, y: -0.05, z: 0.41 }, shinR: { x: -0.02, y: 0.03, z: -0.58 }, footR: { x: 0.15, y: 0, z: 0 }
     },
-    {     // Act 1 — Observer. "Drift recline": left arm is the far/loose one, right crosses the
-          // chest, right leg tucks. The 0.34 hip gap and 0.75 knee gap between the legs IS the
-          // pose — not evened out.
-      hips: { x: -0.10, y: 0.12, z: 0.05 }, spine: { x: -0.12, y: 0.14, z: 0.07 },
-      neck: { x: 0.22, y: 0.10, z: 0 }, head: { x: 0.10, y: 0.14, z: 0.05 },
-      upperArmL: { x: -0.08, y: -0.30, z: -1.10 }, foreArmL: { x: 0.04, y: -0.42, z: 0.02 }, handL: { x: 0.10, y: -0.20, z: -0.14 },
-      upperArmR: { x: 0.14, y: 0.66, z: -0.88 }, foreArmR: { x: 0.03, y: 1.38, z: -0.08 }, handR: { x: 0.12, y: 0.22, z: -0.10 },
-      thighL: { x: -0.12, y: 0.06, z: 0.58 }, shinL: { x: 0, y: 0, z: -0.55 }, footL: { x: 0.16, y: 0, z: 0 },
-      thighR: { x: 0.30, y: -0.08, z: 0.92 }, shinR: { x: -0.04, y: 0.05, z: -1.30 }, footR: { x: 0.26, y: 0, z: 0 }
+    {     // Act 1 - Observer, standing on the moon: weight on the left leg, right knee soft
+      hips: { x: 0.02, y: 0.06, z: 0.05 }, spine: { x: 0.06, y: 0.08, z: -0.03 },
+      neck: { x: 0.04, y: 0.06, z: 0 }, head: { x: 0.02, y: 0.10, z: 0.03 }, ...this.arms('leanB', 'floatA'),
+      thighL: { x: -0.08, y: 0.03, z: 0.07 }, shinL: { x: 0, y: 0, z: -0.19 }, footL: { x: 0.04, y: 0, z: 0 },
+      thighR: { x: 0.12, y: -0.04, z: 0.16 }, shinR: { x: 0, y: 0.03, z: -0.26 }, footR: { x: 0.06, y: 0, z: 0 }
     },
-    {     // Act 2 — Cluster. "Streamline": root faces direction of travel (see astroOrientFor).
-          // Arms swept back — positive y on the left, negative on the right — legs trailing.
-      hips: { x: -0.08, y: 0.10, z: 0.06 }, spine: { x: 0.10, y: 0.12, z: -0.08 },
-      neck: { x: 0.14, y: 0.08, z: 0 }, head: { x: 0.08, y: 0.10, z: 0 },
-      upperArmL: { x: -0.12, y: 0.34, z: -1.15 }, foreArmL: { x: 0.05, y: -0.55, z: 0.03 }, handL: { x: 0.08, y: -0.14, z: -0.12 },
-      upperArmR: { x: 0.10, y: -0.28, z: -0.92 }, foreArmR: { x: 0.04, y: 0.78, z: -0.05 }, handR: { x: 0.10, y: 0.12, z: -0.08 },
-      thighL: { x: -0.14, y: 0.05, z: 0.22 }, shinL: { x: 0, y: 0, z: -0.42 }, footL: { x: 0.24, y: 0, z: 0 },
-      thighR: { x: 0.20, y: -0.06, z: 0.40 }, shinR: { x: -0.03, y: 0.04, z: -0.68 }, footR: { x: 0.18, y: 0, z: 0 }
+    {     // Act 2 - Cluster, turned toward the stars
+      hips: { x: -0.05, y: 0.08, z: 0.04 }, spine: { x: 0.03, y: 0.10, z: -0.05 },
+      neck: { x: -0.06, y: 0.08, z: 0 }, head: { x: -0.04, y: 0.10, z: 0 }, ...this.arms('floatA', 'floatB'),
+      thighL: { x: -0.11, y: 0.05, z: 0.27 }, shinL: { x: 0, y: 0, z: -0.38 }, footL: { x: 0.22, y: 0, z: 0 },
+      thighR: { x: 0.15, y: -0.06, z: 0.42 }, shinR: { x: -0.03, y: 0.04, z: -0.60 }, footR: { x: 0.18, y: 0, z: 0 }
     },
-    {     // Act 3 — Trail / Experience. Frozen — do not change.
-      spine: { x: -0.07, y: 0.03, z: 0.04 }, neck: { x: 0.05, y: 0.04, z: 0 }, head: { x: 0.04, y: 0.06, z: -0.02 },
-      hips: { x: -0.08, y: 0.03, z: 0.03 },
-      shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.12, y: 0, z: 0 },
-      upperArmL: { x: -0.12, y: -0.34, z: -0.86 }, foreArmL: { x: 0.12, y: -0.72, z: 0.03 }, handL: { x: 0, y: -0.16, z: -0.12 },
-      upperArmR: { x: 0.18, y: 0.40, z: -0.92 }, foreArmR: { x: 0.05, y: 0.60, z: -0.09 }, handR: { x: 0.10, y: 0.03, z: -0.05 },
-      thighL: { x: -0.34, y: 0.07, z: 0.22 }, shinL: { x: 0, y: 0, z: -0.44 }, footL: { x: 0.20, y: 0, z: 0 },
-      thighR: { x: 0.14, y: -0.14, z: 0.30 }, shinR: { x: -0.04, y: 0.20, z: -0.58 }, footR: { x: 0.24, y: 0, z: 0 }
+    {     // Act 3 - Experience, turned slightly back along the timeline
+      spine: { x: -0.04, y: 0.05, z: 0.04 }, neck: { x: 0.04, y: 0.06, z: 0 }, head: { x: 0.03, y: 0.08, z: -0.02 },
+      hips: { x: -0.05, y: 0.04, z: 0.03 }, shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.06, y: 0, z: 0 }, ...this.arms('floatB', 'floatA'),
+      thighL: { x: -0.13, y: 0.06, z: 0.36 }, shinL: { x: 0, y: 0, z: -0.54 }, footL: { x: 0.20, y: 0, z: 0 },
+      thighR: { x: 0.10, y: -0.08, z: 0.28 }, shinR: { x: -0.03, y: 0.08, z: -0.40 }, footR: { x: 0.22, y: 0, z: 0 }
     },
-    {     // Act 4 — Signals / Projects. "Reach": right arm raised, left swept low. The 0.58
-          // shoulder gap (upperArmR.y 0.52 vs upperArmL.y -0.22) is what reads as reaching
-          // rather than posing.
-      hips: { x: 0.02, y: 0.14, z: 0.04 }, spine: { x: 0.04, y: 0.18, z: 0.14 },
-      neck: { x: 0.06, y: 0.14, z: -0.06 }, head: { x: 0.04, y: 0.14, z: 0.09 },
-      upperArmR: { x: 0.16, y: 0.52, z: -0.44 }, foreArmR: { x: 0.05, y: 1.45, z: -0.08 }, handR: { x: 0.18, y: 0.14, z: -0.10 },
-      upperArmL: { x: -0.20, y: -0.22, z: -1.02 }, foreArmL: { x: 0.04, y: -0.34, z: 0.03 }, handL: { x: -0.12, y: -0.16, z: -0.18 },
-      thighL: { x: -0.34, y: 0.06, z: 0.30 }, shinL: { x: 0, y: 0, z: -0.24 }, footL: { x: 0.28, y: 0, z: 0 },
-      thighR: { x: 0.14, y: -0.08, z: 0.72 }, shinR: { x: -0.04, y: 0.05, z: -1.35 }, footR: { x: 0.30, y: 0, z: 0 }
+    {     // Act 4 - Projects, facing the planets (the soft reach is layered on in poseTarget)
+      hips: { x: 0, y: 0.10, z: 0.04 }, spine: { x: 0.02, y: 0.12, z: 0.06 },
+      neck: { x: 0.03, y: 0.10, z: -0.03 }, head: { x: 0.02, y: 0.10, z: 0.05 }, ...this.arms('floatA', 'floatB'),
+      thighL: { x: -0.12, y: 0.05, z: 0.29 }, shinL: { x: 0, y: 0, z: -0.37 }, footL: { x: 0.24, y: 0, z: 0 },
+      thighR: { x: 0.12, y: -0.06, z: 0.43 }, shinR: { x: -0.03, y: 0.04, z: -0.61 }, footR: { x: 0.26, y: 0, z: 0 }
     },
-    {     // Act 5 — Waystation / Skills. "Standing": genuinely upright now that the feet plant on
-          // the deck — near-neutral hips/knees (not the old floating pose's crouch), flat feet
-          // (the one act where the figure is on a surface, so pointed toes would read wrong),
-          // weight settled onto the left leg, neck pitched back so the helmet angles up toward
-          // the labels. The turn and half-reach toward a hovered station are layered on in
-          // poseTarget().
-      hips: { x: -0.02, y: 0.04, z: 0.03 }, spine: { x: -0.04, y: 0.05, z: -0.02 },
-      neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 },
-      upperArmL: { x: -0.08, y: -0.18, z: -1.20 }, foreArmL: { x: 0.03, y: -0.30, z: 0.02 }, handL: { x: 0.06, y: -0.10, z: -0.06 },
-      upperArmR: { x: 0.10, y: 0.14, z: -1.15 }, foreArmR: { x: 0.03, y: 0.55, z: -0.04 }, handR: { x: 0.14, y: 0.08, z: -0.04 },
-      thighL: { x: -0.16, y: 0.02, z: 0.04 }, shinL: { x: 0, y: 0, z: -0.08 }, footL: { x: 0, y: 0, z: 0 },
-      thighR: { x: 0.08, y: -0.02, z: 0.09 }, shinR: { x: 0, y: 0, z: -0.13 }, footR: { x: 0, y: 0, z: 0 }
+    {     // Act 5 - Skills, standing on the deck: weight on the right leg, helmet tipped up to the labels
+      hips: { x: 0.01, y: 0.04, z: -0.04 }, spine: { x: 0.05, y: 0.05, z: 0.03 },
+      neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 }, ...this.arms('floatA', 'leanB'),
+      thighL: { x: -0.13, y: 0.02, z: 0.15 }, shinL: { x: 0, y: 0, z: -0.25 }, footL: { x: 0, y: 0, z: 0 },
+      thighR: { x: 0.07, y: -0.02, z: 0.06 }, shinR: { x: 0, y: 0, z: -0.18 }, footR: { x: 0, y: 0, z: 0 }
     },
-    {     // Act 6 — Ringed World / Contact. "Settled": the quietest pose, facing camera, arms
-          // relaxed slightly forward. applyRigPose runs its per-bone drift at ~60% amplitude here
-          // so it reads as having come to rest.
-      hips: { x: -0.04, y: 0.08, z: 0.03 }, spine: { x: -0.06, y: 0.10, z: 0.05 },
-      neck: { x: 0.08, y: 0.06, z: 0 }, head: { x: 0.04, y: 0.08, z: 0.03 },
-      upperArmL: { x: -0.10, y: -0.34, z: -1.12 }, foreArmL: { x: 0.04, y: -0.70, z: 0.02 }, handL: { x: 0.10, y: -0.18, z: -0.14 },
-      upperArmR: { x: 0.12, y: 0.28, z: -0.90 }, foreArmR: { x: 0.03, y: 0.95, z: -0.06 }, handR: { x: 0.12, y: 0.16, z: -0.08 },
-      thighL: { x: -0.16, y: 0.05, z: 0.34 }, shinL: { x: 0, y: 0, z: -0.52 }, footL: { x: 0.18, y: 0, z: 0 },
-      thighR: { x: 0.24, y: -0.06, z: 0.56 }, shinR: { x: -0.03, y: 0.04, z: -0.78 }, footR: { x: 0.24, y: 0, z: 0 }
+    {     // Act 6 - Contact, leaning back as if against the ring's edge, legs loosely bent
+      hips: { x: -0.10, y: 0.08, z: 0.03 }, spine: { x: -0.12, y: 0.10, z: 0.05 },
+      neck: { x: 0.12, y: 0.06, z: 0 }, head: { x: 0.08, y: 0.08, z: 0.03 }, ...this.arms('leanA', 'leanB'),
+      thighL: { x: -0.12, y: 0.05, z: 0.36 }, shinL: { x: 0, y: 0, z: -0.50 }, footL: { x: 0.18, y: 0, z: 0 },
+      thighR: { x: 0.16, y: -0.06, z: 0.44 }, shinR: { x: -0.03, y: 0.04, z: -0.61 }, footR: { x: 0.24, y: 0, z: 0 }
     }
   ];
 
@@ -506,24 +507,21 @@ class Component {
   LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent; legs near-neutral. The
                      // only launch keyframe where feet stay flat (x: 0) rather than curled.
     spine: { x: 0, y: 0, z: 0 }, neck: { x: 0, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 }, hips: { x: 0, y: 0, z: 0 },
-    upperArmL: { x: 0, y: -0.10, z: -1.20 }, foreArmL: { x: 0, y: -0.30, z: 0 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: 0, y: 0.08, z: -0.98 }, foreArmR: { x: 0, y: 0.22, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    ...this.arms('standB', 'standA'),
     thighL: { x: -0.06, y: 0, z: 0.06 }, shinL: { x: 0, y: 0, z: -0.10 }, footL: { x: 0.04, y: 0, z: 0 },
     thighR: { x: 0.08, y: 0, z: 0.10 }, shinR: { x: 0, y: 0, z: -0.16 }, footR: { x: 0.02, y: 0, z: 0 }
   };
   LAUNCH_CROUCH = {   // knees bent deeply, hips lowered (handled at root level), torso leaning
                       // forward, arms drawn back and down behind the body
     hips: { x: 0.30, y: 0, z: 0 }, spine: { x: 0.22, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 },
-    upperArmL: { x: 0, y: 0.55, z: -1.15 }, foreArmL: { x: 0, y: -0.60, z: 0 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: 0, y: -0.48, z: -0.92 }, foreArmR: { x: 0, y: 0.48, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    ...this.arms('glide', 'glide'),
     thighL: { x: -0.14, y: 0, z: 0.85 }, shinL: { x: 0, y: 0, z: -1.25 }, footL: { x: 0.10, y: 0, z: 0 },
     thighR: { x: 0.18, y: 0, z: 1.08 }, shinR: { x: 0, y: 0, z: -1.40 }, footR: { x: 0.06, y: 0, z: 0 }
   };
   LAUNCH_EXTEND = {   // push-off: legs extending then trailing loosely below/behind; arms
                       // drifting outward and upward from the shoulders, elbows softly bent
     hips: { x: -0.14, y: 0, z: 0 }, spine: { x: -0.08, y: 0, z: 0 }, neck: { x: 0.10, y: 0, z: 0 },
-    upperArmL: { x: 0, y: -0.30, z: -0.72 }, foreArmL: { x: 0, y: -0.45, z: 0 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: 0, y: 0.36, z: -0.50 }, foreArmR: { x: 0, y: 0.62, z: 0 }, handR: { x: 0, y: 0, z: 0 },
+    ...this.arms('floatA', 'floatB'),       // Phase 49: by the sides (they used to lift to a T)
     thighL: { x: -0.16, y: 0, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.30 }, footL: { x: 0.24, y: 0, z: 0 },
     thighR: { x: 0.22, y: 0, z: 0.34 }, shinR: { x: 0, y: 0, z: -0.52 }, footR: { x: 0.20, y: 0, z: 0 }
   };
@@ -3543,7 +3541,7 @@ class Component {
   // +Z leans toward its right.
   CHAIN = { hips: 0, spine: 0, neck: 0, head: 0, shoulderL: 1, shoulderR: 1, upperArmL: 1, upperArmR: 1, thighL: 1, thighR: 1,
             foreArmL: 2, foreArmR: 2, shinL: 2, shinR: 2, handL: 3, handR: 3, footL: 3, footR: 3 };
-  CHAIN_DELAY = [0, 0.06, 0.12, 0.18];               // seconds: torso, shoulders and hips, forearms and shins, hands and feet
+  CHAIN_DELAY = [0, 0.08, 0.24, 0.34];               // seconds: torso, shoulders and hips, forearms and shins, hands and feet (Phase 49: forearms and hands 0.2 to 0.4 s late)
   CHAIN_SPRING = [[1, 4], [0.8, 5], [0.65, 6], [0.65, 6]];   // [damping ratio, natural frequency]
   // Working range of each posed bone, [min, max] per axis. ASTRONAUT_RIG.md was not available,
   // so these are the envelope of every authored pose plus a margin, and stop short of the
@@ -3553,7 +3551,7 @@ class Component {
     hips: [[-0.4, 0.4], [-0.4, 0.4], [-0.3, 0.3]], spine: [[-0.4, 0.45], [-0.5, 0.5], [-0.35, 0.35]],
     neck: [[-0.4, 0.5], [-0.5, 0.5], [-0.3, 0.3]], head: [[-0.45, 0.5], [-0.6, 0.6], [-0.3, 0.3]],
     shoulderL: [[-0.35, 0.35], [-0.35, 0.35], [-0.35, 0.35]], shoulderR: [[-0.35, 0.35], [-0.35, 0.35], [-0.35, 0.35]],
-    upperArmL: [[-0.6, 0.6], [-1.75, 0.8], [-1.45, 0.75]], upperArmR: [[-0.6, 0.6], [-0.8, 1.75], [-1.45, 0.75]],
+    upperArmL: [[-1.2, 1.2], [-1.75, 0.8], [-1.56, 0.75]], upperArmR: [[-1.2, 1.2], [-0.8, 1.75], [-1.56, 0.75]],
     foreArmL: [[-0.4, 0.4], [-2.0, -0.08], [-0.3, 0.3]], foreArmR: [[-0.4, 0.4], [0.08, 2.0], [-0.3, 0.3]],
     handL: [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]], handR: [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]],
     thighL: [[-0.7, 0.7], [-0.4, 0.4], [-0.5, 1.3]], thighR: [[-0.7, 0.7], [-0.4, 0.4], [-0.5, 1.3]],
@@ -3580,7 +3578,7 @@ class Component {
     if (hv && S.nebW < 0.02) S.nebSide = this.nebSideOf(hv);
     S.nebW += ((hv && S.nebSide === this.nebSideOf(hv) ? 1 : 0) - S.nebW) * 0.09;
     if (S.nebW > 0.001) {
-      const R = this.POSES[4], w = S.nebW * 0.5, right = S.nebSide > 0;
+      const R = this._reachP || (this._reachP = this.arms('reach', 'reach')), w = S.nebW * 0.5, right = S.nebSide > 0;
       // the Reach arm as authored is the right one; mirrored onto the left it flips Y and X
       const arm = (dst, src, m) => { const o = out[dst], t = R[src]; o.x += (t.x * m - o.x) * w; o.y += (t.y * m - o.y) * w; o.z += (t.z - o.z) * w; };
       if (right) { arm('upperArmR', 'upperArmR', 1); arm('foreArmR', 'foreArmR', 1); arm('handR', 'handR', 1); }
@@ -3588,6 +3586,34 @@ class Component {
       // +Y on the spine turns toward the figure's left
       out.spine.y += (right ? -0.3 : 0.3) * S.nebW;
     }
+    // Phase 49. Standing rests (the moon, the deck): every 6 to 10 s the weight moves to the
+    // other leg over about 1.2 s; on the moon with a small low-gravity bounce.
+    const W = S.ws || (S.ws = { side: 1, x: 1, next: 0, hop: -1 });
+    this._hopY = 0;
+    if ((this.act === 1 || this.act === 5) && !moving && !this.reducedMotion) {
+      const now = performance.now();
+      if (!W.next) W.next = now + 6000 + Math.random() * 4000;
+      if (now > W.next && this.lifeBase() && !(this.life && (this.life.cur || this.life.sig))) { W.side = -W.side; W.next = now + 6000 + Math.random() * 4000; if (this.act === 1) W.hop = now; }
+      W.x += (W.side - W.x) * 0.035;
+      const x = (W.x - 1) * 0.5;                                    // 0 as authored, -1 fully on the other leg
+      const m = this.act === 1 ? 1 : -1;                            // (the deck pose is authored on the right leg)
+      out.hips.z += 0.07 * x * m; out.spine.z -= 0.05 * x * m; out.thighL.z -= 0.09 * x * m; out.shinL.z += 0.07 * x * m; out.thighR.z += 0.09 * x * m; out.shinR.z -= 0.07 * x * m;
+      if (W.hop >= 0) {
+        const u = (now - W.hop) / 1100 - 0.2, sm = this.smooth.bind(this);
+        if (u > 1.3) W.hop = -1;
+        else {
+          const fx = 0.16 * (sm(u, -0.2, 0) * (1 - sm(u, 0, 0.25)) + sm(u, 0.78, 1) * (1 - sm(u, 1, 1.3)));
+          out.thighL.z += fx; out.thighR.z += fx; out.shinL.z -= 1.7 * fx; out.shinR.z -= 1.7 * fx;
+          if (u > 0 && u < 1) this._hopY = 0.045 * Math.sin(Math.PI * u) * Math.sin(Math.PI * u);
+        }
+      }
+    } else { W.next = 0; W.hop = -1; }
+    // Projects: one soft reach toward the planets, a little further for the one under the pointer
+    if (this.act === 4 && !moving) {
+      S.prW = (S.prW || 0) + ((this.hoverProj >= 0 ? 0.62 : 0.34) - (S.prW || 0)) * 0.05;
+      const R = this._reachP || (this._reachP = this.arms('reach', 'reach'));
+      for (const k of ['upperArmR', 'foreArmR']) { const o = out[k], t = R[k]; o.x += (t.x - o.x) * S.prW; o.y += (t.y - o.y) * S.prW; o.z += (t.z - o.z) * S.prW; }
+    } else S.prW = 0;
     this.lifePose(out, mix);
     // __poseDebug('GRAB') and friends: hold one beat pose for inspection
     if (this._beatDebug && this.POSES[this._beatDebug]) mix(this.POSES[this._beatDebug], 1);
@@ -4081,6 +4107,86 @@ class Component {
     const t = e && e.target; if (t && t.closest && t.closest('.cj-chrome, #nextRef, #railRef, #skipIntroBtn')) return;
     this.lifeBeat(Math.random() < 0.5 ? 'nod' : 'bounce', 60);
   }
+  // ── Phase 49: where the arms are, in degrees and centimetres (for the checks; not run per frame) ──
+  // The torso and backpack are measured once from the skinned mesh: every triangle whose corners
+  // follow bones outside the arms, legs and head is sampled about every 2 cm, in the spine's
+  // frame, into a grid of 14 cm cells. An arm point's clearance is its distance to the nearest
+  // sample, less the arm's own thickness (measured the same way from the forearm). Gaps of more
+  // than about 6 cm are reported as 6. A point deep inside (nearer the spine's axis than half
+  // the torso's reach that way) counts as inside whatever its distance to the surface.
+  // A centimetre is 1/180 of the figure's standing height.
+  armInit() {
+    if (this._arm) return this._arm;
+    const T = window.THREE, R = this.rig; if (!R || !R.spine || !R.foreArmL) return null;
+    this.astro.updateMatrixWorld(true);
+    const P = b => b.getWorldPosition(new T.Vector3()), sc = this.astro.scale.x || 1;
+    const spQ = R.spine.getWorldQuaternion(new T.Quaternion()).invert(), spP = P(R.spine);
+    const loc = v => v.sub(spP).applyQuaternion(spQ).multiplyScalar(1 / sc);
+    const under = (b, roots) => { for (let x = b; x; x = x.parent) if (roots.indexOf(x) >= 0) return true; return false; };
+    const limbs = [R.shoulderL || R.upperArmL, R.shoulderR || R.upperArmR, R.thighL, R.thighR, R.neck].filter(Boolean);
+    const fa = P(R.foreArmL), fd = P(R.handL).sub(fa).normalize();
+    const pts = [], v = new T.Vector3(), d = new T.Vector3(); let rs = 0, rn = 0;
+    this.astro.traverse(o => {
+      if (!o.isSkinnedMesh || !o.geometry.attributes.skinIndex) return;
+      const G = o.geometry.attributes, B = o.skeleton.bones, kind = B.map(b => under(b, [R.foreArmL]) && !under(b, [R.handL]) ? 2 : (under(b, limbs) ? 1 : 0));
+      const N = G.position.count, W = new Array(N), K = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        K[i] = G.skinWeight.getX(i) < 0.5 ? 1 : kind[G.skinIndex.getX(i)]; if (K[i] === 1) continue;
+        v.fromBufferAttribute(G.position, i); o.boneTransform(i, v); o.localToWorld(v);
+        if (K[i] === 2) { d.copy(v).sub(fa); rs += d.addScaledVector(fd, -d.dot(fd)).length() / sc; rn++; } else W[i] = loc(v.clone());
+      }
+      const I = o.geometry.index, nt = I ? I.count / 3 : N / 3;
+      for (let t = 0; t < nt; t++) {
+        const a = I ? I.getX(t * 3) : t * 3, b = I ? I.getX(t * 3 + 1) : t * 3 + 1, c = I ? I.getX(t * 3 + 2) : t * 3 + 2;
+        if (K[a] || K[b] || K[c]) continue;
+        const A = W[a], Bv = W[b], C = W[c], area = d.copy(Bv).sub(A).cross(v.copy(C).sub(A)).length() / 2, n = Math.min(60, Math.max(1, Math.round(area / 0.0005)));
+        for (let j = 0; j < n; j++) { let u = (j * 0.618 + 0.31) % 1, w = (j * 0.755 + 0.17) % 1; if (u + w > 1) { u = 1 - u; w = 1 - w; } pts.push(A.clone().addScaledVector(d.copy(Bv).sub(A), u).addScaledVector(v.copy(C).sub(A), w)); }
+      }
+    });
+    if (pts.length < 100) return null;
+    const CELL = 0.14, key = (x, y, z) => (Math.floor(x / CELL) + 64) + 128 * (Math.floor(y / CELL) + 64) + 16384 * (Math.floor(z / CELL) + 64), grid = new Map();
+    pts.forEach(p => { const k = key(p.x, p.y, p.z); let g = grid.get(k); if (!g) grid.set(k, g = []); g.push(p); });
+    // how far the torso reaches from the spine's axis, by height and direction, for the deep-inside test
+    const up = loc(P(R.neck)).sub(loc(P(R.hips))).normalize(), e1 = new T.Vector3(1, 0, 0); e1.addScaledVector(up, -e1.dot(up)).normalize(); const e2 = new T.Vector3().crossVectors(up, e1);
+    let h0 = 1e9, h1 = -1e9; pts.forEach(p => { const h = p.dot(up); h0 = Math.min(h0, h); h1 = Math.max(h1, h); });
+    const NS = 12, NB = 16, S = []; for (let i = 0; i < NS; i++) S.push(new Float32Array(NB));
+    pts.forEach(p => { const sl = S[Math.max(0, Math.min(NS - 1, Math.floor((p.dot(up) - h0) / (h1 - h0) * NS)))], x = p.dot(e1), y = p.dot(e2), b = Math.floor((Math.atan2(y, x) + Math.PI) / (2 * Math.PI) * NB) % NB; sl[b] = Math.max(sl[b], Math.hypot(x, y)); });
+    const seg = (a, b) => P(R[a]).distanceTo(P(R[b])) / sc;
+    const tall = seg('footL', 'shinL') * 0.35 + seg('shinL', 'thighL') + Math.abs(loc(P(R.head)).dot(up) - loc(P(R.thighL)).dot(up)) + (this.face && this.face.R ? 1.9 * this.face.R * R.head.getWorldScale(v).x / sc : 0.25);
+    return this._arm = { grid: grid, key: key, CELL: CELL, up: up, e1: e1, e2: e2, h0: h0, h1: h1, NS: NS, NB: NB, S: S, armR: rn ? rs / rn : 0.06, cm: tall / 180, n: pts.length };
+  }
+  armState() {
+    const A = this.armInit(); if (!A) return null;
+    const T = window.THREE, R = this.rig, D = 180 / Math.PI, sc = this.astro.scale.x || 1;
+    this.astro.updateMatrixWorld(true);
+    const P = b => b.getWorldPosition(new T.Vector3());
+    const spQ = R.spine.getWorldQuaternion(new T.Quaternion()).invert(), spP = P(R.spine);
+    const up = P(R.neck).sub(P(R.hips)).normalize(), rt = P(R.upperArmR).sub(P(R.upperArmL)); rt.addScaledVector(up, -rt.dot(up)).normalize();
+    const fw = new T.Vector3().crossVectors(up, rt).multiplyScalar(this._astroFrontSign || 1);
+    const clr = (p, thick) => {                          // centimetres between the torso's surface and the arm's (negative: inside)
+      const q = p.clone().sub(spP).applyQuaternion(spQ).multiplyScalar(1 / sc), h = q.dot(A.up);
+      if (h > A.h0 && h < A.h1) {
+        const x = q.dot(A.e1), y = q.dot(A.e2), sl = A.S[Math.max(0, Math.min(A.NS - 1, Math.floor((h - A.h0) / (A.h1 - A.h0) * A.NS)))], r = Math.hypot(x, y);
+        if (r < 0.5 * sl[Math.floor((Math.atan2(y, x) + Math.PI) / (2 * Math.PI) * A.NB) % A.NB]) return -99;
+      }
+      let best = A.CELL * A.CELL;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const g = A.grid.get(A.key(q.x + i * A.CELL, q.y + j * A.CELL, q.z + k * A.CELL)); if (!g) continue; for (let n = 0; n < g.length; n++) { const d2 = g[n].distanceToSquared(q); if (d2 < best) best = d2; } }
+      return Math.min(6, (Math.sqrt(best) - thick) / A.cm);
+    };
+    const one = (s, sg) => {
+      const sh = P(R['upperArm' + s]), el = P(R['foreArm' + s]), wr = P(R['hand' + s]), a = el.clone().sub(sh).normalize(), f = wr.clone().sub(el).normalize();
+      let c = 99, at = ''; const parts = {};
+      const tryP = (p, n, th) => { const x = clr(p, th); if (x < c) { c = x; at = n; } if (parts[n] === undefined || x < parts[n]) parts[n] = +x.toFixed(1); };
+      // (the top half of the upper arm is the shoulder joint itself, which always touches the torso)
+      for (const t of [0.7, 0.85]) tryP(sh.clone().lerp(el, t), 'upper arm', A.armR * 1.1);
+      tryP(el, 'upper arm', A.armR * 1.1);                 // the elbow is the upper arm's end
+      for (const t of [0.3, 0.5, 0.75]) tryP(el.clone().lerp(wr, t), 'forearm', A.armR);
+      tryP(wr, 'hand', A.armR * 0.8); tryP(wr.clone().addScaledVector(f, 9 * A.cm * sc), 'hand', A.armR * 0.8);
+      return { out: +(Math.atan2(a.dot(rt) * sg, -a.dot(up)) * D).toFixed(1), fwd: +(Math.atan2(a.dot(fw), -a.dot(up)) * D).toFixed(1), elbow: +(a.angleTo(f) * D).toFixed(1), clear: +c.toFixed(1), at: at, parts: parts };
+    };
+    return { L: one('L', -1), R: one('R', 1) };
+  }
+
   // world axes of the figure and its right shoulder, for placing a hand
   lifeFrame() {
     const T = window.THREE, R = this.rig, K = this._lf || (this._lf = { q: new T.Quaternion(), up: new T.Vector3(), fr: new T.Vector3(), rt: new T.Vector3(), sR: new T.Vector3(), sL: new T.Vector3(), hd: new T.Vector3(), L: 1 });
@@ -4223,7 +4329,7 @@ class Component {
       }
     }
     if (c) {
-      const t = (now - c.t0) / 1000, k = c.cancel ? 1 - sm((now - c.cancel) / 800, 0, 1) : 1;
+      const t = (now - c.t0) / 1000, k = c.cancel ? 1 - sm((now - c.cancel) / (c.name === 'reach' ? 1450 : 1150), 0, 1) : 1;        // Phase 49: back to the base pose over 1.15 s (was 0.8); 1.45 s from the full reach, the longest way back
       let done = false;
       if (c.name === 'tumble') {
         // drifts down about a unit, once round head over heels in 6 s, then rights itself
@@ -4242,7 +4348,8 @@ class Component {
         L.light.visible = op > 0.004; L.light.position.copy(P); L.light.material.opacity = 0.75 * op; L.light.scale.setScalar(0.32 * sc);
         const w = sm(t, 0.7, 1.7) * (1 - sm(t, 4.5, 5.5)) * k;
         L.look = t > 0.5 && t < 5.4; L.ry = this.lifeYaw(P, 0.55) * w;
-        L.armW = sm(t, 2.0, 2.8) * (1 - sm(t, 3.4, 4.2)) * k; L.armSide = c.side; L.armT.copy(P);
+        L.armW = sm(t, 1.7, 2.9) * (1 - sm(t, 3.4, 4.6)) * k; L.armSide = c.side;
+        if (!c.aP) c.aP = P.clone(); c.aP.lerp(P, Math.min(1, dt * 1.8)); L.armT.copy(c.aP);        // the hand trails the light a little, so the arm never whips after it
         L.curl = sm(t, 2.95, 3.25) * (1 - sm(t, 3.7, 4.3)) * k;
         L.poseN = 'shrug'; L.poseW = sm(t, 4.5, 5.1) * (1 - sm(t, 5.7, 6.5)) * k;
         done = t > 6.8 || (c.cancel && k <= 0);
@@ -4282,18 +4389,18 @@ class Component {
         done = t > 4.1 || (c.cancel && k <= 0);
       } else if (c.name === 'tap') {
         // two taps on the side of the helmet, head tilted to it
-        const K = this.lifeFrame(), w = sm(t, 0, 1.0) * (1 - sm(t, 2.2, 3.2)) * k, tp = Math.max(0, Math.sin(2 * Math.PI * 1.6 * (t - 1.05))) * sm(t, 1.05, 1.15) * (1 - sm(t, 2.2, 2.3));
+        const K = this.lifeFrame(), w = sm(t, 0, 1.35) * (1 - sm(t, 2.5, 3.8)) * k, tp = Math.max(0, Math.sin(2 * Math.PI * 1.6 * (t - 1.35))) * sm(t, 1.35, 1.45) * (1 - sm(t, 2.5, 2.6));
         L.armSide = 'R'; L.armW = w; L.rz = -0.07 * w * fs;
         L.armT.copy(K.hd).addScaledVector(K.rt, (0.50 - 0.09 * tp) * K.L).addScaledVector(K.up, 0.10 * K.L).addScaledVector(K.fr, 0.22 * K.L);     // far enough out that the elbow is never folded shut
         L.armPole = L.v2.copy(K.rt).addScaledVector(K.up, -0.5);
-        done = t > 3.4 || (c.cancel && k <= 0);
+        done = t > 4.0 || (c.cancel && k <= 0);
       } else if (c.name === 'current') {
         // slides about 1.8 units sideways, leaning; one push of a hand stops it; it drifts back
         L.pos.addScaledVector(c.dir, 1.8 * s(t, 0, 2.7) * (1 - s(t, 3.1, 7.0)) * k);
         const dl = L.v2.copy(c.dir).applyQuaternion(L.q.copy(A.quaternion).invert()).x;
         L.rz = dl * (0.2 * (sm(t, 0.1, 1.3) - sm(t, 2.3, 3.1)) - 0.1 * sm(t, 2.6, 3.1) * (1 - sm(t, 3.4, 4.6))) * k;
-        L.armW = sm(t, 1.9, 2.5) * (1 - sm(t, 3.3, 4.1)) * k; L.armSide = c.side;
-        this.rig['upperArm' + c.side].getWorldPosition(L.armT).addScaledVector(c.dir, (this._armLen || 0.8) * sc * (0.5 + 0.48 * sm(t, 2.5, 3.0))); L.armT.y += 0.08 * sc;
+        L.armW = sm(t, 1.6, 2.6) * (1 - sm(t, 3.3, 4.4)) * k; L.armSide = c.side;
+        this.rig['upperArm' + c.side].getWorldPosition(L.armT).addScaledVector(c.dir, (this._armLen || 0.8) * sc * (0.5 + 0.48 * sm(t, 2.4, 3.2))); L.armT.y += 0.08 * sc;
         done = t > 7.2 || (c.cancel && k <= 0);
       } else {
         // looks at two things in the scene, then back at the camera
@@ -4513,19 +4620,30 @@ class Component {
   // Phase 31: the same job solved in closed form (two bones, law of cosines), for the flying
   // arms. The elbow goes on the side `pole` points to and can never fold the wrong way, which
   // the turn-by-turn version above did whenever the arm passed through straight.
-  reachArm2(side, target, pole, pw) {
+  reachArm2(side, target, pole, pw, hard) {
     const T = window.THREE, R = this.rig, up = R['upperArm' + side], fo = R['foreArm' + side], ha = R['hand' + side];
     const K = this._rk2 || (this._rk2 = { s: new T.Vector3(), e: new T.Vector3(), h: new T.Vector3(), n: new T.Vector3(), p: new T.Vector3(), a: new T.Vector3(), b: new T.Vector3(), q: new T.Quaternion(), pw: new T.Quaternion() });
     this.astro.updateMatrixWorld(true);
     up.getWorldPosition(K.s); fo.getWorldPosition(K.e); ha.getWorldPosition(K.h);
     const l1 = K.s.distanceTo(K.e), l2 = K.e.distanceTo(K.h);
     K.n.copy(target).sub(K.s); let d = K.n.length(); if (d < 1e-6) return; K.n.multiplyScalar(1 / d);
+    // (Phase 51: the last fifth of the reach is a soft knee, ending at 0.97 of the arm. The elbow's angle changes without
+    // limit as an arm leaves full stretch, so a hand coming back from a point beyond reach used
+    // to start with a step: the limb jump on a click during "reach and miss". `hard` keeps the
+    // old limit, for the grip on the lens, whose distance is itself eased.)
+    { const r = d / (l1 + l2); if (!hard && r > 0.8) d = (l1 + l2) * (0.8 + 0.17 * Math.tanh((r - 0.8) / 0.17)); }
     d = Math.max(Math.abs(l1 - l2) + 0.02 * l1, Math.min((l1 + l2) * 0.995, d));
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     // elbow side: the pole's (the written pose's own, if the pole lies along the arm)
-    K.p.copy(pole).addScaledVector(K.n, -pole.dot(K.n)).normalize();
+    // (Phase 51: when the arm points nearly along the pole, or straight away from it, the pole's
+    // side is undefined and used to flip from frame to frame: about one click in six during
+    // "reach and miss" stepped the upper arm by 20 to 50 degrees. The pose's own elbow side now
+    // takes over smoothly as the pole's sideways part shrinks.)
+    K.p.copy(pole).addScaledVector(K.n, -pole.dot(K.n));
+    const pl = K.p.length() / Math.max(1e-6, pole.length()), pk = pl <= 0.12 ? 0 : (pl >= 0.87 ? 1 : (pl - 0.12) / 0.75), pkw = pk * pk * (3 - 2 * pk);
+    if (pl > 1e-6) K.p.normalize(); else K.p.set(0, 0, 0);
     K.a.copy(K.e).sub(K.s); K.a.addScaledVector(K.n, -K.a.dot(K.n));
-    if (K.a.lengthSq() > 1e-8) { K.a.normalize(); if (K.p.lengthSq() < 0.5) K.p.copy(K.a); }
+    if (K.a.lengthSq() > 1e-8) { K.a.normalize(); if (pkw < 1) K.p.multiplyScalar(pkw).addScaledVector(K.a, 1 - pkw); }
     if (K.p.lengthSq() < 1e-8) return;
     K.p.normalize();
     const turn = (bone, from, to) => {
@@ -4569,7 +4687,7 @@ class Component {
   // fingers. Runs after applyRigPose and before the floating layer is added.
   poseOverlays() {
     const tr = this.tr, C = this.curl; if (!C) return;
-    let cl = 0, cr = 0;
+    let cl = 0.5, cr = 0.42;                           // Phase 49: relaxed hands, fingers half-curled (not the same on both sides)
     if (tr && tr.k === 2 && this.rig && this.rig.handR) {
       // Phase 48: the right arm holds the lens by the middle of its left edge and pushes it. The
       // wrist is put on the sight line through the left edge of the picture, 60% of the way down,
@@ -4605,11 +4723,11 @@ class Component {
         this.astro.updateMatrixWorld(true);
       }
       if (w > 0.001) {
-        this.reachArm2('R', G.t, G.pole.set(this.T2_POLE[0], this.T2_POLE[1], this.T2_POLE[2]).applyQuaternion(G.q), w);
+        this.reachArm2('R', G.t, G.pole.set(this.T2_POLE[0], this.T2_POLE[1], this.T2_POLE[2]).applyQuaternion(G.q), w, true);
         tr.gripMiss = R.handR.getWorldPosition(G.pole).distanceTo(G.t);
         tr.gripReach = R.upperArmR.getWorldPosition(G.pole).distanceTo(G.t) / tr.armL; tr.armK = kArm;
       }
-      cr = 0.6 * w; cl = 0.18 * s(q, 0.02, 0.2) * (1 - s(q, 0.79, 1));
+      cr = 0.42 + 0.18 * w; cl = 0.5;
     } else if (this._armK && this._armK !== 1 && this.rig && this.rig.upperArmR.userData.s0) {
       this.rig.upperArmR.scale.copy(this.rig.upperArmR.userData.s0); this.rig.handR.scale.copy(this.rig.handR.userData.s0); this._armK = 1;
     }
@@ -4675,7 +4793,7 @@ class Component {
       const w = this.flyArms(tr);
       if (w > 0) { cl = Math.max(cl, 0.22 * w); cr = Math.max(cr, 0.22 * w); }
     }
-    C.L = cl; C.R = cr;
+    C.L += (cl - C.L) * 0.25; C.R += (cr - C.R) * 0.25;      // eased, so a change of hand shape is never a step
     this.applyFingers();
   }
   // Phase 31: the arms of the flying motion, placed in the body's own frame. (Phase 45: the
@@ -4706,13 +4824,19 @@ class Component {
       K.d0.copy(K.up).multiplyScalar(0.9).addScaledVector(K.fr, 0.42).addScaledVector(K.out, 0.14).normalize();
       K.ax.copy(K.out).multiplyScalar(1 - m).addScaledVector(K.fr, m).addScaledVector(K.out, 0.25).normalize();
       K.t.copy(K.d0).multiplyScalar(Math.cos(ang)).addScaledVector(K.ax, Math.sin(ang)).normalize().multiplyScalar(L * (0.96 - 0.10 * th)).add(sh);
-      if (f.tuck > 0.001) K.t.lerp(K.b.copy(sh).addScaledVector(K.fr, 0.34 * L).addScaledVector(K.up, -0.2 * L).addScaledVector(K.out, -0.2 * L), f.tuck);
+      // Phase 49: the glide. The hands used to finish at the hips and inward, with the forearms
+      // sunk in the torso. They now end beside the body and a little behind it, elbows slightly
+      // bent, so both arms show from behind.
+      { const gl = sm(Math.max(0, Math.min(1, (ph0 - 0.30) / 0.22)));
+        if (gl > 0.001) K.t.lerp(K.b.copy(K.up).multiplyScalar(-1).addScaledVector(K.fr, -0.22).addScaledVector(K.out, side === 'L' ? 0.31 : 0.27).normalize().multiplyScalar(L * 0.99).add(sh), gl); }
+      // (Phase 49: the tuck no longer brings the hands to the chest. Seen from behind in the tunnel
+      // that hid both arms; they keep the glide and only the legs tuck.)
       if (bw > 0.001) K.t.lerp(K.b.copy(K.out).multiplyScalar(0.8).addScaledVector(K.fr, 0.5).addScaledVector(K.up, 0.32).normalize().multiplyScalar(L * 0.94).add(sh), bw);
       // blended by where the hand goes, not by turning the bones part of the way: the written pose
       // has the arm down and the stroke starts with it overhead, and half way between those two
       // rotations is not a pose
       if (wa < 0.999) K.t.lerp(R['hand' + side].getWorldPosition(K.b), 1 - wa);
-      this.reachArm2(side, K.t, K.p.copy(K.fr).multiplyScalar(-0.8).addScaledVector(K.out, 0.45).addScaledVector(K.up, -0.15), wa);
+      this.reachArm2(side, K.t, K.p.copy(K.fr).multiplyScalar(-0.8).addScaledVector(K.out, 0.35).addScaledVector(K.up, -0.15), wa);
     }
     return wa;
   }
@@ -4728,7 +4852,7 @@ class Component {
   floatInit(model, clip) {
     const T = window.THREE;
     const slotOf = new Map(); Object.keys(this.rig).forEach(k => slotOf.set(this.rig[k], k));
-    const share = k => !k ? 0.3 : (k === 'head' ? 0.6 : (k === 'hips' || k === 'spine' || k === 'neck' ? 0.5 : 0.3));
+    const share = k => !k ? 0.3 : (k === 'head' ? 0.6 : (k === 'hips' || k === 'spine' || k === 'neck' ? 0.5 : (k === 'upperArmL' || k === 'upperArmR' || k === 'shoulderL' || k === 'shoulderR' ? 0.1 : 0.3)));
     const F = { mixer: new T.AnimationMixer(model), bones: [], root: null, id: new T.Quaternion(), tmp: new T.Quaternion() };
     clip.tracks.forEach(tr => {
       const dot = tr.name.lastIndexOf('.'), b = model.getObjectByName(tr.name.slice(0, dot)), path = tr.name.slice(dot + 1);
@@ -4912,7 +5036,7 @@ class Component {
     S.cz += (c8(-0.035 * (S.v[S.iL + 2] - S.v[S.iR + 2])) - S.cz) * kc;
     // (5) idle life
     const TAU = Math.PI * 2, quiet = this.act === 6 && !this.tr ? 0.6 : 1;
-    const breath = this.reducedMotion ? 0 : 0.02 * Math.sin(TAU * 0.22 * time);
+    const breath = (this.reducedMotion ? 0.012 : 0.02) * Math.sin(TAU * 0.22 * time);       // chest and shoulders, every 4.5 s (kept, smaller, with reduced motion)
     // (6) look-at, spring-smoothed and clamped
     const L = S.look, lt = this.lookTarget(now);
     let wy = 0, wp = 0;
@@ -4940,8 +5064,10 @@ class Component {
       const k = slots[i], b = this.rig[k], c = S.chain[i], j = i * 3;
       // (Phase 25: limbs get about 2.4x the idle sway they had, eased down with the float gains)
       const lg = c === 0 ? 1 : 2.4 * (/Arm|hand|shoulder/.test(k) ? fgA : fgB);
-      const d = this.reducedMotion ? 0 : S.amp[i] * quiet * lg * (0.6 * Math.sin(TAU * S.f1[i] * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * time + S.p2[i]));
-      let x = S.x[j] + d * 0.4, y = S.x[j + 1] + d * 0.6, z = S.x[j + 2] + d;
+      const d = this.reducedMotion ? S.amp[i] * 0.3 * (0.6 * Math.sin(TAU * S.f1[i] * 0.3 * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * 0.3 * time + S.p2[i])) : S.amp[i] * quiet * lg * (0.6 * Math.sin(TAU * S.f1[i] * time + S.p1[i]) + 0.4 * Math.sin(TAU * S.f2[i] * time + S.p2[i]));
+      const ua = k === 'upperArmL' || k === 'upperArmR' ? 0.3 : 1;      // Phase 49: the upper arms sway least, so they stay inside 15 degrees and off the body
+      let x = S.x[j] + d * 0.4 * ua, y = S.x[j + 1] + d * 0.6 * ua, z = S.x[j + 2] + d * ua;
+      if (k === 'shoulderL' || k === 'shoulderR') z += breath * 0.8;
       if (k === 'spine') { x += breath + IN.z * 0.35; y += S.cy + lead; z += IN.x * 0.4 + S.cz - lean; }
       else if (k === 'hips') { y -= lead; }
       else if (k === 'neck') { x += -breath * 0.5 + L.pitch * 0.4; y += L.yaw * 0.4 + lead * 0.4; }
@@ -5730,9 +5856,20 @@ class Component {
       const calm = 1 - 0.65 * Math.max(fl ? fl.w : 0, ww);
       const LF = this.lifeUpdate(dt, now, time);                 // Phase 32: rest behaviours, on the same node
       this.faceUpdate(dt, now, time);                            // Phase 46: the LED face
-      this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg * calm + (fl ? fl.lean * fs : 0) + LF.rx, this.nz(time, 2) * 0.14 * fg * calm + (fl ? fl.roll : 0) + LF.ry, this.nz(time, 3) * 0.087 * fg * calm + LF.rz);
+      // Phase 49: on top of the slow noise, a drift of 3 to 5 degrees and 0.05 units on periods of
+      // 7.3, 9.7, 11.1 and 13 s. Slowest at Contact. With reduced motion a third of it at a third
+      // of the speed, and nothing else.
+      // (the size eases between rests and travel, and the clock is never rescaled, so nothing steps
+      // as a transition begins or ends)
+      const rm = this.reducedMotion, TAU = Math.PI * 2, atRest = !this.tr, dt7 = rm ? time / 3 : time;
+      this._dgK = (this._dgK === undefined ? 1 : this._dgK) + ((atRest && this.act === 6 ? 0.6 : (atRest && (this.act === 1 || this.act === 5) ? 0.3 : 1)) - (this._dgK === undefined ? 1 : this._dgK)) * Math.min(1, dt * 1.2);
+      this._dpK = (this._dpK || 0) + ((atRest && this.act !== 1 && this.act !== 5 ? 1 : 0) - (this._dpK || 0)) * Math.min(1, dt * 1.2);
+      const dg = (rm ? 0.35 : fg * calm) * this._dgK;
+      const dx = 0.045 * Math.sin(TAU * dt7 / 7.3) * dg, dy = 0.062 * Math.sin(TAU * dt7 / 11.1 + 1.3) * dg, dz = 0.04 * Math.sin(TAU * dt7 / 13 + 2.1) * dg;
+      this.astroTumble.rotation.set(this.nz(time, 1) * 0.065 * fg * calm + dx + (fl ? fl.lean * fs : 0) + LF.rx, this.nz(time, 2) * 0.085 * fg * calm + dy + (fl ? fl.roll : 0) + LF.ry, this.nz(time, 3) * 0.055 * fg * calm + dz + LF.rz);
       const wp = ww ? this.tr.walkPh : 0;
-      this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0), 0).add(LF.loc);
+      this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0) + (this._hopY || 0), 0).add(LF.loc);
+      if (this._dpK > 0.001) { this.astroTumble.position.x += 0.05 * Math.sin(TAU * dt7 / 9.7 + 0.4) * dg * this._dpK; this.astroTumble.position.y += 0.05 * Math.sin(TAU * dt7 / 12.3 + 2.6) * dg * this._dpK; }
     }
     if (!this.tr) this.astro.position.y += Math.sin(time * 0.42 + 1.0) * 0.02;
     // reaching arm in Act 3 (procedural fallback only — superseded by applyRigPose below when a
@@ -9129,7 +9266,7 @@ LOGS = [
 
   chestUpdate(time) {
     if (!this.chest) { if (this.rig && this.p > 0.2) this.chestInit(); if (!this.chest) return; }
-    const C = this.chest, tr = this.tr;
+    const C = this.chest, tr = this.tr, T = window.THREE;
     let on = this.p > 0.2858 ? 1 : 0, size = 1;
     if (tr && tr.k === 3) {
       on = this.ss5(tr.q, 0.09, 0.13);
@@ -9145,7 +9282,7 @@ LOGS = [
     C.patch.material.opacity = on * b;
     C.spr.material.opacity = on * 0.55 * b;
     // Phase 48: the glow is never wider than 1.5 helmets, at any size the flare or the charge asks for
-    if (!C.cap && this.face && this.face.R) C.cap = 1.5 * 2 * this.face.R * this.rig.head.getWorldScale(this._trS.v1).x / (this.astro.scale.x || 1);
+    if (!C.cap && this.face && this.face.R) C.cap = 1.5 * 2 * this.face.R * this.rig.head.getWorldScale(new T.Vector3()).x / (this.astro.scale.x || 1);
     C.spr.scale.setScalar(Math.min(0.34 * size, C.cap || 0.6));
     C.patch.scale.setScalar(Math.min(1.6, size));
   }
@@ -10161,8 +10298,7 @@ LOGS = [
   // legs trailing, head up along the direction of travel.
   TRANSIT = {
     hips: { x: -0.06, y: 0.06, z: 0.04 }, spine: { x: 0.12, y: 0.08, z: -0.05 }, neck: { x: -0.10, y: 0.05, z: 0 }, head: { x: -0.08, y: 0.06, z: 0 },
-    upperArmL: { x: -0.10, y: 0.28, z: -1.18 }, foreArmL: { x: 0.05, y: -0.48, z: 0.03 }, handL: { x: 0.08, y: -0.14, z: -0.12 },
-    upperArmR: { x: 0.10, y: -0.24, z: -1.02 }, foreArmR: { x: 0.04, y: 0.66, z: -0.05 }, handR: { x: 0.10, y: 0.12, z: -0.08 },
+    ...this.arms('glide', 'glide'),
     thighL: { x: -0.12, y: 0.05, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.36 }, footL: { x: 0.26, y: 0, z: 0 },
     thighR: { x: 0.16, y: -0.06, z: 0.30 }, shinR: { x: -0.03, y: 0.04, z: -0.58 }, footR: { x: 0.20, y: 0, z: 0 }
   };
@@ -10187,14 +10323,14 @@ LOGS = [
       upperArmR: { x: 0, y: 0.10, z: -0.55 }, foreArmR: { x: 0, y: 0.35, z: 0 }, spine: { x: -0.12, y: 0, z: 0 }, hips: { x: -0.06, y: 0, z: 0 } },
     PUSH: { upperArmL: { x: 0, y: -1.36, z: -0.04 }, upperArmR: { x: 0, y: 1.36, z: -0.04 }, foreArmL: { x: 0, y: -0.16, z: 0 }, foreArmR: { x: 0, y: 0.16, z: 0 },
       handL: { x: 0, y: 0, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: -0.12, y: 0, z: 0 }, hips: { x: -0.06, y: 0, z: 0 } },
-    OPEN: { upperArmL: { x: 0, y: -0.55, z: -0.42 }, upperArmR: { x: 0, y: 0.55, z: -0.42 }, foreArmL: { x: 0, y: -0.30, z: 0 }, foreArmR: { x: 0, y: 0.30, z: 0 },
+    OPEN: { ...this.arms('glide', 'glide'),       // Phase 49: the glide, arms along the sides (this was a T)
       spine: { x: -0.08, y: 0, z: 0 }, thighL: { x: -0.12, y: 0, z: 0.30 }, thighR: { x: 0.12, y: 0, z: 0.38 }, shinL: { x: 0, y: 0, z: -0.40 }, shinR: { x: 0, y: 0, z: -0.52 } },
     LIGHT: { upperArmR: { x: 0, y: 1.25, z: -0.06 }, foreArmR: { x: 0, y: 0.22, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.08, y: -0.10, z: 0 } },
     CAST: { upperArmR: { x: 0, y: 1.38, z: 0.06 }, foreArmR: { x: 0, y: 0.14, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.12, y: -0.08, z: 0 },
       upperArmL: { x: 0, y: -0.30, z: -0.95 }, foreArmL: { x: 0, y: -0.50, z: 0 } },
     LAND: { thighL: { x: -0.10, y: 0, z: 0.95 }, thighR: { x: 0.10, y: 0, z: 0.88 }, shinL: { x: 0, y: 0, z: -0.62 }, shinR: { x: 0, y: 0, z: -0.55 },
       footL: { x: -0.12, y: 0, z: 0 }, footR: { x: -0.12, y: 0, z: 0 }, spine: { x: 0.10, y: 0, z: 0 },
-      upperArmL: { x: 0, y: -0.40, z: -0.62 }, upperArmR: { x: 0, y: 0.40, z: -0.62 }, foreArmL: { x: 0, y: -0.40, z: 0 }, foreArmR: { x: 0, y: 0.40, z: 0 } },
+      ...this.arms('floatA', 'floatA') },
     ABSORB: { thighL: { x: -0.10, y: 0, z: 0.62 }, thighR: { x: 0.10, y: 0, z: 0.58 }, shinL: { x: 0, y: 0, z: -1.05 }, shinR: { x: 0, y: 0, z: -0.98 },
       hips: { x: 0.10, y: 0, z: 0 }, spine: { x: 0.14, y: 0, z: 0 } },
     SEND: { upperArmR: { x: 0, y: 1.30, z: 0.20 }, foreArmR: { x: 0, y: 0.16, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: -0.04, y: -0.08, z: 0 } }
