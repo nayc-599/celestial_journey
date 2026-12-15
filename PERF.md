@@ -2238,3 +2238,45 @@ still gives the nod or the bounce).
   cooldown plays nothing; after the cooldown it plays again. All pass.
 - `REDUCED=1 sigcheck.mjs 0,1,4`: no pose on arrival or click; the click lights the face.
 - `SIG=1 beats.mjs slow`: no jumps in or out of any of the seven.
+
+## Phase 51: face always on, small-size glow, tunnel rings, cluster glow
+
+### What changed
+- **Face always on.** With no expression the visor shows two soft round eyes at 0.4 of an
+  expression's brightness. They blink for 0.13 s at a random time 3 to 6 s after the last
+  blink, and glance one cell toward the cursor when it is within 320 px of the helmet. An
+  expression fades in over them in 0.15 s and back in 0.4 s; the picture changes back to the
+  eyes once the level has fallen to half. Off in first person, and it goes out as the camera
+  nears the visor (helmet over 35% of the frame's height). In the tunnel it shows the
+  heartbeat line. Reduced motion: the eyes with no blink and no glance.
+- **Small sizes.** Under 24 px of helmet (switching at 22 and 26 so it cannot flicker) the
+  patch shows one soft glow instead of dots: 0.2 opacity for the idle face, 0.85 for an
+  expression, in amber, pink (heart) or pale gold (star, sparkle).
+- **Tunnel rings.** Each ring fades over 6.5 units of flight (about 0.3 s) once the astronaut
+  is through it, and the whole tunnel is out by q 0.648; the timeline's line starts at 0.650.
+- **Cluster glow.** The cluster's core, flare, swarm and the four education stars' glows are
+  dimmed (by up to 80 to 90%) and the stars' glows drawn up to 45% smaller where their disc
+  covers the astronaut on screen and they are not well behind it.
+- The reach-click arm jump and the last-frame step of transition 6 were fixed in Phase 49
+  (see there).
+
+### Not as written
+- The heartbeat keeps its dots down to 16 px of helmet, not 24: it is a single line and still
+  reads. Below 16 px it is the glow, pulsing with the beat.
+- At Cluster, Experience, Projects and Skills the helmet is 6 to 9 px at rest, so today those
+  rests show only the glow. Phase 53 changes the size.
+- The idle glance uses three positions per axis (one cell left, centre, one cell right).
+
+### Checks
+- `face51.mjs` (new), all seven rests: only the idle face shows, level 0.40, 2 to 3 blinks in
+  14 s where the dots are used, a glance at a cursor 160 px away and none at 520 px; the
+  signature pose's face reaches 1.00 in the right colour and returns to idle at 0.40.
+  `REDUCED=1`: no blinks, no glance. All pass.
+- Face through transitions 3 and 5: heartbeat from q 0.15 to 0.65 of transition 3; in
+  transition 5 it is out by q 0.198, before first person starts at 0.211, and back at 0.67.
+- `rings.mjs` (new): at most 11 rings lit at once, 5 at q 0.55, 2 from q 0.60, none lit more
+  than 7.5 units behind the astronaut, last ring out at q 0.644. Stills at q 0.50 to 0.67
+  show no tangle and nothing over the timeline.
+- `glowcheck.mjs 3`: within the cap in every frame (it failed 1 to 3 frames before).
+- `lifecheck.mjs`: act 0 cancelled look, 6 runs, ends 6.1 to 10.8° off (limit 14); act 3
+  current, 4 runs, fastest limb 5.4 to 5.9° a frame (limit 9).
