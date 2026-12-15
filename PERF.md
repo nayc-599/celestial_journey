@@ -1989,3 +1989,60 @@ request's `audio: false`.
 - `reference/transitions/origin-wave.mp4`: 20 s of Origin from the start of the launch
   sequence, with the wave (`record.mjs <dir> origin`).
 - Not run: `measure.mjs`, the journey recording, anything on real hardware.
+
+## Phase 46: the LED face on the visor
+
+- A 14 × 9 dot matrix drawn into an 84 × 54 canvas, on a curved patch that follows the
+  helmet: about 71° wide and 45° tall, centred a little above the middle of the visor. Amber
+  (the chest light's colour), additive, on the bloom layer, at most 0.9 opacity.
+- The canvas is redrawn only when the picture changes (expression, animation frame, pupil
+  cell). With the heartbeat scrolling it redrew 169 times in 600 frames.
+- Dark by default. It comes up in 0.15 s and fades to dark in 0.4 s.
+
+| Moment | Expression |
+|---|---|
+| Origin wave | Two carets (^ ^) |
+| It notices the cursor | Two ring eyes; the pupils step one dot toward the cursor |
+| Nod or bounce (a click) | Ring eyes that close to a line for 0.2 s |
+| After the somersault | Two square spirals turning, for 1 s |
+| Pulse tunnel | A heartbeat trace scrolling one screen per beat (the visitor's BPM with the webcam on) |
+| Salute (email copied) | A heart |
+| Thumbs up | A wink: one caret, one ring eye |
+
+- Never in first person: it is off whenever the first-person weight of the haul is above zero.
+- Reduced motion: the heartbeat does not scroll, the pupils stay centred, the spiral does not
+  turn. (Only the eyes and the heartbeat can appear at all with reduced motion, because the
+  beats that show the others do not play.)
+
+### Not as written
+- **It does not read at the resting distance of Cluster, Experience, Projects or Skills.**
+  There the whole helmet is 6 to 9 px across and the face is one or two lit pixels. At Skills
+  the astronaut also has its back to the camera. It reads at Origin, About Me and Contact,
+  and in the launch.
+- **It is in front of the visor, not behind it.** The visor is painted into the helmet's
+  texture and is opaque, so nothing behind it could show. The patch sits 2% outside the
+  helmet shell and is additive, so the visor's highlights still show through it.
+- The patch is placed from a sphere fitted to the helmet's own vertices, not from a visor
+  outline (there is none in the model). Its size and height on the visor were set by eye from
+  stills at About Me.
+- At About Me the pose overlay's skeleton lines cross the visor, over the face.
+- The spiral is a square spiral (5 × 5 dots leaves no room for a round one).
+- Not checked: the heartbeat at the tunnel's own camera distance, the fade timing, the
+  reduced-motion stills, and that the face is off in first person (by code only).
+
+### Checks
+- `facecheck.mjs` (new): stills of all seven expressions at About Me and of two at every
+  other act's rest. The face's own update costs 0.013 to 0.018 ms a frame on average, worst
+  0.2 ms, against the 0.5 ms allowed.
+- `measure.mjs`: 60 fps at every rest and transition, no frame over 33 ms (worst 29.8 ms at
+  the Origin rest, worst transition frame 21.8 ms).
+- `lifecheck.mjs`: acts 1, 2, 4, 5, 6 pass. Act 0: one cancelled look ended 14.8° off upright
+  against a limit of 14°. Act 3: the "current" drift had one forearm step of 9.15° against a
+  limit of 9°.
+- `transitions.mjs log 2 3 5`: no errors, no roll in 2 and 3. The transition 2 distance rule
+  failed in 16 frames in this run (worst 0.0008 a frame at q 0.993); it was 4 frames after
+  Phase 43. Its size changes from run to run.
+- `glowcheck.mjs 3,4` (every 0.04): transition 4 within the cap; transition 3 over it in one
+  frame (q 0.16, in the cluster).
+- `reference/transitions/origin-wave.mp4` recorded again: the wave with the happy eyes.
+- Not run: the journey recording, `isolation.mjs`, `cursor.mjs`, `input.mjs`, the 4× CPU run.

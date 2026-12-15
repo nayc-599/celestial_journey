@@ -4323,6 +4323,115 @@ class Component {
     }
   }
 
+  // ── Phase 46: the LED face ──
+  // A 14 x 9 dot matrix on the visor: signal, not matter (amber, additive, on the bloom layer).
+  // It is dark unless something lights it, and fades back to dark in 0.4 s. The canvas is only
+  // redrawn when the picture changes (expression, animation frame, pupil cell), never per frame.
+  FACE = {
+    happy: ['', '', '', '...#......#...', '..#.#....#.#..', '.#...#..#...#.', '', '', ''],
+    blink: ['', '', '', '', '.#####..#####.', '', '', '', ''],
+    ring: ['.###.', '#...#', '#...#', '#...#', '.###.'],
+    caret: ['.....', '..#..', '.#.#.', '#...#', '.....'],
+    spiral: ['#####', '....#', '###.#', '#...#', '#####'],
+    heart: ['', '...##.##......'.slice(0, 14), '..#######.....', '..#######.....', '...#####......', '....###.......', '.....#........', '', ''],
+    ecg: [5, 5, 5, 5, 4, 5, 6, 1, 7, 5, 5, 4, 4, 5]
+  };
+  FACE_W = 0.62; FACE_H = 0.39; FACE_UP = 0.17; FACE_R = 1.02;     // half-width, half-height and lift (radians on the helmet), and radius against the fitted shell
+  faceInit() {
+    const T = window.THREE, head = this.rig && this.rig.head; if (!head || this.face) return this.face;
+    // The visor is painted into the helmet's texture, not a mesh of its own. So: the vertices of
+    // the skinned mesh that follow the head bone are carried into the head's frame, as skinned
+    // in the pose of the moment, and a sphere is fitted to the ones on its front half (the
+    // helmet shell). The display sits on that sphere, in front of the visor.
+    this.astro.updateMatrixWorld(true);
+    const hq0 = head.getWorldQuaternion(new T.Quaternion()).invert(), aq0 = this.astro.getWorldQuaternion(new T.Quaternion());
+    const fr0 = new T.Vector3(0, 0, this._astroFrontSign || 1).applyQuaternion(aq0).applyQuaternion(hq0).normalize();
+    let vm = null, best = 0, all = []; const v = new T.Vector3();
+    this.astro.traverse(o => {
+      if (!o.isSkinnedMesh || !o.geometry.attributes.skinIndex) return;
+      const hi = o.skeleton.bones.indexOf(head); if (hi < 0) return;
+      const P = o.geometry.attributes.position, SI = o.geometry.attributes.skinIndex, SW = o.geometry.attributes.skinWeight, got = [];
+      for (let i = 0; i < P.count; i++) { if (SI.getX(i) !== hi || SW.getX(i) < 0.9) continue; v.fromBufferAttribute(P, i); o.boneTransform(i, v); o.localToWorld(v); got.push(head.worldToLocal(v.clone())); }
+      if (got.length > best) { best = got.length; vm = o; all = got; }
+    });
+    if (!vm || all.length < 40) return this.face = { off: true };
+    // the front half only, thinned to a few hundred points
+    const mid = all.reduce((a, p) => a.add(p), new T.Vector3()).multiplyScalar(1 / all.length);
+    let pts = all.filter(p => p.clone().sub(mid).dot(fr0) > 0); const step = Math.max(1, Math.floor(pts.length / 500)); pts = pts.filter((p, i) => i % step === 0);
+    // sphere through the points: |p|^2 = 2 c.p + (r^2 - |c|^2), least squares
+    const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], B = [0, 0, 0, 0];
+    for (const p of pts) { const r = [2 * p.x, 2 * p.y, 2 * p.z, 1], d = p.lengthSq(); for (let i = 0; i < 4; i++) { B[i] += r[i] * d; for (let j = 0; j < 4; j++) M[i][j] += r[i] * r[j]; } }
+    for (let i = 0; i < 4; i++) { let pv = i; for (let j = i + 1; j < 4; j++) if (Math.abs(M[j][i]) > Math.abs(M[pv][i])) pv = j; [M[i], M[pv]] = [M[pv], M[i]]; [B[i], B[pv]] = [B[pv], B[i]]; const d = M[i][i] || 1e-9;
+      for (let j = i + 1; j < 4; j++) { const f = M[j][i] / d; B[j] -= f * B[i]; for (let k = i; k < 4; k++) M[j][k] -= f * M[i][k]; } }
+    const X = [0, 0, 0, 0]; for (let i = 3; i >= 0; i--) { let a = B[i]; for (let k = i + 1; k < 4; k++) a -= M[i][k] * X[k]; X[i] = a / (M[i][i] || 1e-9); }
+    const c = new T.Vector3(X[0], X[1], X[2]), R = Math.sqrt(Math.max(1e-9, X[3] + c.lengthSq()));
+    // the figure's forward, up and right, in the head's frame
+    const fr = fr0, up = new T.Vector3(0, 1, 0).applyQuaternion(aq0).applyQuaternion(hq0).normalize(), rt = new T.Vector3().crossVectors(up, fr).normalize();
+    // the display: 62 degrees wide and 38 tall on the shell, centred a little above the middle
+    const am = 0, bm = this.FACE_UP, ah = this.FACE_W, bh = this.FACE_H;
+    const NX = 14, NY = 8, g = new T.BufferGeometry(), pos = [], uv = [], idx = [];
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const a = am + ah * (i / NX * 2 - 1), b = bm + bh * (j / NY * 2 - 1), cb = Math.cos(b);
+      v.copy(fr).multiplyScalar(Math.cos(a) * cb).addScaledVector(rt, Math.sin(a) * cb).addScaledVector(up, Math.sin(b)).multiplyScalar(R * this.FACE_R).add(c);
+      pos.push(v.x, v.y, v.z); uv.push(1 - i / NX, j / NY);        // seen from outside, the figure's right is the picture's left
+    }
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = j * (NX + 1) + i; idx.push(k, k + 1, k + NX + 1, k + 1, k + NX + 2, k + NX + 1); }
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const cv = document.createElement('canvas'); cv.width = 84; cv.height = 54;
+    const tex = new T.CanvasTexture(cv); tex.minFilter = tex.magFilter = T.LinearFilter; tex.generateMipmaps = false;
+    const mat = new T.MeshBasicMaterial({ map: tex, color: 0xffc27c, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const mesh = new T.Mesh(g, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.layers.enable(1); mesh.renderOrder = 3; head.add(mesh);
+    this._sigDirty = true;
+    return this.face = { mesh: mesh, cv: cv, ctx: cv.getContext('2d'), tex: tex, key: '', name: '', lvl: 0, t0: 0, v: new T.Vector3(), v2: new T.Vector3(), q: new T.Quaternion(), draws: 0 };
+  }
+  // what the face should show now ('' for dark)
+  faceWant(time) {
+    const tr = this.tr, L = this.life;
+    if ((this._fpW || 0) > 0.01) return '';                                 // first person: we are inside the helmet
+    if (this.introActive) return (this._waveW || 0) > 0.25 ? 'happy' : '';
+    if (tr) return tr.k === 3 && (tr.tunOn || 0) > 0.5 ? 'pulse' : '';
+    return L && L.face ? L.face : '';
+  }
+  faceUpdate(dt, now, time) {
+    const F = this.face || this.faceInit(); if (!F || F.off) return;
+    const want = this.faceWant(time);
+    if (want && want !== F.name) { F.name = want; F.t0 = now; }
+    // up in about 0.15 s, back to dark in 0.4 s; never brighter than the chest light's glow
+    F.lvl += want ? Math.min(1 - F.lvl, dt / 0.15) : -Math.min(F.lvl, dt / 0.4);
+    const vis = F.lvl > 0.004;
+    if (F.mesh.visible !== vis) F.mesh.visible = vis;
+    if (!vis) { F.name = ''; return; }
+    F.mesh.material.opacity = 0.9 * F.lvl * (F.name === 'pulse' ? 0.8 + 0.2 * this.beatAt(time) : 1);
+    // which picture: the expression, its animation frame, and (for the eyes) the pupils' cell
+    const still = this.reducedMotion, t = (now - F.t0) / 1000;
+    let fr = 0, px = 0, py = 0;
+    if (F.name === 'pulse') fr = still ? 0 : Math.floor(((time * this.bpm() / 60) % 1) * 14);
+    else if (F.name === 'spiral') fr = still ? 0 : Math.floor(t * 8) % 4;
+    else if (F.name === 'blink') fr = still ? 1 : (t < 0.09 || t > 0.3 ? 0 : 1);
+    else if (F.name === 'eyes' && !still && this.cur && this.cur.look) {
+      // toward the cursor, in the head's own frame
+      const h = this.rig.head, d = F.v.copy(this.cur.pt).sub(h.getWorldPosition(F.v2)).normalize(), cq = this.camera.quaternion;
+      d.applyQuaternion(F.q.copy(cq).invert()); px = d.x > 0.07 ? 1 : (d.x < -0.07 ? -1 : 0); py = d.y > 0.07 ? -1 : (d.y < -0.07 ? 1 : 0);
+    }
+    const key = F.name + '|' + fr + '|' + px + '|' + py;
+    if (key !== F.key) { F.key = key; this.faceDraw(F, fr, px, py); }
+  }
+  faceDraw(F, fr, px, py) {
+    const g = F.ctx, D = this.FACE, S = 6, dot = (x, y, a) => { if (x < 0 || y < 0 || x > 13 || y > 8) return; g.globalAlpha = a; g.beginPath(); g.arc(x * S + 3, y * S + 3, 2.35, 0, Math.PI * 2); g.fill(); };
+    const grid = (rows, ox, oy, a) => rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] === '#') dot(ox + x, oy + y, a); });
+    const rot = (rows, n) => { let m = rows; for (let k = 0; k < n; k++) m = m[0].split('').map((_, x) => m.map(r => r[x]).reverse().join('')); return m; };
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 84, 54); g.fillStyle = '#fff';
+    const n = F.name;
+    if (n === 'happy') grid(D.happy, 0, 0, 1);
+    else if (n === 'heart') grid(D.heart, 1, 1, 1);
+    else if (n === 'blink') { if (fr) grid(D.blink, 0, 0, 1); else { grid(D.ring, 1, 2, 0.6); grid(D.ring, 8, 2, 0.6); dot(3, 4, 1); dot(10, 4, 1); } }
+    else if (n === 'eyes') { grid(D.ring, 1, 2, 0.6); grid(D.ring, 8, 2, 0.6); dot(3 + px, 4 + py, 1); dot(10 + px, 4 + py, 1); }
+    else if (n === 'wink') { grid(D.caret, 1, 2, 1); grid(D.ring, 8, 2, 0.6); dot(10, 4, 1); }
+    else if (n === 'spiral') { grid(rot(D.spiral, fr), 1, 2, 1); grid(rot(D.spiral, (fr + 2) % 4), 8, 2, 1); }
+    else if (n === 'pulse') { let prev = D.ecg[(fr + 13) % 14]; for (let x = 0; x < 14; x++) { const y = D.ecg[(x + fr) % 14], a = Math.min(prev, y), b = Math.max(prev, y); for (let k = a; k <= b; k++) dot(x, k, k === y ? 1 : 0.7); prev = y; } }
+    g.globalAlpha = 1; F.tex.needsUpdate = true; F.draws++;
+  }
+
   // ── Phases 26 and 27: fingers and a one-arm reach ──
   // The fingers are not part of the pose system. Each finger joint's curl axis is found once, on
   // the bind pose (palms down): the local axis and sign that carries the fingertip furthest
@@ -5601,6 +5710,7 @@ class Component {
       const fl = this.tr && this.tr.fly, fs = (this._astroFrontSign || 1), ww = this.tr && this.tr.k === 4 ? (this.tr.walk || 0) : 0;
       const calm = 1 - 0.65 * Math.max(fl ? fl.w : 0, ww);
       const LF = this.lifeUpdate(dt, now, time);                 // Phase 32: rest behaviours, on the same node
+      this.faceUpdate(dt, now, time);                            // Phase 46: the LED face
       this.astroTumble.rotation.set(this.nz(time, 1) * 0.105 * fg * calm + (fl ? fl.lean * fs : 0) + LF.rx, this.nz(time, 2) * 0.14 * fg * calm + (fl ? fl.roll : 0) + LF.ry, this.nz(time, 3) * 0.087 * fg * calm + LF.rz);
       const wp = ww ? this.tr.walkPh : 0;
       this.astroTumble.position.set(ww ? 0.02 * ww * Math.sin(2 * Math.PI * wp) : 0, (ww ? -0.022 * ww * Math.cos(4 * Math.PI * wp) : 0) + (fl && fl.bob ? fl.bob : 0), 0).add(LF.loc);
@@ -6800,6 +6910,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       this.reachArm2('R', K.t, K.p.copy(F.rt).addScaledVector(F.up, -0.6), w);
       this._waveW = w;
     } else this._waveW = 0;
+    this.faceUpdate(dt, performance.now(), time);
     this.floatApply();
 
     const rise = push * 0.5 + ascE * 1.0;
