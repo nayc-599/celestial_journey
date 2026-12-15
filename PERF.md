@@ -2422,3 +2422,79 @@ box that reads a little smaller.)
 - `midpose.mjs` (new): scrolling on 1.0 s into the pose at acts 1 to 5, with the close-up
   fully in: fastest limb 3.95 to 7.41° a frame (the life checks' limit is 9), no camera step
   beyond the transition's own speed, size on screen changes at most 3.2% in a frame.
+
+## Phase 55: Projects as a carousel
+
+### The shot
+- Camera: level, looking straight down -z (no turn, no roll; it has not turned since the
+  Cluster), 7 units in front of the astronaut. `fitHub` now sets this shot.
+- Wide windows: the astronaut is waist up at the left, three-quarters to the camera (turned
+  34° toward the carousel's front), helmet top 11% from the top of the frame. Its whole
+  height is 1.55 frames, so the waist is at the bottom edge. Scale 4.19 (the Phase 53 boost
+  with its own target for this act).
+- The four planets are brought to one size and circle the astronaut on a tilted ellipse
+  (3.2 wide, 2.8 deep, centre 1.0 right of the astronaut, tilted 21° so the front is low
+  and the back high). The four resting slots are not evenly spaced: the front right (the
+  selected project) and three on the back arc. At rest nothing stands in front of the
+  astronaut; in a turn the planet leaving the front sweeps across it and round the left.
+- The selected planet is a quarter larger and at full brightness (82 px radius at 1280 x
+  720; the others 35 to 45 px and 0.48 to 0.56 brightness). Only it sends out its rings.
+- The card (code, name, status, three lines of the brief, OPEN DOSSIER, the arrows and four
+  dots) is at 60% across, in the right two-thirds. No planet's disc crosses it, at rest or
+  during a turn (checked every frame of each turn).
+- The dossier opens from the card's button or a click on the front planet, in the right
+  two-thirds (x 448 to 1229 of 1280), over a backdrop that leaves the astronaut in view.
+  Its content is unchanged.
+- Narrow windows: the astronaut whole, in the top half (42% of the frame's height); the
+  carousel round it with the front slot low, by its legs; the card from 56% down; the
+  dossier in the lower half.
+
+### Turning it
+- Left and right arrow keys, the two arrows and the dots on the card, a click on any planet
+  that is not at the front (the cursor says BRING FORWARD), or a drag (a quarter of the
+  window's width is one place; on release it settles on the nearest). A sideways swipe does
+  the same on a touch screen. One place takes 0.8 s.
+- Scrolling, the wheel and the up and down keys still move to the next act.
+- Left alone for 6 s it turns by itself (1.7 s a place) and stops 4 s on each. Any input
+  stops it. Not under reduced motion, where a turn is also immediate.
+- The astronaut's head turns to the front planet while the carousel turns and for 2.6 s
+  after it arrives, and to any planet the pointer is on. The ta-da opens toward the front
+  slot.
+
+### Transitions
+- Transition 4 ends on this shot: restOf(4) is the new rest, so the camera's last move and
+  the astronaut's last turn land on it. The line now draws the carousel's orbit once round
+  (it used to draw a ring round each planet). The astronaut grows from its walking size to
+  the close shot over q 0.68 to 0.97 at an even rate.
+- Transition 5 starts from this shot: the astronaut turns its back, casts the tether from
+  its hands (seen in the stills at q 0.06 to 0.10) and the camera pushes in from 7 units,
+  not 40. The haul and the first person are unchanged.
+
+### Not as written
+- **"About the left third" and "70 to 80% of frame height" cannot both hold for this suit.**
+  Waist to helmet top is about 65% of the frame's height and the figure with its arm is
+  about 37% of the width. At 75% it would be half the width.
+- The planets do not pass behind the label: they never reach it at all (the rightmost point
+  of the orbit is left of the card).
+- The slots are uneven on purpose (see above), so "circle" is true of a turn, not of the
+  rest: at rest three planets wait behind and beside the astronaut, one partly hidden by it.
+- On a phone the front planet sits in front of the astronaut's shins. Nothing is over its
+  face.
+- At Projects the only life behaviour is now the signature pose and the head following the
+  carousel (the look, reach and current behaviours moved the figure a third of the frame in
+  the close shot), the idle float is about 1% of the frame, and the pose's close-up
+  (Phase 54) is skipped because the shot is already close.
+- The old labels beside each planet and the "SELECT A SIGNAL" hint are no longer shown; the
+  passing vessel is hidden in this shot. The chest light is drawn at 38% of its size here.
+- The arrow keys do nothing while a dossier is open (as before for every key but Escape).
+
+### Checks
+- `carcheck.mjs` (new) at 1280 x 720: 14 checks pass (layout, both keys, both arrows, a
+  click on a back planet, the dossier's place, a drag, the wheel, ArrowUp back from Skills,
+  the auto-turn at 6.1, 11.8, 17.6 s). At 390 x 844: 8 pass (the pointer-only ones are not
+  run there; the touch swipe was not driven by a test).
+- `sizetrace.mjs 4,5`, both directions: no step in scale at either end; largest change of
+  scale in one frame 1.2%.
+- `sigcheck.mjs 4`: the pose plays on arrival and on a click, with no close-up.
+- Stills of the rest, a turn in four steps, the dossier, the phone, the last third of
+  transition 4 and the first quarter of transition 5 viewed.

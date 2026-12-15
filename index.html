@@ -225,15 +225,15 @@ a:hover { color:#ffd39b; }
 
     <div data-fixed="1" data-range="0.425,0.49" id="trailHintRef" style="position:absolute; left:50%; bottom:14vh; transform:translateX(-50%); font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:rgba(242,241,238,0.42); white-space:nowrap;">SELECT A WAYPOINT TO OPEN ITS LOG</div>
 
-    <div data-bias="up" data-bias-x="right" data-anchor="proj1" data-proj="0" data-range="0.462,0.601" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
+    <div data-bias="up" data-bias-x="right" data-anchor="proj1" data-proj="0" data-range="2,3" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">PRJ-001</div>
       <div style="margin-top:5px; font-family:Sora, sans-serif; font-size:16px; letter-spacing:-0.02em; color:#f7f6f3;">Pulse</div>
     </div>
-    <div data-bias="up" data-bias-x="left" data-anchor="proj2" data-proj="1" data-range="0.462,0.601" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
+    <div data-bias="up" data-bias-x="left" data-anchor="proj2" data-proj="1" data-range="2,3" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">PRJ-002</div>
       <div style="margin-top:5px; font-family:Sora, sans-serif; font-size:16px; letter-spacing:-0.02em; color:#f7f6f3;">Interpretable Gait Assessment</div>
     </div>
-    <div data-bias="down" data-bias-x="left" data-anchor="proj3" data-proj="2" data-range="0.462,0.601" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
+    <div data-bias="down" data-bias-x="left" data-anchor="proj3" data-proj="2" data-range="2,3" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">PRJ-003</div>
       <div style="margin-top:5px; font-family:Sora, sans-serif; font-size:16px; letter-spacing:-0.02em; color:#f7f6f3;">Step Flow</div>
       <div style="margin-top:7px; display:flex; align-items:center; gap:7px; font-family:'Space Grotesk', monospace; font-size:8.5px; letter-spacing:0.24em; color:rgba(255,179,71,0.85);">
@@ -244,11 +244,11 @@ a:hover { color:#ffd39b; }
         UNIHACK 2026 · FIRST TIMER PRIZE
       </div>
     </div>
-    <div data-bias="down" data-bias-x="right" data-anchor="proj4" data-proj="3" data-range="0.462,0.601" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
+    <div data-bias="down" data-bias-x="right" data-anchor="proj4" data-proj="3" data-range="2,3" data-align="left" style="position:absolute; pointer-events:auto; cursor:pointer; padding:9px 14px; transition:opacity .25s ease;">
       <div style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347;">PRJ-004</div>
       <div style="margin-top:5px; font-family:Sora, sans-serif; font-size:16px; letter-spacing:-0.02em; color:#f7f6f3;">Multilingual Healthcare Reviews</div>
     </div>
-    <div data-fixed="1" data-range="0.462,0.601" id="hubHintRef" style="position:absolute; left:50%; bottom:14vh; transform:translateX(-50%); font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.36em; color:rgba(242,241,238,0.5);">SELECT A SIGNAL TO OPEN ITS DOSSIER</div>
+    <div data-fixed="1" data-range="2,3" id="hubHintRef" style="position:absolute; left:50%; bottom:14vh; transform:translateX(-50%); font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.36em; color:rgba(242,241,238,0.5);">SELECT A SIGNAL TO OPEN ITS DOSSIER</div>
 
     <div data-fixed="1" data-range="0.575,0.706" style="position:absolute; left:8vw; top:14vh; max-width:min(380px,40vw);">
       <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.4em; color:#ffb347;">ACT VI — THE WAYSTATION</div>
@@ -723,6 +723,7 @@ class Component {
       const yT = e.touches[0].clientY; this._restT = performance.now();
       if (this.tr) { this.trPush((this.touchY - yT) / Math.max(320, this._vh)); this.touchY = yT; return; }
       if (this.panelOpen || this._crossing) return;
+      if (this.car && this.car.drag) return;                       // Phase 55: a sideways swipe is turning the carousel
       const dirT = this.touchY0 - yT > 0 ? 1 : -1, kT = Math.abs(this.touchY0 - yT) >= 40 ? this.trFor(dirT) : 0;
       if (this._nebPend) return;
       if (kT && this._touchFresh && this.nebLeave(dirT)) { this._touchFresh = false; return; }
@@ -754,6 +755,8 @@ class Component {
         if (at >= 0 && at < 3) this.nebSetFocus(order[at]);
         return;
       }
+      // Projects: left and right turn the carousel
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && this.act === 4 && !this.tr && !this.nav) { e.preventDefault(); const C = this.carInit(); this.carGo(C.sel + (k === 'ArrowRight' ? 1 : -1), k === 'ArrowRight' ? 1 : -1); return; }
       if (['ArrowDown','PageDown',' ','ArrowUp','PageUp','Home','End'].indexOf(k) === -1) return;
       e.preventDefault(); this._restT = performance.now();
       if (k === ' ' && this.tr && this.tr.k === 6 && this.tr.q > 0.1 && this.tr.q < 0.245) { this._holding = true; return; }
@@ -1026,33 +1029,66 @@ class Component {
     return t;
   }
 
+  // ── Phase 55: Projects as a carousel ──────────────────────────────────────────────────────
+  // The shot. The camera is level and looks straight down -z (it has not turned since the
+  // Cluster); the astronaut stands d0 in front of it, waist up at the left third on a wide
+  // window, whole and in the top half on a narrow one. The planets circle it on a tilted
+  // ellipse whose slots are not evenly spaced: slot 0 is the front right (the selected
+  // project), the other three wait on the back arc, so at rest nothing stands in front of the
+  // astronaut and during a turn the planet leaving the front sweeps across it.
+  //   x, y: where the astronaut's root sits in the view (-1 to 1); share: its height as a share of the frame's;
+  //   ax, bz: the ellipse's half-width and half-depth; ox: its centre, right of the astronaut; cy: its height
+  //   above the root (in astronaut heights); slots: the four resting angles (deg, 0 = nearest the camera, 90 = right)
+  CAR_WIDE = { d0: 7, share: 1.55, x: -0.68, y: -0.82, ax: 3.2, bz: 2.8, ox: 1.0, cy: 0.25, tilt: 0.36, roll: -0.05, slots: [60, 115, 168, 225], R0: 0.5, face: 0.6, card: [60, 50] };
+  CAR_NARROW = { d0: 7, share: 0.42, x: 0, y: 0.44, ax: 1.22, bz: 1.5, ox: 0, cy: -0.14, tilt: 0.62, roll: 0, slots: [32, 110, 180, 250], R0: 0.2, face: 0.3, card: [7, 56] };
+  carCfg() { return this.camera.aspect < 1 ? this.CAR_NARROW : this.CAR_WIDE; }
+  carInit() { return this.car || (this.car = { pos: 0, sel: 0, from: 0, to: 0, t0: 0, dur: 0, arrT: -1e9, drag: null, autoAt: 0, used: 0, turning: false, shown: -1 }); }
   fitHub() {
     const T = window.THREE;
-    if (!this.signals || !this.hubCenter) return;
-    const probe = new T.PerspectiveCamera(this.camera.fov, window.innerWidth / window.innerHeight, 0.1, 3000);
-    // closest distance that puts the ring at ~47% of the smaller dimension, then eased back only if needed
-    const halfH = Math.tan(this.camera.fov * Math.PI / 360);
-    // start from the tightest framing that satisfies the target span, then ease back only as needed
-    let D = (this.hubR * 2.24) / (halfH * 0.80);
-    for (let i = 0; i < 30; i++) {
-      probe.position.copy(this.hubCenter).add(this.hubDirBack.clone().multiplyScalar(D));
-      probe.lookAt(this.hubCenter);
-      probe.updateMatrixWorld(true); probe.updateProjectionMatrix();
-      const fits = this.signals.every((s, k) => {
-        const cfg = this.SIG ? this.SIG[k] : null;
-        const pad = cfg ? cfg.r * (cfg.ring ? cfg.ring.outer : 1.3) : 1.4;
-        const v = s.position.clone().project(probe);
-        const e = s.position.clone().add(this.hubRight.clone().multiplyScalar(pad)).project(probe);
-        const m = Math.abs(e.x - v.x);
-        return Math.abs(v.x) + m < 0.84 && Math.abs(v.y) + m * probe.aspect < 0.84;
-      });
-      if (fits) break;
-      D *= 1.05;
-    }
-    this.hubD = D;
-    this.hubView = this.hubCenter.clone().add(this.hubDirBack.clone().multiplyScalar(D));
+    if (!this.hubCenter) return;
+    const G = this.carCfg(), th = Math.tan(this.camera.fov * Math.PI / 360);
+    this.hubD = G.d0;
+    this.hubView = (this.hubView || new T.Vector3()).copy(this.hubCenter).add(new T.Vector3(-G.x * G.d0 * th * this.camera.aspect, -G.y * G.d0 * th, G.d0));
+    this.hubLook = (this.hubLook || new T.Vector3()).copy(this.hubView).add(new T.Vector3(0, 0, -60));
   }
-
+  // the angle of the slot `u` places round from the front (u is real: Catmull-Rom through the four slots, periodic)
+  carAngle(u) {
+    const S = this.carCfg().slots, V = k => S[((k % 4) + 4) % 4] + 360 * Math.floor(k / 4), k = Math.floor(u), f = u - k;
+    const p0 = V(k - 1), p1 = V(k), p2 = V(k + 1), p3 = V(k + 2), m1 = (p2 - p0) / 2, m2 = (p3 - p1) / 2, f2 = f * f, f3 = f2 * f;
+    return ((2 * f3 - 3 * f2 + 1) * p1 + (f3 - 2 * f2 + f) * m1 + (-2 * f3 + 3 * f2) * p2 + (f3 - f2) * m2) * Math.PI / 180;
+  }
+  // a point of the orbit at angle th (rad)
+  carAt(th, out) {
+    const G = this.carCfg(), Hw = G.share * 2 * G.d0 * Math.tan(this.camera.fov * Math.PI / 360), c = Math.cos(th), sn = Math.sin(th);
+    return out.copy(this.hubCenter).add((this._carV || (this._carV = new (window.THREE.Vector3)())).set(G.ox + G.ax * sn, G.cy * Hw - G.bz * c * Math.sin(G.tilt) + G.ax * sn * Math.sin(G.roll), G.bz * c * Math.cos(G.tilt)));
+  }
+  // planet i: where it is now (or at carousel position `pos`)
+  carPos(i, out, pos) { const C = this.carInit(); return this.carAt(this.carAngle(i - (pos === undefined ? C.pos : pos)), out); }
+  // how much planet i is "the selected one" right now: 1 at the front slot, 0 a full place away
+  carW(i) { const C = this.carInit(); let d = (((i - C.pos) % 4) + 4) % 4; if (d > 2) d = 4 - d; return Math.max(0, 1 - d); }
+  // turn to project i (dir 0 = the shorter way). ms: how long the turn takes.
+  carGo(i, dir, ms, auto) {
+    const C = this.carInit(), n = 4; i = ((i % n) + n) % n;
+    let d = i - (((Math.round(C.to) % n) + n) % n); if (dir > 0 && d < 0) d += n; else if (dir < 0 && d > 0) d -= n; else if (!dir) { if (d > 2) d -= n; else if (d < -2) d += n; }
+    if (!d && !C.drag && Math.abs(C.pos - C.to) < 1e-3) return;
+    C.from = C.pos; C.to = Math.round(C.to) + d; C.t0 = performance.now(); C.dur = this.reducedMotion ? 1 : (ms || 800); C.turning = true; C.sel = ((C.to % n) + n) % n;
+    if (!auto) C.used = performance.now();
+    this.carFill();
+  }
+  carUpdate(dt, now) {
+    const C = this.carInit();
+    if (this.act !== 4 || this.tr || this.nav || this.jumping) { C.drag = null; C.restT = now; if (C.turning) { C.pos = C.to; C.turning = false; } return; }
+    if (C.drag) return;
+    if (C.turning) {
+      const u = Math.min(1, (now - C.t0) / C.dur), e = u * u * u * (u * (u * 6 - 15) + 10);
+      C.pos = C.from + (C.to - C.from) * e;
+      if (u >= 1) { C.pos = C.to; C.turning = false; C.arrT = now; C.autoAt = now + 4000; }
+      return;
+    }
+    // left alone for 6 s it turns by itself, slowly, and stops on each project for 4 s
+    const last = Math.max(C.used, this._lastActivity || 0, C.restT || 0);
+    if (!this.reducedMotion && !this.panelOpen && !this.nav && !this.jumping && now - last > 6000 && now > C.autoAt && !(this.life && this.life.cur)) this.carGo(C.sel + 1, 1, 1700, true);
+  }
   slotPx() { return window.innerHeight < 900 ? (window.innerHeight < 760 ? 24 : 30) : 40; }
   sizeRail() {
     if (!this.slotEls || !this.railRef.current) return;
@@ -1968,6 +2004,7 @@ class Component {
     this.hubRight = new T.Vector3(1, 0, 0);
     this.hubUp = new T.Vector3(0, 0.866, -0.5);
     this.hubD = 39; this.hubR = 6.6;
+    this.fitHub();
     // each body carries its own radius, depth along the camera axis, tilt and spin period
     const SIG = [
       // radius, orbital distance (× nominal) and angular jitter — nearest bodies are the larger ones
@@ -1977,7 +2014,8 @@ class Component {
       { r: 1.13, dep: -8.5, tilt: -0.24, spin: 67, bob: 0.36, dist: 2.24, jit: -9, ring: { tilt: 0.44, inner: 1.5, outer: 2.2 } }
     ];
     this.SIG = SIG;
-    this.hubPos = (i, drift) => {
+    this.hubPos = (i, drift) => this.carPos(i, new T.Vector3());
+    this.hubPosOld = (i, drift) => {
       const S = SIG[i];
       const a = (45 + i * 90 + S.jit) * Math.PI / 180 + (drift || 0);
       const rad = this.hubR * S.dist;
@@ -3230,9 +3268,9 @@ class Component {
       const wR = this.hubRight || new T.Vector3(1, 0, 0);
       const wU = this.hubUp || new T.Vector3(0, 1, 0);
       const t8 = time * (TAU / 14);
-      v.addScaledVector(wR, Math.sin(t8) * 1.1);
-      v.addScaledVector(wU, Math.sin(t8 * 2) * 0.5);
-      v.y += Math.sin(time * (TAU / 5) + 2.1) * 0.32;
+      // (Phase 55: in the close shot it is a slight float, about 1% of the frame)
+      v.addScaledVector(wR, Math.sin(t8) * 0.07);
+      v.y += Math.sin(time * (TAU / 5) + 2.1) * 0.05;
       return v;
     }
     if (act === 6) {
@@ -3335,7 +3373,7 @@ class Component {
     if (pv > 0.001) lookGoal.lerp(tv().copy(this.planet.position).add(tv().set(0, -1.5, 0)), pv * 0.88);
     if (cv > 0.001) lookGoal.lerp(this.clusterLook, cv * 0.92);
     if (ov > 0.001) lookGoal.lerp(this.observerLook, ov * 0.85);
-    if (hv > 0.001) lookGoal.lerp(this.hubCenter, hv * 0.9);
+    if (hv > 0.001) lookGoal.lerp(this.hubLook || this.hubCenter, hv);
     if (hero0 > 0.001 && this._heroLookPt) lookGoal.lerp(this._heroLookPt, hero0 * 0.85);
     if (nv > 0.001 && this.islands) lookGoal.lerp(this._nebV.look, nv);
     this.camLook.lerp(lookGoal, snap || nebLock ? 1 : (inCluster ? 0.16 : 0.05));
@@ -3437,7 +3475,7 @@ class Component {
   // 10 (Projects), 148 (Skills, a rear three-quarter) and 0 (Contact, square-on). The turn below
   // is about the figure's own up axis and brings Origin, Cluster, Projects and Contact to 35.
   // (The Cluster figure is measured from its corrected facing, toward the star: 23 before the turn.)
-  THREEQ = { 0: -15, 2: -12, 4: 25, 6: 35 };
+  THREEQ = { 0: -15, 2: -12, 6: 35 };
   astroOrientFor(act, time, inCluster, inExp) {
     const q = this.astroOrientRaw(act, time, inCluster, inExp), d = this.THREEQ[act];
     if (!d) return q;
@@ -3492,9 +3530,10 @@ class Component {
     if (act === 4) {
       // Root attitude (fixed): facing the camera, yaw +0.17, roll +0.14 — slightly off-axis
       // rather than dead-on.
-      this.astroLookAtFront(this.camera.position);
-      this.astro.rotateY(0.17);
-      this.astro.rotateZ(0.14);
+      // Phase 55: level, turned toward the carousel's front slot, which from the camera is a
+      // three-quarter view
+      const f = this.carCfg().face;
+      this.astroLookAtFront((this._carF || (this._carF = new T.Vector3())).copy(this.astro.position).add((this._carV || (this._carV = new T.Vector3())).set(Math.sin(f), 0, Math.cos(f))));
       return this.astro.quaternion.clone();
     }
     if (act === 5) {
@@ -4050,7 +4089,9 @@ class Component {
     }
     if (this.nav || this.jumping) return null;
     if (this.life && this.life.look) return this.life.lookV;
-    if (this.act === 4 && this.hoverProj >= 0 && this.signals && this.signals[this.hoverProj]) return this.signals[this.hoverProj].position;
+    if (this.act === 4 && this.signals && this.car) { const C = this.car, hp = this.hoverProj >= 0 ? this.hoverProj : (this.cur && this.cur.planet >= 0 ? this.cur.planet : -1);
+      if (hp >= 0 && this.signals[hp]) return this.signals[hp].position;
+      if ((C.turning || C.drag || performance.now() - C.arrT < 2600) && this.signals[C.sel]) return this.signals[C.sel].position; }
     if (this.act === 5 && this.islands) {
       const li = this.nebHover > 0 ? this.nebHover : (this.nebFocus || 0);
       if (li > 0) return this.islands[li].grp.position;
@@ -4101,7 +4142,7 @@ class Component {
   // Phase 50: one signature pose per act (`sig`), 2.2 to 2.5 s, with its face
   SIG_FACE = ['happy', 'wink', 'star', 'proud', 'sparkle', 'determined', 'heart'];
   SIG_DUR = [2.2, 2.5, 2.4, 2.5, 2.4, 2.2, 2.5];
-  LOOK_ONLY = { 0: 1, 5: 1 };                 // Origin and Skills: it only ever peers at things there
+  LOOK_ONLY = { 0: 1, 4: 1, 5: 1 };                 // Origin and Skills: it only ever peers at things there
   lifeBase() { return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.reducedMotion && !this._crossing && !this._boneToolFreeze && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01); }
   lifeBeat(name, delay) {
     if (this.reducedMotion || !this.rig) return;
@@ -4291,7 +4332,7 @@ class Component {
         c.dir = c.P.clone().sub(A).normalize();
         c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
       } else if (c.act === 4 && this.signals && this.signals.length) {
-        c.P = new T.Vector3(); this.signals.forEach(S => c.P.add(S.position)); c.P.multiplyScalar(1 / this.signals.length);
+        c.P = this.carAt(this.carAngle(0), new T.Vector3());            // Phase 55: toward the front of the carousel
       }
     } else if (name === 'look') {
       const th = this.lifeThings(); c.P1 = th[0]; c.P2 = th[th.length > 1 ? 1 + Math.floor(Math.random() * (th.length - 1)) : 0];
@@ -4344,7 +4385,7 @@ class Component {
     if (this._arrT !== L.arrP) { L.arrP = this._arrT; if (!this.introActive && !(this.act === 0 && now - (this._introEndT || -1e9) < 6000)) this.lifeBeat('sig', 2500); }
     if (c && c.direct) { if (!base && !c.cancel) c.cancel = now; }
     else if (!ok || this.lifeHover() || L.notice) { if (c && !c.cancel) c.cancel = now; if (L.next < now + 4000) L.next = now + 4000 + Math.random() * 3000; }
-    else if (!c && !L.queue && now >= L.next && !L.set) {
+    else if (!c && !L.queue && now >= L.next && !L.set && this.act !== 4) {        // (Phase 55: in the Projects close shot only the signature pose plays; the head follows the carousel)
       // playful, rarely: at most one a minute. Otherwise the curious look and the two drifts.
       const play = !look0 && now >= L.nextPlay ? ['tumble', 'stretch', 'tap'].filter(n => n !== L.lastPlay && (n !== 'tumble' || this.lifeClear())) : [];
       if (play.length) { c = this.lifeStart(play[Math.floor(Math.random() * play.length)]); L.lastPlay = c.name; L.nextPlay = now + 60000 + Math.random() * 40000; }
@@ -4593,6 +4634,7 @@ class Component {
     if (this.reducedMotion) { C.why = 'reduced motion'; return false; }
     if (this.panelOpen) { C.why = 'a panel is open'; return false; }
     if (!this.rig || !this.overlays) return false;
+    if (this.act === 4) { C.why = 'the Projects shot is already a close shot'; return false; }       // Phase 55
     const B = this.closeBox(this.CLOSE_UP), rg = document.createRange();
     // the act's fixed copy (its labels in the scene move with the picture, as the astronaut does)
     for (const o of this.overlays) {
@@ -5845,6 +5887,7 @@ class Component {
     }
     // a scrubbed transition moves its own playhead first; it sets p for everything below
     this.wheelTick(now);
+    this.carUpdate(dt, now); this.carCard();
     this.cursorFrame(dt, now);
     {
       // the rail steps back to 35% while anything is travelling; inside the helmet all page chrome goes
@@ -5968,7 +6011,7 @@ class Component {
       // (Phase 32: under reduced motion this slow wander is the one thing that still plays)
       const dg = (this.act === 3 || this.act === 5 || this.nav || this.jumping) ? 0 : (this.reducedMotion ? 0.6 : fgw);
       this._dg = (this._dg || 0) + (dg - (this._dg || 0)) * Math.min(1, dt * 1.2);
-      const ds = 0.09 * this._dg * (this._as || 1);
+      const ds = 0.09 * this._dg * (this._as || 1) * (this.act === 4 ? 0.2 : 1);
       base.x += this.nz(time, 4) * ds; base.y += this.nz(time, 5) * ds; base.z += this.nz(time, 6) * ds * 0.6;
     }
     // ease off the launch's final position over 600ms so the cut-over is invisible
@@ -6300,20 +6343,25 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       this.signals.forEach((s, i) => {
         const S = s.userData.cfg;
         const puls = 0.85 + 0.25 * Math.sin(time * (1.1 + i * 0.35) + s.userData.phase);
-        s.position.copy(this.hubPos(i, drift));
-        s.position.y += Math.sin(time * (0.19 + i * 0.041) + i * 1.9) * S.bob;
+        // Phase 55: on the carousel. All four are brought to one size; the selected one is a
+        // quarter larger and full brightness, the others dimmer the further back they are.
+        const CG = this.carCfg(), cw = this.carW(i);
+        this.carPos(i, s.position);
+        s.position.y += Math.sin(time * (0.19 + i * 0.041) + i * 1.9) * 0.05 * CG.R0;
+        const cth = this.carAngle(i - this.car.pos), cnear = 0.5 + 0.5 * Math.cos(cth);
+        s.userData.cw = cw; s.userData.k = CG.R0 / S.r * (1 + 0.25 * cw);
         // hard act gate: project bodies exist in Signals only, never merely faded
         const sigLive = this.act === 4 || sigOn > 0.002;
         s.visible = sigLive;
         if (!sigLive) { if (s.userData.rings) s.userData.rings.visible = false; return; }
         // atmospheric depth: nearer bodies brighter with a stronger glow, further ones dimmer and softer
-        const near = Math.max(0, Math.min(1, (S.dep + 18) / 36));
-        const dim = 0.5 + 0.5 * near;
+        const near = Math.max(cw, 0.12 + 0.5 * cnear * (1 - cw));
+        const dim = 0.35 + 0.65 * near;
         // Pulse (PRJ-001) has a heartbeat at the shared rate: a small swell of the body and its
         // glow. In transition 4 it starts as its ring closes, in step with the chest light.
         let hb = 0;
         if (i === 0 && !this.reducedMotion) hb = (this.tr && this.tr.k === 4 ? this.ss5(this.tr.q, 0.80, 0.84) : 1) * this.beatAt(time);
-        if (i === 0) s.scale.setScalar(1 + 0.03 * hb);
+        s.scale.setScalar(s.userData.k * (i === 0 ? 1 + 0.03 * hb : 1));
         s.userData.glow.scale.setScalar(s.userData.glowR * (i === 0 ? 0.92 + 0.2 * hb : puls) * (0.7 + 0.5 * arc) * (0.6 + 0.62 * near));
         const sk = this.tr && this.trSig ? this.trSig[i] : 1;
         const so = this.tr && this.tr.k === 4 ? sk : sigOn * sk;      // transition 4 fades each body itself
@@ -6322,7 +6370,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         const sp = s.userData.sphere;
         sp.material.opacity = so; sp.material.transparent = so < 0.999;
         sp.material.emissiveIntensity = 0.28 * dim;
-        sp.material.color.setScalar(0.55 + 0.45 * near);
+        sp.material.color.setScalar(0.4 + 0.6 * near);
         s.visible = sigOn > 0.004;
 
       });
@@ -7547,16 +7595,16 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         // one ring every 3-5s per planet, offset so they never fire together
         U.rings.forEach((m, k) => {
           const t = ((time + U.off + k * U.period * 0.5) % U.period) / U.period;
-          const sc = U.r * (1.15 + t * 5.2);
+          const pk = this.signals[i].userData.k || 1, sc = U.r * pk * (1.15 + t * 3.2);
           m.scale.setScalar(sc);
-          m.material.opacity = on * 0.16 * Math.max(0, 1 - t) * Math.min(1, t * 7) * (1 + 3 * fl + (cOn ? 1.2 * Math.max(0, 1 - Math.abs(cd - sc * ppu) / 150) : 0));
+          m.material.opacity = (this.signals[i].userData.cw || 0) * on * 0.16 * Math.max(0, 1 - t) * Math.min(1, t * 7) * (1 + 3 * fl + (cOn ? 1.2 * Math.max(0, 1 - Math.abs(cd - sc * ppu) / 150) : 0));
         });
       });
     }
 
     if (this.vessel) {
-      this.vessel.visible = live;
-      if (live) {
+      this.vessel.visible = false;          // Phase 55: the close shot has no room for the passing vessel
+      if (false) {
         const V = this.vessel.userData;
         const k = (time % 90) / 90;                        // one crossing every 90s, looping
         this.vessel.position.copy(this.hubCenter.clone()
@@ -7718,7 +7766,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       // project planets: spheres
       if (this.act === 4 && this.signals && this.SIG) for (let i = 0; i < this.signals.length && i < 4; i++) {
         const S = this.signals[i].position, t = Math.max(0, (S.x - O.x) * D.x + (S.y - O.y) * D.y + (S.z - O.z) * D.z);
-        if (Math.hypot(O.x + D.x * t - S.x, O.y + D.y * t - S.y, O.z + D.z * t - S.z) < this.SIG[i].r * 1.15) { C.planet = i; break; }
+        if (Math.hypot(O.x + D.x * t - S.x, O.y + D.y * t - S.y, O.z + D.z * t - S.z) < this.SIG[i].r * (this.signals[i].userData.k || 1) * 1.25) { C.planet = i; break; }
       }
     }
     const hp = C.planet >= 0 ? C.planet : (this.act === 4 && this.hoverProj >= 0 ? this.hoverProj : -1);
@@ -7757,7 +7805,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       } else if (this.act === 3) {
         if (this.hoverLog >= 0) txt = 'OPEN LOG';
       } else if (this.act === 4) {
-        if (this.hoverProj >= 0) txt = 'OPEN DOSSIER';
+        if (this.hoverProj >= 0 || (this.cur && this.cur.planet >= 0 && this.car && this.cur.planet === this.car.sel)) txt = 'OPEN DOSSIER';
+        else if (this.cur && this.cur.planet >= 0) txt = 'BRING FORWARD';
       } else if (this.act === 5) {
         if (this.nebHover >= 0 && !this.tr && !this.nav) txt = this.nebHover === (this.nebFocus || 0) ? 'FOCUS' : 'SELECT A STATION';
       } else if (this.act === 6 && this.p >= 0.771) {
@@ -8100,7 +8149,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
 
     // Pulse, hovered: an rPPG-style trace and the shared rate beside the planet
     if (this.signals) {
-      const on = this.act === 4 && this.hoverProj === 0 && !this.tr && !this.nav && !this.reducedMotion;
+      const on = this.act === 4 && (this.hoverProj === 0 || (this.cur && this.cur.planet === 0)) && this.car && this.car.sel === 0 && !this.car.turning && !this.tr && !this.nav && !this.reducedMotion;
       let E = this._pulseTag;
       if (on && !E) {
         E = this._pulseTag = document.createElement('div');
@@ -8113,7 +8162,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (on) {
         const sg = this.signals[0], v = V3.copy(sg.position).project(this.camera);
         const e = this._ptv || (this._ptv = new (window.THREE.Vector3)());
-        e.copy(sg.position).addScaledVector(this.hubRight, sg.userData.cfg.r).project(this.camera);
+        e.copy(sg.position).addScaledVector(this.hubRight, sg.userData.cfg.r * (sg.userData.k || 1)).project(this.camera);
         const rr = Math.abs(e.x - v.x) * 0.5 * w;
         E.style.transform = 'translate(' + Math.round((v.x * 0.5 + 0.5) * w - 56) + 'px,' + Math.round((-v.y * 0.5 + 0.5) * h + rr + 16) + 'px)';
         this.drawWave(E._cv, time);
@@ -8124,7 +8173,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
 
     // hover reticles on the project signals
     if (this.reticles && this.signals) for (let i = 0; i < this.reticles.length; i++) {
-      const r = this.reticles[i], on = this.act === 4 && this.hoverProj === i;
+      const r = this.reticles[i], on = this.act === 4 && !this.tr && (this.hoverProj === i || (this.cur && this.cur.planet === i));
       this.setOp(r, on ? '1' : '0');
       if (!on) continue;
       const v = V3.copy(this.signals[i].position).project(this.camera);
@@ -8362,6 +8411,93 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       o.el.addEventListener('mouseleave', () => { if (this.hoverProj === i) this.hoverProj = -1; o.el.style.filter = 'none'; });
       o.el.addEventListener('click', e => { e.stopPropagation(); this.openPanel(i); });
     });
+    this.carBuild();
+  }
+
+  // Phase 55: the selected project's card (code, name, brief, OPEN DOSSIER, the arrows)
+  carBuild() {
+    if (this.carEl || !this.layerRef.current) return;
+    const E = this.carEl = document.createElement('div'), mono = "font-family:'Space Grotesk', monospace;";
+    E.setAttribute('data-car', '1');
+    E.style.cssText = 'position:absolute; z-index:4; opacity:0; pointer-events:none; transition:opacity .35s ease; display:flex; flex-direction:column; gap:10px;';
+    const btn = 'pointer-events:auto; cursor:pointer; background:rgba(4,5,10,0.55); color:#ffb347; border:1px solid rgba(255,179,71,0.55); ' + mono + ' letter-spacing:0.28em;';
+    E.innerHTML =
+      '<div data-k="txt" style="transition:opacity .22s ease; display:flex; flex-direction:column; gap:10px;">' +
+        '<div data-k="code" style="' + mono + ' font-size:9px; letter-spacing:0.3em; color:#ffb347;"></div>' +
+        '<div data-k="name" style="font-family:Sora, sans-serif; font-size:clamp(20px,2.3vw,32px); line-height:1.12; letter-spacing:-0.02em; color:#f7f6f3;"></div>' +
+        '<div data-k="meta" style="' + mono + ' font-size:8.5px; letter-spacing:0.26em; color:rgba(242,241,238,0.5);"></div>' +
+        '<div data-k="brief" style="font-family:Sora, sans-serif; font-size:12.5px; line-height:1.6; color:rgba(242,241,238,0.66); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;"></div>' +
+      '</div>' +
+      '<div style="display:flex; align-items:center; gap:12px; margin-top:6px; flex-wrap:wrap;">' +
+        '<button data-k="open" style="' + btn + ' font-size:9px; padding:11px 16px;">OPEN DOSSIER</button>' +
+        '<button data-k="prev" aria-label="Previous project" style="' + btn + ' font-size:13px; width:36px; height:36px; padding:0; letter-spacing:0;">&#8249;</button>' +
+        '<span data-k="dots" style="display:flex; gap:7px; align-items:center;"></span>' +
+        '<button data-k="next" aria-label="Next project" style="' + btn + ' font-size:13px; width:36px; height:36px; padding:0; letter-spacing:0;">&#8250;</button>' +
+      '</div>' +
+      '<div data-k="hint" style="' + mono + ' font-size:8.5px; letter-spacing:0.3em; color:rgba(242,241,238,0.38); margin-top:2px;">DRAG OR USE THE ARROW KEYS TO TURN</div>';
+    this.layerRef.current.appendChild(E);
+    const K = this.carK = {}; E.querySelectorAll('[data-k]').forEach(n => { K[n.getAttribute('data-k')] = n; });
+    K.dots.innerHTML = [0, 1, 2, 3].map(i => '<span data-dot="' + i + '" style="width:6px; height:6px; border-radius:50%; border:1px solid rgba(255,179,71,0.7); pointer-events:auto; cursor:pointer;"></span>').join('');
+    const stop = fn => e => { e.stopPropagation(); fn(e); };
+    K.open.addEventListener('click', stop(() => this.openPanel(this.carInit().sel)));
+    K.prev.addEventListener('click', stop(() => this.carGo(this.carInit().sel - 1, -1)));
+    K.next.addEventListener('click', stop(() => this.carGo(this.carInit().sel + 1, 1)));
+    K.dots.addEventListener('click', stop(e => { const d = e.target.getAttribute && e.target.getAttribute('data-dot'); if (d !== null && d !== undefined) this.carGo(+d, 0); }));
+    E.addEventListener('mouseenter', () => { this.hoverProj = this.carInit().sel; });
+    E.addEventListener('mouseleave', () => { this.hoverProj = -1; });
+    this.carFill(true);
+    // a click on a planet: the front one opens its dossier, any other comes to the front
+    this.onCarClick = e => {
+      const C = this.carInit();
+      if (this.act !== 4 || this.tr || this.nav || this.jumping || this.panelOpen || !this.cur || (e.target && e.target.closest && e.target.closest('[data-car]'))) return;
+      if (C.dragged) { C.dragged = false; return; }
+      const pl = this.cur.planet;
+      if (!(pl >= 0)) return;
+      if (pl === C.sel && !C.turning) this.openPanel(pl); else this.carGo(pl, 0);
+    };
+    window.addEventListener('click', this.onCarClick);
+    // a drag turns it: a quarter of the window's width is one place
+    const X = e => (e.touches ? e.touches[0] : e).clientX, Y = e => (e.touches ? e.touches[0] : e).clientY;
+    this.onCarDown = e => {
+      const C = this.carInit();
+      if (this.act !== 4 || this.tr || this.nav || this.jumping || this.panelOpen || (e.target && e.target.closest && e.target.closest('[data-car],button,a'))) return;
+      C.press = { x: X(e), y: Y(e), pos: C.turning ? C.to : C.pos, touch: !!e.touches }; C.dragged = false;
+    };
+    this.onCarMove = e => {
+      const C = this.carInit(), P = C.press; if (!P) return;
+      const dx = X(e) - P.x, dy = Y(e) - P.y;
+      if (!C.drag) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) { if (P.touch && Math.abs(dy) > 14) C.press = null; return; } C.drag = P; C.turning = false; C.dragged = true; }
+      C.pos = P.pos - dx / Math.max(160, 0.25 * (this._vw || window.innerWidth));
+      C.used = performance.now();
+      const n = 4, sel = ((Math.round(C.pos) % n) + n) % n; if (sel !== C.sel) { C.sel = sel; this.carFill(); }
+    };
+    this.onCarUp = () => {
+      const C = this.carInit(); C.press = null;
+      if (!C.drag) return;
+      C.drag = null; C.from = C.pos; C.to = Math.round(C.pos); C.t0 = performance.now(); C.dur = this.reducedMotion ? 1 : Math.max(220, 800 * Math.min(1, 2 * Math.abs(C.to - C.pos) + 0.2)); C.turning = true; C.used = C.t0;
+    };
+    window.addEventListener('mousedown', this.onCarDown); window.addEventListener('mousemove', this.onCarMove); window.addEventListener('mouseup', this.onCarUp);
+    window.addEventListener('touchstart', this.onCarDown, { passive: true }); window.addEventListener('touchmove', this.onCarMove, { passive: true }); window.addEventListener('touchend', this.onCarUp, { passive: true });
+  }
+  carFill(now) {
+    const K = this.carK, C = this.carInit(); if (!K) return;
+    const put = () => { const d = this.PROJECTS[C.sel]; C.shown = C.sel;
+      K.code.textContent = d.code; K.name.textContent = d.name; K.meta.textContent = [d.status, d.year, d.team].filter(Boolean).join('  \u00b7  '); K.brief.textContent = d.brief;
+      K.dots.querySelectorAll('[data-dot]').forEach((n, i) => { n.style.background = i === C.sel ? '#ffb347' : 'transparent'; });
+      K.txt.style.opacity = '1'; };
+    clearTimeout(this._carFillT);
+    if (now || this.reducedMotion) return put();
+    K.txt.style.opacity = '0'; this._carFillT = setTimeout(put, 230);
+  }
+  // each frame: where the card sits and whether it shows
+  carCard() {
+    const E = this.carEl; if (!E) return;
+    const tr = this.tr, on = this.act === 4 && !this.nav && !this.jumping && !this._crossing && !this.panelOpen && (!tr || (tr.k === 4 && tr.q > 0.93)) ? 1 : 0;
+    if (on !== E._on) { E._on = on; E.style.opacity = on ? '1' : '0'; E.style.pointerEvents = 'none'; E.querySelectorAll('button,[data-dot]').forEach(n => { n.style.pointerEvents = on ? 'auto' : 'none'; }); }
+    const G = this.carCfg(), key = G === this.CAR_NARROW ? 'n' : 'w';
+    if (key !== E._lay) { E._lay = key;
+      if (key === 'n') { E.style.left = G.card[0] + 'vw'; E.style.right = G.card[0] + 'vw'; E.style.width = 'auto'; E.style.top = G.card[1] + 'vh'; E.style.transform = 'none'; }
+      else { E.style.left = G.card[0] + 'vw'; E.style.right = 'auto'; E.style.width = 'min(32vw, 440px)'; E.style.top = G.card[1] + '%'; E.style.transform = 'translateY(-50%)'; } }
   }
 
   chip(t) {
@@ -8448,7 +8584,7 @@ LOGS = [
       '<div data-close="1" style="position:absolute; top:16px; right:20px; cursor:pointer; font-family:\'Space Grotesk\', monospace; font-size:10px; letter-spacing:0.24em; color:#ffb347;">CLOSE ✕</div>' +
       '</div>';
 
-    host.style.display = 'flex';
+    host.style.display = 'flex'; this.panelPlace(false);
     const frame = host.querySelector('.frame'), body = host.querySelector('.pbody');
     if (frame && frame.getTotalLength) {
       const len = frame.getTotalLength();
@@ -8522,6 +8658,7 @@ LOGS = [
       '</div>';
 
     host.style.display = 'flex';
+    this.panelPlace(true);
     const frame = host.querySelector('.frame'), body = host.querySelector('.pbody');
     if (frame && frame.getTotalLength) {
       const len = frame.getTotalLength();
@@ -8536,6 +8673,18 @@ LOGS = [
     if (this.opened.every(Boolean) && this.hubHintRef.current) this.hubHintRef.current.textContent = 'ALL DOSSIERS READ · CONTINUE WHEN READY';
   }
 
+  // Phase 55: a project's dossier sits in the right two-thirds on a wide window, leaving the
+  // astronaut in view, and in the lower half on a narrow one. Anything else that uses the panel
+  // (the experience logs) keeps the centred layout.
+  panelPlace(proj) {
+    const host = this.panelRef.current, inner = host && host.querySelector('[data-panel-inner]'); if (!host) return;
+    const narrow = this.camera.aspect < 1, on = proj && this.act === 4;
+    host.style.justifyContent = on && !narrow ? 'flex-start' : 'center';
+    host.style.alignItems = on && narrow ? 'flex-end' : 'center';
+    host.style.padding = on ? (narrow ? '47vh 3vw 2vh 3vw' : '4vh 3vw 4vh 35vw') : '4vh 3vw';
+    host.style.background = on ? (narrow ? 'linear-gradient(180deg, rgba(4,5,10,0) 0, rgba(4,5,10,0.1) 38vh, rgba(4,5,10,0.86) 47vh)' : 'linear-gradient(90deg, rgba(4,5,10,0.08) 0, rgba(4,5,10,0.16) 26vw, rgba(4,5,10,0.84) 36vw)') : 'rgba(4,5,10,0.78)';
+    if (inner) { inner.style.width = on ? (narrow ? '94vw' : 'min(940px, 61vw)') : 'min(940px,94vw)'; inner.style.maxHeight = on && narrow ? '51vh' : '88vh'; }
+  }
   closePanel() {
     const host = this.panelRef.current;
     if (!host) return;
@@ -9073,7 +9222,7 @@ LOGS = [
     try {
       const R = this.restOf(act), T = window.THREE, f = new T.Vector3(0, 0, -1).applyQuaternion(R.quat);
       const d = R.astro.clone().sub(R.cam).dot(f), share = (this.astroHeight || 2.1) * R.scale / (2 * Math.max(0.1, d) * Math.tan(this.camera.fov * Math.PI / 360));
-      b = Math.max(1, Math.min(9, this.REST_MIN / Math.max(1e-4, share)));
+      b = Math.max(1, Math.min(9, (act === 4 ? this.carCfg().share : this.REST_MIN) / Math.max(1e-4, share)));
     } finally { this._inBoost = false; }
     return B.v[act] = b;
   }
@@ -9524,7 +9673,9 @@ LOGS = [
     C.spr.material.opacity = on * 0.55 * b;
     // Phase 48: the glow is never wider than 1.5 helmets, at any size the flare or the charge asks for
     if (!C.cap && this.face && this.face.R) C.cap = 1.5 * 2 * this.face.R * this.rig.head.getWorldScale(new T.Vector3()).x / (this.astro.scale.x || 1);
-    C.spr.scale.setScalar(Math.min(0.34 * size, C.cap || 0.6));
+    // (Phase 55: in the Projects close shot the light is a small lamp on the chest, not a flare across it)
+    this._chK = (this._chK === undefined ? 1 : this._chK) + ((this.act === 4 && !this.tr ? 0.38 : 1) - (this._chK === undefined ? 1 : this._chK)) * 0.06;
+    C.spr.scale.setScalar(Math.min(0.34 * size, C.cap || 0.6) * this._chK);
     C.patch.scale.setScalar(Math.min(1.6, size));
   }
 
@@ -10058,12 +10209,8 @@ LOGS = [
     tr.qTravel = new T.Quaternion();
     this.faceQ(tr.B.astro.clone().sub(tr.A.astro).normalize(), tr.qTravel);
     // each planet's orbit about the hub, in the plane the composition faces
-    tr.rings = this.signals.map((s, i) => {
-      const c = this.hubPos(i, 0).clone(), d = c.clone().sub(this.hubCenter), len = d.length();
-      const rr = s.userData.cfg.r * 2.3;
-      // the angle (in the hub plane) at which the branch from the hub meets the ring
-      return { c: c, rr: rr, a0: Math.atan2(-d.dot(this.hubUp), -d.dot(this.hubRight)), entry: c.clone().addScaledVector(d, -rr / len) };
-    });
+    // Phase 55: the line draws the carousel's own orbit, once round from the front slot
+    this.carInit(); tr.rings = [0];
     // the gait tunnel: frames on the straight line between the two rests, from just after the
     // timeline to short of the hub, each centred on the figure's chest so it flies through the
     // exact middle of every one
@@ -10331,17 +10478,15 @@ LOGS = [
       const n = 60; lineN = n;
       this.lineSet(L, n, (i, o) => o.copy(A.astro).lerp(B.astro, tip * i / (n - 1)), fade * s(q, 0, 0.03));
       // at the hub it splits in four and draws each planet's orbit, 0.04 apart, Pulse first
-      tr.rings.forEach((R, i) => {
-        const d = s(q, 0.66 + 0.04 * i, 0.80 + 0.04 * i), ln = this.trRings[i];
+      for (let i = 0; i < 4; i++) {
+        const ln = this.trRings[i];
         this.trSig[i] = 0.3 * s(q, 0.66, 0.74) + 0.7 * s(q, 0.78 + 0.04 * i, 0.84 + 0.04 * i);   // not before the walls have fallen away
-        if (d <= 0.001 || fade <= 0.003) { ln.visible = false; return; }
-        const m = Math.max(2, Math.round(96 * d) + 1);
-        this.lineSet(ln, m, (j, o) => {
-          if (j < 28) return o.copy(this.hubCenter).lerp(R.entry, j / 28);        // the branch out from the hub
-          const ang = R.a0 + ((j - 28) / 68) * Math.PI * 2;                        // then once round the planet
-          o.copy(R.c).addScaledVector(this.hubRight, Math.cos(ang) * R.rr).addScaledVector(this.hubUp, Math.sin(ang) * R.rr);
-        }, fade * 0.8);
-      });
+        if (i > 0) { ln.visible = false; continue; }
+        const d = s(q, 0.66, 0.90);
+        if (d <= 0.001 || fade <= 0.003) { ln.visible = false; continue; }
+        const m = Math.max(2, Math.round(120 * d) + 1), a0 = this.carAngle(0);
+        this.lineSet(ln, m, (j, o) => this.carAt(a0 + (j / 120) * Math.PI * 2, o), fade * 0.8);
+      }
     } else if (tr.k === 5) {
       // the eye point comes off the real head bone, so the arms line up with the view
       const head = this.rig && this.rig.head;
