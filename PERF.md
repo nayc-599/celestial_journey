@@ -2280,3 +2280,65 @@ still gives the nod or the bounce).
 - `glowcheck.mjs 3`: within the cap in every frame (it failed 1 to 3 frames before).
 - `lifecheck.mjs`: act 0 cancelled look, 6 runs, ends 6.1 to 10.8° off (limit 14); act 3
   current, 4 runs, fastest limb 5.4 to 5.9° a frame (limit 9).
+
+# Part 8
+
+## Phase 53: a minimum size at every rest
+
+### What changed
+- Every rest now has the astronaut at 19% of the frame's height or more (the limit asked for
+  is 18%). Where the act's own shot leaves it smaller, it is **scaled up** by a boost worked
+  out from that rest's camera and the window's shape (`boostOf`), so the same rule holds on
+  any screen. The camera's resting framing is not changed anywhere.
+- In a transition the boost of the act being left comes off over the departure and the boost
+  of the act being reached goes on over the arrival, by equal ratios per unit of progress.
+  The middle of every transition runs at the size it was built for, so the tunnel, the walk
+  and the first-person haul are unchanged. Transition 5 changes over inside the helmet.
+- Skills: the bigger astronaut stands further left on the main deck, beside the list that
+  stands over the deck, not under it.
+- Narrow windows (aspect under 1): at Cluster and Experience the act's own place for the
+  astronaut was outside a phone's frame (it already was before this phase), and at Skills
+  the lists stand over the whole deck. There it takes a place given as a share of the view:
+  lower left at Cluster, on the line at Experience, below the main deck at Skills.
+
+### Sizes (whole body, skinned vertices projected; `sizecheck.mjs`)
+
+| Rest | 1280 x 720 before | 1280 x 720 now | 390 x 844 now | Boost (desktop / phone) |
+|---|---|---|---|---|
+| Origin | 32.5% | 32.5% | 32.6% | none |
+| About Me | 55.3% | 55.3% | 55.4% | none |
+| Cluster | 7.4% | 19.2% | 19.4% | 2.60 / 2.60 |
+| Experience | 6.1% | 19.1% | 19.1% | 3.11 / 3.11 |
+| Projects | 8.3% | 19.3% | 19.1% | 2.32 / 3.42 |
+| Skills | 7.1% | 19.1% | 19.2% | 2.70 / 6.78 |
+| Contact | 27.1% | 27.1% | 29.2% | none |
+
+Also 19.1 to 19.3% at 1440 x 900 and 19.1 to 19.4% at 430 x 932. (The "before" column is
+the new size divided by the boost; Phase 49's figures, 6.6 to 7.4%, came from a bone-based
+box that reads a little smaller.)
+
+### Not as written
+- On a phone at Skills the astronaut does not stand on the deck: it stands in the clear space
+  below the main deck, with nothing under its feet. Transition 5 lands there and transition
+  6 leaves from there on a phone.
+- On a phone at Cluster it is at the lower left between the labels; the phone layout of that
+  act already has labels crossing each other and the copy, which this phase did not change.
+- At Skills on a desktop it is now about as tall as the deck is wide, so the deck reads as a
+  small platform. The rail is at knee height.
+- Origin, About Me and Contact keep their places. `sizecheck.mjs` prints that the
+  astronaut's box crosses the name at Origin (as designed, it floats by the name), and on a
+  phone the About Me copy and the Contact panel's box. Those were not changed here.
+- The idle wander is in proportion to the astronaut's size, so at the boosted rests it moves
+  further in the world (the same share of its own height, about 7%).
+
+### Checks
+- `sizecheck.mjs` (new) at 1280 x 720, 390 x 844, 430 x 932, 1440 x 900: all four boosted
+  rests at 19% or more, inside the frame, over no copy, label or list item.
+- `sizetrace.mjs` (new), every transition forwards and backwards at 1280 x 720: the largest
+  change of scale in one frame is 1.8% (transition 3, as it leaves the Cluster), no step in
+  scale at any arrival (0.00 to 0.05%), the figure moves 0.1 to 2.2 px on the frame a
+  transition ends. At 390 x 844 (transitions 2, 3, 5, 6): scale the same, up to 4.8 px on
+  the last frame of an arrival at Cluster.
+- Stills of the first and last parts of all five transitions viewed.
+- Not run in this phase: lifecheck, slowcheck, cursor, input, isolation (they run in
+  Phase 56).

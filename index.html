@@ -5883,7 +5883,9 @@ class Component {
     let ae = 1;
     if (this.tr) { this._dg = 0; this.trAstro(this.tr, time); } else {
     let base, fast = 0;
-    if (inCluster) {
+    const fx = this.restFix(this.act);
+    if (fx) base = tv().copy(fx);
+    else if (inCluster) {
       const w = 0.28 * uCl + 0.72 * Math.pow(uCl, 2.2);
       base = this.slingCurve.getPointAt(Math.max(0.0001, Math.min(0.9999, w)), tv());
       fast = 1;
@@ -5953,10 +5955,7 @@ class Component {
     else this.astro.position.lerp(base, 0.09);        // fixed-anchor acts settle gently frame to frame
     if (ae < 1 && this._astroFrom) this.astro.position.lerp(this._astroFrom.pos, 1 - ae);
     // the figure grows to hold the centre of the Projects composition, and to read at the cluster
-    const hubScale = this.smooth(p, 0.468, 0.522) - this.smooth(p, 0.578, 0.618);
-    const cluScale = this.smooth(p, 0.222, 0.245) - this.smooth(p, 0.29, 0.312);
-    const nebScale = this.smooth(p, 0.615, 0.652) - this.smooth(p, 0.69, 0.716);
-    const want = 1 + 0.2 * Math.max(0, hubScale) + 0.35 * Math.max(0, cluScale) + 1.05 * Math.max(0, nebScale);
+    const want = this.astroScaleAt(p);
     this._as = (this._as || 1) + (want - (this._as || 1)) * 0.06;
     this.astro.scale.setScalar(this._as);
     }
@@ -9012,7 +9011,39 @@ LOGS = [
     return Math.min(1, g(0.12, 0.05) + 0.55 * g(0.34, 0.06));
   }
 
+  // Phase 53. At every rest the astronaut is at least REST_MIN of the frame's height. Where the
+  // act's own shot leaves it smaller (Cluster, Experience, Projects, Skills) it is scaled up by
+  // the act's boost, worked out from that rest's camera and the window's shape; the camera's
+  // framing is not touched. astroBaseAt() is the size before the boost.
+  REST_MIN = 0.19;
+  restReady(act) { return !!(this._trS && this.slingCurve && this.cometCurve && this.hubCenter && (act !== 5 || this.islands)); }
+  REST_NARROW = { 2: [-0.88, -0.30], 3: [0.34, 0.02], 5: [0, -0.58] };          // [x, y] of the view, -1 to 1
+  restFix(act) {
+    if (this.camera.aspect >= 1 || !this.REST_NARROW[act] || !this.restReady(act)) return null;
+    const F = this._rfix && this._rfix.asp === this.camera.aspect ? this._rfix : (this._rfix = { asp: this.camera.aspect, v: [] });
+    return F.v[act] || (F.v[act] = this.restOf(act).astro);
+  }
+  boostOf(act) {
+    if (act < 2 || act > 5 || !this.astro || !this.restReady(act) || this._inBoost) return 1;
+    const B = this._boost && this._boost.asp === this.camera.aspect ? this._boost : (this._boost = { asp: this.camera.aspect, v: [] });
+    if (B.v[act]) return B.v[act];
+    this._inBoost = true;
+    let b = 1;
+    try {
+      const R = this.restOf(act), T = window.THREE, f = new T.Vector3(0, 0, -1).applyQuaternion(R.quat);
+      const d = R.astro.clone().sub(R.cam).dot(f), share = (this.astroHeight || 2.1) * R.scale / (2 * Math.max(0.1, d) * Math.tan(this.camera.fov * Math.PI / 360));
+      b = Math.max(1, Math.min(9, this.REST_MIN / Math.max(1e-4, share)));
+    } finally { this._inBoost = false; }
+    return B.v[act] = b;
+  }
   astroScaleAt(p) {
+    let m = 1;
+    const w = [0, 0, this.smooth(p, 0.222, 0.245) - this.smooth(p, 0.29, 0.312), this.smooth(p, 0.29, 0.312) - this.smooth(p, 0.452, 0.468),
+      this.smooth(p, 0.468, 0.522) - this.smooth(p, 0.578, 0.618), this.smooth(p, 0.615, 0.652) - this.smooth(p, 0.69, 0.716)];
+    for (let a = 2; a <= 5; a++) if (w[a] > 0.001) m *= Math.pow(this.boostOf(a), Math.min(1, w[a]));
+    return this.astroBaseAt(p) * m;
+  }
+  astroBaseAt(p) {
     const hubScale = this.smooth(p, 0.468, 0.522) - this.smooth(p, 0.578, 0.618);
     const cluScale = this.smooth(p, 0.222, 0.245) - this.smooth(p, 0.29, 0.312);
     const nebScale = this.smooth(p, 0.615, 0.652) - this.smooth(p, 0.69, 0.716);
@@ -9052,7 +9083,16 @@ LOGS = [
       this.legacyCam(p, 0, 0, performance.now(), tv, true);
       aq.copy(this.astroOrientFor(act, 0, act === 2, act === 3));
     }
-    const R = { act: act, cam: C.position.clone(), quat: C.quaternion.clone(), look: this.camLook.clone(), astro: pos, scale: scale, aq: aq, idle: new T.Vector3() };
+    // Phase 53, narrow windows: at Cluster and Experience the act's own place for the astronaut is
+    // outside a phone's frame, and at Skills the lists stand over the whole deck. There it takes a
+    // place given as a share of the view, at the depth it had (so its size is the same).
+    const NF = this.camera.aspect < 1 ? this.REST_NARROW[act] : null;
+    if (NF) {
+      const f = tv().set(0, 0, -1).applyQuaternion(C.quaternion), r = tv().set(1, 0, 0).applyQuaternion(C.quaternion), u = tv().set(0, 1, 0).applyQuaternion(C.quaternion);
+      const d = tv().copy(pos).sub(C.position).dot(f), th = Math.tan(C.fov * Math.PI / 360);
+      pos.copy(C.position).addScaledVector(f, d).addScaledVector(r, NF[0] * d * th * C.aspect).addScaledVector(u, NF[1] * d * th);
+    }
+    const R = { act: act, cam: C.position.clone(), quat: C.quaternion.clone(), look: this.camLook.clone(), astro: pos, scale: scale, fixed: !!NF, aq: aq, idle: new T.Vector3(), boost: this._inBoost ? 1 : this.boostOf(act) };
     this.act = sv.act; this.clusU = sv.clusU; this.expV = sv.expV;
     A.position.copy(sv.ap); A.quaternion.copy(sv.aq); A.scale.setScalar(sv.as); A.updateMatrixWorld(true);
     C.position.copy(sv.cp); C.quaternion.copy(sv.cq);
@@ -9065,7 +9105,7 @@ LOGS = [
   restLive(act) {
     const A = this.astro, C = this.camera;
     return { act: act, cam: C.position.clone(), quat: C.quaternion.clone(), look: this.camLook.clone(),
-      astro: A.position.clone(), scale: A.scale.x, aq: A.quaternion.clone(), live: true };
+      astro: A.position.clone(), scale: A.scale.x, aq: A.quaternion.clone(), live: true, boost: this.boostOf(act) };
   }
 
   // Which transition a gesture in this direction would scrub, or 0 if the act handles it itself.
@@ -10064,7 +10104,12 @@ LOGS = [
     const q = tr.q, A = tr.A, B = tr.B, a = this.astro, S = this._trS, s = this.ss5.bind(this);
     const E = (x, y, over) => this.turnE(tr, q, x, y, over);
     this._stepU = -1;
-    let scale = A.scale;
+    // Phase 53: the rests' boosts are taken off as it leaves and put on as it arrives (by equal
+    // ratios, so the size on screen changes at an even rate), and every transition's own middle
+    // runs at the size it was built for. Transition 5 changes over inside the helmet, unseen.
+    const bA = A.boost || 1, bB = B.boost || 1, A0 = A.scale / bA, B0 = B.scale / bB, W = this.BOOST_W[tr.k];
+    const bm = Math.pow(bA, 1 - this.smooth(q, W[0], W[1])) * Math.pow(bB, this.smooth(q, W[2], W[3]));
+    let scale = A0;
     if (tr.k === 2) {
       // Phase 40: it drifts in to the hinge point, stays there through the push, and leaves for
       // the Cluster when the arm lets go
@@ -10085,7 +10130,7 @@ LOGS = [
         const o = S.v1.copy(tr.o0).lerp(tr.o1, e).normalize().multiplyScalar(tr.o0.length() * Math.pow(tr.o1.length() / tr.o0.length(), e));
         a.position.copy(tr.lens).add(o.applyQuaternion(tr.qTmp));           // (the offset is kept in the lens's own frame, so it crosses the picture in one move and cannot leave it)
       }
-      scale = A.scale + (B.scale - A.scale) * u;
+      scale = A0 + (B0 - A0) * u;
       // faces the lens the whole way, then eases into its own Cluster attitude
       this.t2Lens(tr, q, tr.lens, tr.qTmp);
       const toCam = S.v1.copy(tr.lens).sub(a.position); toCam.y = 0;
@@ -10105,7 +10150,7 @@ LOGS = [
         f.tuck = q > 0.12 && q < 0.62 ? g(this.TUN_TIGHT, 3.2) : 0;
         f.head = q > 0.12 && q < 0.62 ? (g(3, 1.6) - g(7, 1.6) + g(16, 1.6) - g(19.5, 1.4)) * (1 - f.tuck) : 0;
       }
-      scale = A.scale + (B.scale - A.scale) * s(q, 0.12, 0.5);
+      scale = A0 + (B0 - A0) * s(q, 0.12, 0.5);
       // Phase 25: the star and tunnel headings are fixed when the transition is set up. They
       // used to be re-aimed every frame from the figure's own position, and once it had passed
       // the star (or stopped at the end of the path) the aim flipped by over 100 deg in a frame.
@@ -10113,7 +10158,7 @@ LOGS = [
     } else if (tr.k === 4) {
       const e = s(q, 0.2, 0.8);
       a.position.copy(A.astro).lerp(B.astro, e);
-      scale = A.scale + (B.scale - A.scale) * e;
+      scale = A0 + (B0 - A0) * e;
       a.quaternion.copy(A.aq).slerp(tr.qTravel, E(0.0, 0.15, true)).slerp(B.aq, E(0.84, 0.99, true));
       // Phase 31: it walks. The phase comes from how far along the frames it is (frame k shows
       // phase k mod 8), so the legs follow the scroll in both directions.
@@ -10128,7 +10173,7 @@ LOGS = [
       const f = sm - 0.35 / (Math.PI * 12) * Math.sin(Math.PI * 12 * sm);
       tr.haulS = sm; tr.haulF = f;
       a.position.copy(A.astro).lerp(B.astro, f);
-      scale = A.scale + (B.scale - A.scale) * f;
+      scale = A0 + (B0 - A0) * f;
       a.quaternion.copy(A.aq).slerp(tr.qBack, E(0.0, 0.12, true)).slerp(B.aq, this.stepE(tr, q, 0.9, 1));
       tr.mastDist = a.position.distanceTo(tr.mast);
     } else if (tr.k === 6) {
@@ -10136,14 +10181,17 @@ LOGS = [
       const f = this.flySet(tr, q, 0.30, 0.40, 0.32, 0.80, 3, 0.78, 0.86);
       const e = s(q, 0.26, 0.9) - 0.008 * Math.sin(2 * Math.PI * f.ph) * s(q, 0.36, 0.44) * (1 - s(q, 0.68, 0.76));
       a.position.copy(A.astro).lerp(B.astro, e);
-      scale = A.scale + (B.scale - A.scale) * e;
+      scale = A0 + (B0 - A0) * e;
       { const st = this.stepE(tr, q, 0.0, 0.14), su = this._stepU;
         a.quaternion.copy(A.aq).slerp(tr.qPlanet, st).slerp(B.aq, E(0.9, 1, true)); this._stepU = su; }
     }
     if (this._stepU > 0) { const u = this._stepU, l1 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.04) / 0.46))), l2 = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.5) / 0.46))); a.position.y -= 0.045 * scale * (l1 * l1 + l2 * l2); }
+    scale *= bm;
     this._as = scale;
     a.scale.setScalar(scale);
   }
+  // [boost of the act it leaves: off between these two q] [boost of the act it reaches: on between these two]
+  BOOST_W = { 2: [0, 0.1, 0.66, 1], 3: [0.0, 0.13, 0.62, 0.92], 4: [0.04, 0.3, 0.68, 0.97], 5: [0.26, 0.6, 0.26, 0.6], 6: [0.2, 0.6, 0.9, 1] };
 
   // Phase 31, flying. Everything is read from q: the lean (in over [inA, inB], out as it swings
   // upright over [brA, brB]), n bursts between q0 and q1 (ph counts them; a stroke takes the
@@ -10595,8 +10643,10 @@ LOGS = [
     const deckTop = I.grp.position.y + TH / 2;
     const bb = new T.Box3().setFromObject(this.astro);
     const figH = Math.max(0.01, bb.max.y - bb.min.y);
+    // (Phase 53: the bigger it is, the further left it stands, so it stays beside the list over the deck)
+    const b = this.boostOf(5);
     return new T.Vector3(I.grp.position.x, deckTop + figH / 2, I.grp.position.z)
-      .add(new T.Vector3(-I.size * 0.42, 0, I.size * 0.5));
+      .add(new T.Vector3(-I.size * 0.42 - 0.62 * figH * (1 - 1 / b), 0, I.size * 0.5));
   }
 
   // The astronaut stands on the main deck for the whole act.
