@@ -1727,3 +1727,131 @@ unchanged). Transitions 2 and 5 were compared with
 Not done: Lighthouse, `cursor.mjs`, `touchcheck.mjs`, `walk.mjs`, `modelcheck.mjs`,
 `lifecheck.mjs` and the 4× CPU run were not repeated after Phases 36 to 38 (the brief's
 re-verification list did not include them).
+
+# Part 6: the side push and the tunnel ending
+
+Reference: `reference/Side push and tunnel to timeline end previs v5.mp4` (the brief names it
+`side-push-and-tunnel-previs.mp4`; this is the only file of that kind in `reference/`). This
+part replaces Phase 36's staging of transition 2 and the end of transition 3.
+
+## Phase 40: transition 2, the side push
+
+- **Approach** (q 0 to 0.14): the astronaut drifts in facing the lens, left of centre, helmet
+  and upper torso in frame, 1.5 arm lengths from the lens.
+- **Hold** (q 0.19): the right arm (left of the screen) runs from the shoulder out of the
+  frame's lower-left edge. No hand is on screen. The lens dips half a degree as it is taken.
+  The left arm stays low.
+- **Push** (q 0.19 to 0.50): a rigid orbit about the helmet. Yaw falls (the camera turns
+  right, the background slides left), the astronaut stays fixed on screen, the arm goes from
+  0.78 to 0.99 of its length and the lens moves from 1.5 to about 1.9 arm lengths away. Spine
+  and hips lean into the push, legs trail.
+- **Release** (q 0.50, 74% of the turn): the arm comes back into frame. The lens keeps turning
+  the same way until q 0.68, then eases onto the Cluster shot while moving away. The Cluster
+  rest is unchanged. The astronaut flies to its rest and swim-turns to camera.
+- One function, `t2Lens`, gives the lens for the camera, the body and the arm, so they cannot
+  disagree. No roll anywhere.
+- `transitions.mjs log 2` now asserts that the camera-to-helmet distance never decreases from
+  the hold, and reports the worst step of yaw back the other way.
+
+### Not as written
+- **The distance rule fails in the last 1.6% of the transition.** From q 0.98 the distance
+  falls in 19 frames, worst step 0.0014 units, about 0.015 units in all at a distance of 51.
+  The cause is the astronaut's own swim-turn settling at the Cluster rest, which moves its head
+  a little toward the lens. From the hold to q 0.98 the distance never decreases.
+- **The arm does not hold the lens.** The arm is 0.84 units long and the lens is 1.25 to 1.56
+  from the helmet, so the hand cannot reach it. The wrist is carried from the shoulder past the
+  frame's lower-left edge, which is what the brief asks to be shown; nothing is gripped.
+- **Bent to straight is slight** (0.78 to 0.99 of arm length) and reads weakly in stills.
+- **The jolt is a pitch dip only**, with no kick in position, to keep the distance rule and
+  the no-roll rule.
+- The poses `GRAB1`, `SWING1` and `PUSH1` from Phase 36 are still in the file and now unused.
+
+## Phase 41: transition 3, the tunnel ends at the end of the timeline
+
+- The tunnel's path now ends at the astronaut's Experience rest (the right end of the
+  timeline). Path up to the last bend, rings, camera, look and flying motion are unchanged.
+- The stretch along the timeline is removed. The astronaut brakes at q 0.57 to 0.65 and is at
+  rest from q 0.62; the swim-turn to three-quarters runs q 0.66 to 0.86.
+- The timeline is never drawn by a sweep: line and glow fade in whole (q 0.63 to 0.71), then
+  the four nodes 0.022 apart (from q 0.71), then the role labels (from q 0.80).
+- The camera settles on the Experience shot as before: no turn, no roll, no backward step.
+- **Tight ring (Phase 31): kept.** The tunnel and the tuck through it were not touched, so
+  the tuck reads as it did.
+
+### Not as written
+- **Three stroke bursts, not four.** The fourth was on the timeline stretch that was removed.
+- **The astronaut is still for about the last 4 s of 10.5 s** while the timeline appears.
+- **Outside transition 3** (rail jumps, reduced motion) the line also appears whole, fading
+  over the first tenth of the act, but nodes and labels there still follow journey position.
+- The `PULSE LOCK` readout stays on screen until q 0.91 to 0.95, over the reveal.
+
+## Phase 42: verification of Phases 40 and 41
+
+### Per frame and 0.25× slow motion, transitions 2 and 3
+| | Transition 2 | Transition 3 |
+|---|---|---|
+| Page errors | none | none |
+| Worst frame | 20.0 ms | 19.8 ms |
+| Roll | 0.00° | 0.00° |
+| Yaw | never steps back (0.0000°) | −0.69° to 0.00° |
+| Backward camera travel | 47.1 units, by design (the lens is pushed away) | 0.0000 |
+| Camera to helmet, least | 1.29 at q 0.186 | 8.62 |
+| Distance after the hold | **FAIL**: 19 frames from q 0.98, worst −0.0014 | not applicable |
+| Planetoid clearance | 113.6 (1.83× its radius) | not applicable |
+| Slow motion, body | 1.42°/frame worst, no jumps | 1.02°/frame worst, no jumps |
+| Slow motion, limbs | 2.13°/frame worst (right forearm), no jumps | 3.43°/frame worst (right forearm), no jumps |
+
+`slowcheck.mjs` flags 13 "light" steps at q = 1 after transition 3. The same flag appeared
+before this part (17 steps in Phase 35) and has not been traced.
+
+### Other
+- `input.mjs`, `isolation.mjs`, `cursor.mjs`, `lifecheck.mjs` (acts 1, 2, 3, 4, 6): all pass,
+  no page errors.
+- `measure.mjs`: every rest and transition at 60 fps; worst transition frame 23.0 ms (Cluster
+  to Experience), worst rest frame 29.6 ms (Origin); no frame over 33 ms.
+- 4× CPU (`measure.mjs --throttle=4`, all acts): transition 2 worst frame 19.1 ms, transition
+  3 18.9 ms, worst anywhere 24.1 ms (Origin to Observer); no frame over 33 ms. This is the
+  timing run, not a throttled per-frame log.
+- Recorded again: `reference/transitions/journey.mp4` (74.9 s, no errors) and all six
+  transition files, including `2-observer-cluster.mp4` and `3-cluster-experience.mp4`.
+
+### Comparison with the previs
+Ten matching points each, previs above and site below, in
+`reference/compare-part6/transition-2-previs-top-site-bottom.jpg` and
+`transition-3-previs-top-site-bottom.jpg`. Compared as stills, not in motion.
+
+Transition 2:
+- **Which arm:** the same. In both it is the astronaut's right arm, on the left of the screen,
+  and the left arm never reaches for the lens.
+- **Which way the background slides:** the same, to the left. In the stills the planetoid
+  moves from behind the astronaut to the left edge and off; the log gives yaw falling in every
+  frame.
+- The previs arm is a broad shape that enters at the left edge at mid-height and fills the
+  left third of the frame. The site's arm is thinner, leaves at the lower-left corner and is
+  clearly in view only from about q 0.33 to 0.52. In the two stills just after the hold it is
+  hard to pick out.
+- The previs astronaut sits right of centre with the arm filling the left. The site's is left
+  of centre, as the brief's text asks.
+- The site's helmet is larger: about 45% of frame height against about 35%.
+- The previs left arm is tucked near the chest. The site's hangs low and out to the right.
+- After release the previs astronaut stays in view, low and centre, for two points. On the
+  site it is small at the right edge at the eighth point and out of sight at the ninth, with
+  the Cluster already in view.
+- Final frame: the same shot.
+
+Transition 3:
+- The site is already inside the tunnel at the first point; the previs is still at the
+  Cluster. The tunnel's timing was left as it was.
+- In the tunnel the previs shows a small upright figure from the side. The site shows the
+  astronaut from behind in flight, as before this part.
+- Exit: the same. The astronaut is at the right end before any line shows, then the whole line
+  appears, then nodes, then labels.
+- **At the end of the timeline the chest light's glow covers the astronaut** from the exit
+  until the nodes are in. In the previs the figure stays visible throughout.
+- The site's timeline end is nearer the right edge (about 90% across against 75%).
+- The site's role labels are larger and carry dates and employers; the previs has one line
+  each.
+
+Not done: Lighthouse, `scroll.mjs`, `touchcheck.mjs`, `walk.mjs` and `modelcheck.mjs` were not
+repeated (not on this part's list). Nothing was watched in motion or on a real mouse, trackpad,
+phone or integrated GPU. `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing.
