@@ -2046,3 +2046,60 @@ request's `audio: false`.
   frame (q 0.16, in the cluster).
 - `reference/transitions/origin-wave.mp4` recorded again: the wave with the happy eyes.
 - Not run: the journey recording, `isolation.mjs`, `cursor.mjs`, `input.mjs`, the 4× CPU run.
+
+# Part 7
+
+## Phase 48: transition 2 arm and framing, chest light cap, transition 3 tail
+
+### 1. Transition 2 (now 8.5 s, was 7.5 s)
+- **Helmet size.** The hold distance is computed from the helmet's own size (the sphere fitted
+  for the face) so the helmet is 35% of frame height when the push starts. Measured at
+  1280 × 720: 36.6% as the arm takes hold, 34.7% at the hold, 26% at the release.
+- **The arm.** The wrist is placed on the sight line through the left edge of the picture, 60%
+  of the way down, at the depth that gives the elbow angle wanted. Measured: wrist at 58 to
+  61% down the left edge in every frame from hold to release; elbow 88° at the hold, 96°,
+  113°, 137°, then 168° at the release. The arm solver for the grip is now the closed-form one
+  (the turn-by-turn one stopped at 132°).
+- **Torso.** The spine turns 20° so the right shoulder leads (right shoulder 1.12 from the
+  lens, left 1.37); the helmet counter-turns to stay on the lens.
+- **Lengthening.** Built (up to 20%, blended over 0.3 s around the hold) but not needed at
+  16:9, 21:9 or phone shape: the arm reaches the edge at its own length in all three.
+- **After the release.** The astronaut stays at the hinge until the camera has finished
+  turning (q 0.644). Then both leave, and the distance between them grows by equal ratios in
+  equal times, so the astronaut shrinks evenly over the 3 s flight: helmet 17% of frame
+  height when the turn ends, 13% 0.5 s later, 8% at 1 s, 4% at 1.5 s, 1% at rest.
+- **Distance check.** `transitions.mjs` ends it when the astronaut reaches its Cluster rest.
+  It now passes ("never decreases").
+- On a window narrower than 6:5 the helmet is sized by width (29% of the width), and the
+  sideways offset is a share of the frame's width, so the astronaut stays in frame on a phone.
+
+### 2. Chest light
+The glow sprite is capped at 1.5 helmet widths whatever the flare or the charge asks for. The
+trail cap from Phase 43 is unchanged.
+
+### 3. Transition 3 tail
+The line appears from q 0.65 (the astronaut leaves the last ring at 0.62), nodes from 0.70,
+labels from 0.76, and the swim-turn runs from 0.64 to 0.90, so the astronaut is still for the
+last 1.05 s. Tunnel timing is unchanged.
+
+### Not as written
+- **"Move the astronaut a little closer" and "helmet about 35% of frame height" pull opposite
+  ways.** The helmet was over half the frame, so reaching 35% moves the astronaut further
+  away, not closer. I followed the 35%.
+- **The helmet is raised to 45% down the frame** (it was centred), so the elbow is inside the
+  picture at the hold. Even so, at the hold the elbow sits at the bottom edge; the forearm is
+  what crosses the left edge. From about a third of the way through the push the whole arm is
+  in view.
+- The astronaut's flight to the Cluster no longer follows the old curved path; it is placed
+  relative to the camera so it cannot leave the picture.
+- The chest cap limits the sprite's size, not a measured on-screen glow width.
+- On a phone-shaped window the Cluster rest itself has the astronaut off the right edge. That
+  is the resting framing, not this transition; it is taken up in Phase 53.
+
+### Checks
+- `probe48.mjs` (new): the numbers above at pinned frames, at 1280 × 720, 2560 × 1080 and
+  390 × 844.
+- `transitions.mjs log 2 3`: no errors, no roll, yaw never steps back, worst frame 20.3 ms.
+- `slowcheck.mjs 2,3`: no body or limb jumps (the "light" flag at the last frame of
+  transition 3 is the old one).
+- `input.mjs`: all pass (its expected time for transition 2 is now about 8.5 s).
