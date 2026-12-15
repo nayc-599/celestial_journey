@@ -38,7 +38,7 @@ if (mode === 'shots') {
         if (c.tr) {
           e.setFromQuaternion(c.camera.quaternion, 'YXZ');
           const head = c.rig.head.getWorldPosition(new T.Vector3());
-          rows.push({ t: performance.now(), q: c.tr.q, cam: c.camera.position.toArray(), yaw: e.y * 180 / Math.PI, pitch: e.x * 180 / Math.PI, roll: e.z * 180 / Math.PI, astro: c.astro.position.toArray(), sc: c.astro.scale.x, head: head.toArray(), fp: c._fpW || 0, hs: c.tr.haulS || 0 });
+          rows.push({ t: performance.now(), q: c.tr.q, grip: c.T2_GRIP, hold: c.T2_HOLD, armW: c.tr.gripReach || 0, cam: c.camera.position.toArray(), yaw: e.y * 180 / Math.PI, pitch: e.x * 180 / Math.PI, roll: e.z * 180 / Math.PI, astro: c.astro.position.toArray(), sc: c.astro.scale.x, head: head.toArray(), fp: c._fpW || 0, hs: c.tr.haulS || 0 });
           if (k === 6 && !c.tr.auto && c.tr.q > 0.115 && c.tr.q < 0.125 && ++gated > 20) { c.advance(1); }
           requestAnimationFrame(step);
         } else if (!rows.length) { if (++gated > 600) return res({ rows: [], fail: 'transition never started', objs: {}, before, after: {} }); requestAnimationFrame(step); }
@@ -74,9 +74,10 @@ if (mode === 'shots') {
     else console.log(`  max |roll| ${Math.max(...rolls).toFixed(2)} deg (${(Math.max(...rolls) * Math.PI / 180).toFixed(3)} rad)`);
     console.log(`  camera to helmet: min ${minA.toFixed(2)} at q=${minAq.toFixed(3)}`);
     if (k === 2) {
-      // Phase 40: once the arm has hold (q 0.19) the lens may only move away from the helmet
-      let worst = 0, at = 0, n = 0; for (let i = 1; i < R.length; i++) { if (R[i - 1].q < 0.19) continue; const dd = d3(R[i].cam, R[i].head) - d3(R[i - 1].cam, R[i - 1].head); if (dd < -1e-4) { n++; (R.badQ || (R.badQ = [])).push(R[i].q.toFixed(3) + ':' + dd.toFixed(4)); } if (dd < worst) { worst = dd; at = R[i].q; } }
-      const h = R.find(x => x.q >= 0.19);
+      // Phase 40: once the arm has hold (T2_GRIP) the lens may only move away from the helmet
+      const GQ = R[0].grip || 0.19, HQ = R[0].hold || 0.19;
+      let worst = 0, at = 0, n = 0; for (let i = 1; i < R.length; i++) { if (R[i - 1].q < GQ) continue; const dd = d3(R[i].cam, R[i].head) - d3(R[i - 1].cam, R[i - 1].head); if (dd < -1e-4) { n++; (R.badQ || (R.badQ = [])).push(R[i].q.toFixed(3) + ':' + dd.toFixed(4)); } if (dd < worst) { worst = dd; at = R[i].q; } }
+      const h = R.find(x => x.q >= GQ);
       console.log(`  camera to helmet after the hold: ${n ? 'FAIL, it decreases in ' + n + ' frames, worst step ' + worst.toFixed(4) + ' at q=' + at.toFixed(3) : 'never decreases'} (at the hold ${h ? d3(h.cam, h.head).toFixed(2) : '?'}, at the end ${d3(R[R.length - 1].cam, R[R.length - 1].head).toFixed(1)})`);
       if (R.badQ && process.env.VERBOSE) console.log('    ' + R.badQ.join(' '));
       let up = 0, upAt = 0; for (let i = 1; i < R.length; i++) { let dy = R[i].yaw - R[i - 1].yaw; if (dy > 180) dy -= 360; if (dy < -180) dy += 360; if (dy > up) { up = dy; upAt = R[i].q; } }

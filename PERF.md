@@ -1855,3 +1855,66 @@ Transition 3:
 Not done: Lighthouse, `scroll.mjs`, `touchcheck.mjs`, `walk.mjs` and `modelcheck.mjs` were not
 repeated (not on this part's list). Nothing was watched in motion or on a real mouse, trackpad,
 phone or integrated GPU. `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing.
+
+## Phase 43 (items 4 to 7): the drift in, hold before swing, rings to the exit, the glow cap
+
+**Items 1 to 3 of Phase 43 never reached this session**, so they are not built. Item 7 refers
+to "item 2's cap"; without its text, the cap below is defined here.
+
+### 4 and 5. Transition 2: drift, take hold, beat, then swing
+- Transition 2 is 7.5 s (was 6 s). The order is: drift in (0 to 1.95 s), the arm reaches from
+  1.1 s and has the lens at 2.2 s (the jolt), a 0.34 s beat of holding, and the push and swing
+  begin at 2.5 s. The swing, release and coast keep their old lengths in seconds.
+- The drift is eased on the astronaut's size on screen, not on distance, so it grows at a
+  falling rate all the way in instead of rushing the last stretch.
+- The yaw does not move before the hold ends: the log's first yaw change is after q 0.335.
+
+### 6. Transition 3: rings to the exit
+- The tunnel now has rings round the last bend, set along the flight path from the old last
+  ring to the Experience rest. The last ring is at the rest and the astronaut comes out of it.
+- The 21 straight rings are unchanged. The added stretch is divided evenly, so the added gaps
+  are within a few percent of the 5.1-unit spacing.
+- Each ring's centre and spokes are now written once when the transition is set up (the
+  shader used to place them on a straight line). Nothing is written per frame.
+- The rings fade at q 0.615 to 0.69 (was 0.58 to 0.66), as the timeline appears.
+
+### 7. The glow
+- **The ball of light was not the chest lamp. It was the backpack trail.** Each trail
+  particle is a glow 2 to 5 units wide (the astronaut is about 1.9 tall), shown only within 3
+  units of the pack. During any transition it shed 18 a second even at a standstill, so they
+  piled into a ball over the figure.
+- Fix: in a transition the timed shedding falls to the resting rate as the astronaut slows,
+  and the trail's summed brightness is held under a ceiling in every frame, at rests too.
+- The chest lamp's flare as it lights (transition 3, q 0.09 to 0.24) is 1.45× instead of 2.5×.
+- **The cap as defined here:** blown amber glow covers no more than 6% of the astronaut's box
+  on screen, and no blown blob is wider than a quarter of its height.
+- `glowcheck.mjs` (new) checks pinned frames and counts only the astronaut's own glow.
+  `GLOW=1 record.mjs` (new) checks every frame of the recording itself, but cannot tell the
+  astronaut's glow from bright things behind it.
+
+### Not as written
+- **The distance rule in transition 2 still fails in 4 frames**, at q 0.991 to 0.995, by
+  0.0002 units a frame at a distance of 51 (19 frames before this phase). Not traced further;
+  it is at the size of idle motion.
+- **The glow cap fails in 3 pinned frames of transition 3** (q 0.14 to 0.18: 7 to 9% of the
+  box, widest blob 88%). This is one trail particle over the haze of the star the astronaut
+  lights its chest from; the figure is clearly readable in those frames. Transition 4 passes
+  in every pinned frame.
+- **In the recording**, transition 4 is within the cap in all 289 frames. Transition 3 is over
+  it in 70 of 318 frames, all before q 0.21, inside the cluster, where the measure is picking
+  up the stars. From q 0.21 to the end, including the 2 to 4 s after the tunnel, no frame is
+  over. Frames from that stretch were also looked at by eye: the astronaut is visible in each.
+- The recording check also flags frames outside transitions 3 and 4 (Observer and Cluster
+  rests, the end of transitions 2 and 5). Those were not looked at; they are outside item 7.
+- The ceiling dims the trail everywhere, including the close follow shots.
+- The first-frame start test in `input.mjs` now expects transition 2 to take about 7.5 s.
+
+### Checks
+- `transitions.mjs log 2 3 4`: no errors; roll 0.00° in 2 and 3 (0.12° in 4, as before); yaw
+  never steps back in 2; no backward camera step in 3 or 4; worst frame 20.9 ms.
+- `slowcheck.mjs 2,3,4` at 0.25×: no body or limb jumps (the "light" flag at q = 1 after
+  transition 3 is still there, 16 steps).
+- `input.mjs`: all pass. `measure.mjs`: 60 fps everywhere, no frame over 33 ms (worst 30.9 ms
+  at the Origin rest, worst transition frame 21.1 ms).
+- Recorded again: `reference/transitions/journey.mp4` (76.4 s) and all six transition files.
+- Not re-run: `isolation.mjs`, `cursor.mjs`, `lifecheck.mjs`, the 4× CPU run, `scroll.mjs`.

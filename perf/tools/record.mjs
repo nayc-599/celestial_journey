@@ -1,11 +1,12 @@
 // Records the journey frame by frame on a stepped clock (not in real time): 1280x720, 30 fps.
 //   node record.mjs <outdir>
+//   GLOW=1 node record.mjs <outdir>          also checks the glow cap in every recorded frame (the frames of the film itself)
 //   node record.mjs <outdir> rests [seconds]   only the Cluster and Projects rests, 60 s each (rest-cluster.mp4, rest-projects.mp4)
 // Writes <outdir>/journey.mp4 (launch to Contact) and one file per transition cut from it.
 import { chromium } from 'playwright-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { serve, atRest, SEED_SCRIPT } from './common.mjs';
+import { serve, atRest, SEED_SCRIPT, figureBox, glowClip, glowIn, GLOW_CAP } from './common.mjs';
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
 const RESTS = process.argv[3] === 'rests', REST_S = +(process.argv[4] || 60), MAIN = RESTS ? 'rests-all.mp4' : 'journey.mp4';
 let REC = !RESTS;
@@ -20,7 +21,10 @@ await page.goto(`${url}/index.html?debug=1&haul=auto`, { waitUntil: 'domcontentl
 await page.clock.pauseAt(new Date(Date.now() + 2000));     // from here time moves only when a frame is stepped
 const ff = spawn(FF, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-r', String(FPS), `${out}/${MAIN}`], { stdio: ['pipe', 'inherit', 'inherit'] });
 let n = 0;
-const frame = async rec => { await page.clock.runFor(STEP); if (rec && REC) { const b = await page.screenshot({ type: 'jpeg', quality: 95 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r)); n++; } };
+const GLOW = !!process.env.GLOW, glow = [];
+const frame = async rec => { await page.clock.runFor(STEP); if (rec && REC) { const b = await page.screenshot({ type: 'jpeg', quality: 95 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r));
+  if (GLOW) { const box = await figureBox(page), G = box && glowClip(box); if (G) { const m = await glowIn(page, b, 'image/jpeg', G, true); glow.push({ n, k: box.k, q: +box.q.toFixed(3), act: box.act, share: m.share, w: m.width }); } }
+  n++; } };
 const st = () => page.evaluate(() => { const a = window.__cj; return a ? { intro: !!a.introActive, launch: a.introT0 !== undefined && !!a.scene, rest: !a.nav && !a.jumping && !a.tr && !a.locked && !!a.ready, act: a.act } : null; });
 // load: step the clock without recording until the launch itself begins
 let t0 = Date.now();
@@ -50,5 +54,14 @@ ff.stdin.end(); await new Promise(r => ff.on('close', r));
 await browser.close(); srv.close();
 for (const m of marks) execFileSync(FF, ['-v', 'error', '-y', '-i', `${out}/${MAIN}`, '-vf', `trim=start_frame=${m.from}:end_frame=${m.to},setpts=PTS-STARTPTS`, '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-r', String(FPS), `${out}/${m.name}.mp4`]);
 if (RESTS) fs.unlinkSync(`${out}/${MAIN}`);
+if (GLOW) {
+  // per transition (k) and per rest (k = 0, by act): the worst frame and every frame over the cap
+  const groups = {}; for (const r of glow) { const key = r.k ? 'transition ' + r.k : 'rest, act ' + r.act; (groups[key] || (groups[key] = [])).push(r); }
+  for (const [key, rows] of Object.entries(groups)) {
+    const ws = rows.reduce((a, r) => r.share > a.share ? r : a, rows[0]), ww = rows.reduce((a, r) => r.w > a.w ? r : a, rows[0]), bad = rows.filter(r => r.share > GLOW_CAP.share || r.w > GLOW_CAP.width);
+    console.log(`glow, ${key}: ${rows.length} frames, most of the box blown ${(ws.share * 100).toFixed(1)}% (frame ${ws.n}, q ${ws.q}), widest blob ${(ww.w * 100).toFixed(0)}% of the height (frame ${ww.n}, q ${ww.q}); over the cap in ${bad.length} frames${bad.length ? ': q ' + bad[0].q + '..' + bad[bad.length - 1].q + ' frames ' + bad.map(r => r.n).slice(0, 40).join(',') : ''}`);
+  }
+  fs.writeFileSync(`${out}/glow.json`, JSON.stringify(glow));
+}
 console.log('total frames', n, (n / FPS).toFixed(1) + ' s');
 console.log(errs.size ? [...errs].join('\n') : 'no errors');

@@ -42,7 +42,7 @@ if (reduced) {
   expect(b.tr && b.tr.q > a.tr.q + 0.15, 'it keeps playing with no further input');
   await rest(); const tA = (Date.now() - t0) / 1000; await log(`  arrived after ${tA.toFixed(1)} s`);
   expect((await st()).act === 2, 'it arrives at the Cluster');
-  expect(tA > 5.5 && tA < 8.5, 'an unboosted transition 2 takes about its auto-play 6 s');
+  expect(tA > 7.0 && tA < 10.0, 'an unboosted transition 2 takes about its auto-play 7.5 s');
   // 2. boost: scrolling on while it plays
   await page.waitForTimeout(300);
   // (one unbroken trackpad stream, sent inside the page: it starts transition 3, boosts it all the
