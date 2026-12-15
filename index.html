@@ -4419,10 +4419,10 @@ class Component {
         L.light.visible = op > 0.004; L.light.position.copy(P); L.light.material.opacity = 0.75 * op; L.light.scale.setScalar(0.32 * sc);
         const w = sm(t, 0.7, 1.7) * (1 - sm(t, 4.5, 5.5)) * k;
         L.look = t > 0.5 && t < 5.4; L.ry = this.lifeYaw(P, 0.55) * w;
-        L.armW = sm(t, 1.7, 2.9) * (1 - sm(t, 3.4, 4.6)) * k; L.armSide = c.side;
-        if (!c.aP) c.aP = P.clone(); c.aP.lerp(P, Math.min(1, dt * 1.8)); L.armT.copy(c.aP);        // the hand trails the light a little, so the arm never whips after it
+        L.armW = sm(t, 1.7, 2.9) * (1 - sm(t, 3.4, 5.0)) * k; L.armSide = c.side;          // Phase 56: the arm comes back over 1.6 s (was 1.2)
+        if (!c.aP) c.aP = P.clone(); c.aP.lerp(P, Math.min(1, dt * 1.25)); L.armT.copy(c.aP);        // the hand trails the light a little, so the arm never whips after it
         L.curl = sm(t, 2.95, 3.25) * (1 - sm(t, 3.7, 4.3)) * k;
-        L.poseN = 'shrug'; L.poseW = sm(t, 4.5, 5.1) * (1 - sm(t, 5.7, 6.5)) * k;
+        L.poseN = 'shrug'; L.poseW = sm(t, 4.8, 5.4) * (1 - sm(t, 5.8, 6.6)) * k;
         done = t > 6.8 || (c.cancel && k <= 0);
         if (done) L.light.visible = false;
       } else if (c.name === 'present') {

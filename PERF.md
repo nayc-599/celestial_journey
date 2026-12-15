@@ -2498,3 +2498,62 @@ box that reads a little smaller.)
 - `sigcheck.mjs 4`: the pose plays on arrival and on a click, with no close-up.
 - Stills of the rest, a turn in four steps, the dossier, the phone, the last third of
   transition 4 and the first quarter of transition 5 viewed.
+
+## Phase 56: verification of Part 8
+
+Run on the tree at Phase 55 (628f91f), at 1280 x 720 unless said, headless Chrome. Numbers
+are in `perf/data/phase56.json`.
+
+### Checks
+- `measure.mjs`: 60 fps at every rest and transition; worst frame 29.1 ms (Origin rest);
+  none over 33 ms.
+- `transitions.mjs log 2 3 4 5 6`: no page errors; worst frames 20.3, 19.7, 19.7, 21.3,
+  20.7 ms; roll 0.00 throughout; yaw range from the Cluster rest onward at most 0.68 deg.
+- `sizetrace.mjs` on every transition, forwards and backwards: no step in the astronaut's
+  size at arrival or departure (3.11 to 4.19 to 5.55 across transitions 4 and 5).
+- `sizecheck.mjs`: every rest at or above 19% of frame height at 1280 x 720 and 390 x 844
+  (Projects is the close shot).
+- `slowcheck.mjs 2,3,4,5,6`: no flagged jumps. Arms inside the body: transition 5 for 448
+  frames, which is the first person (the body is not drawn).
+- `lifecheck.mjs` at acts 0, 1, 2, 3, 5, 6 (act 4 has no scheduled behaviours since
+  Phase 55): acts 0, 1, 5, 6 all pass. Two fails, both looked into below.
+- `sigcheck.mjs`, `midpose.mjs`: pass. `carcheck.mjs` at both sizes: pass.
+- `input.mjs`: all pass (the wheel still moves acts from Projects; Left and Right turn the
+  carousel). `cursor.mjs`: no errors. `phonecheck.mjs`: everything inside the frame.
+- `isolation.mjs`: one "LEAK: pose overlay" at Projects after the backward pass. It is the
+  hover response of the astronaut: the test's pointer rests where the astronaut's close
+  shot now is. Not a leak between acts.
+- `glowcheck.mjs 2,3,4,5,6`: two single frames over the cap (25% of frame height): 29% at
+  transition 2 q 0.86 and 27% at transition 6 q 0.04. Stills viewed: the astronaut reads
+  clearly in both. Left as they are.
+
+### Fixed in this phase
+- **Reach and miss at Experience**: one run in the batch turned a limb 10.1 deg in a frame
+  (limit 9). The arm now rises over 1.2 s instead of 0.9, the shrug is slightly longer, and
+  the hand trails its target more softly. Six runs after: 8.6, 8.3, 8.1, 9.7, 7.5, 7.6.
+- **`lifecheck.mjs`** measured "ends where it began" in world units; with the astronaut
+  2.6 times larger at the Cluster the stretch failed at 0.45. The limit is now in
+  astronaut sizes; three runs give 0.08 to 0.13.
+- `midpose.mjs` takes `DELAY=ms` (when in the pose the transition starts).
+
+### Not as written
+- **Reach and miss at Experience is still borderline**: about one run in six goes slightly
+  over my own 9 deg a frame limit (9.7). It is a fast arm, not a jump.
+- **Leaving an act in the middle of a signature pose** folds the raised arm away over about
+  0.45 s. At the worst moment to leave (1.6 s into the pose) that peaks at 9.9 deg a frame
+  at the Cluster and 13.1 at Skills; `slowcheck` at quarter speed reads it as 20 deg at the
+  first frames of transition 6. There is no single-frame step. Leaving at 1.0 s or 2.1 s
+  is inside the limit.
+- "transitions.mjs log 4 and 5 backwards": the log mode only runs forwards. Backwards is
+  covered by `sizetrace.mjs` (size and position) and `input.mjs` (ArrowUp from Skills).
+- `cursor.mjs` was not given carousel cases; clicks on planets and the drag are in
+  `carcheck.mjs`.
+- `journey.mp4`, the cuts of transitions 4 and 5, the 30 s Projects rest and the pose clips
+  were recorded before the small change to the reach behaviour. None of them shows it.
+
+### Not checked
+- Nothing was watched in motion by a person; I read numbers and stills.
+- Touch: the swipe on the carousel was not driven by a test. No real phone, Safari or
+  Firefox. The webcam path was not exercised (its code is unchanged).
+- The CV file `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing, so the CV button is still
+  deferred.

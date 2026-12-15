@@ -49,7 +49,8 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
     travel = Math.max(travel, d3(F[i].chest, F[0].chest)); turn += ang(F[i].body, F[i - 1].body);
     camMove = Math.max(camMove, F[i].cam); camTurn = Math.max(camTurn, F[i].camq * 57.3); rootMove = Math.max(rootMove, d3(F[i].root, F[0].root));
   }
-  const back = d3(F[F.length - 1].chest, F[0].chest), upright = ang(F[F.length - 1].body, F[0].body);
+  const scNow = await page.evaluate(() => window.__cj.astro.scale.x);
+  const back = d3(F[F.length - 1].chest, F[0].chest) / Math.max(1, scNow), upright = ang(F[F.length - 1].body, F[0].body);
   // (the rest camera itself follows the root's idle drift by up to about 0.25 deg at Projects; behaviours never move the root)
   // Phase 49: back in the base pose within a second of the end (arms no more than 15 deg out), and no forearm or hand inside the torso at any time
   const endI = F.findIndex((f, i) => i > 0 && !f.cur && F[i - 1].cur), after = F.filter((f, i) => f.arm && endI >= 0 && i > endI && f.t > F[endI].t + 1.0);
