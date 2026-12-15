@@ -2195,3 +2195,46 @@ launch's push-off pose lifted the arms to 49° and 61°.
   counted inside (see above).
 - `probe48.mjs` again after the solver change: the transition 2 grip is unchanged (elbow 88°
   to 168°, wrist on the left edge at 59% to 61% down).
+
+## Phase 50: a signature pose per act
+
+One new direct beat, `sig`, whose content depends on the act. It is queued 2.5 s after any
+arrival (by a transition, the keys, the rail or the logbook) and by a click on the astronaut
+itself (60 ms later, with a 1.5 s cooldown from the end of the last one; a click elsewhere
+still gives the nod or the bounce).
+
+| Act | Pose | Length | Face |
+|---|---|---|---|
+| Origin | the wave (the launch's own) | 2.2 s | happy arcs |
+| About Me | two taps on the chest light, then the same hand opens toward the About text and the body turns to it | 2.5 s | wink |
+| Cluster | right hand comes up closed from the hip, opens above the helmet, and the head follows the cap up and away | 2.4 s | star eyes |
+| Experience | turns up to 40° toward the first node of the timeline and points along it with the nearer arm | 2.5 s | proud (arched eyes and a smile) |
+| Projects | both arms open forward and out, palms up, with a small lift | 2.4 s | sparkle eyes (two frames) |
+| Skills | right fist up beside the helmet, elbow out, two small pumps | 2.2 s | determined (slanted brows) |
+| Contact | hand to the side of the helmet with the thumb out, then a wave | 2.5 s | heart |
+
+- The old "this is me" beat on arriving at About Me is gone; it is the second half of that
+  act's pose.
+- Hover: the pointer's label reads SAY HELLO, the suit's rim light rises by 0.55 over about
+  0.15 s, and the canvas cursor is a pointer (where the site's own cursor is not in use).
+- Reduced motion: no pose on arrival or on a click; a click on the astronaut shows the happy
+  face for 1.2 s.
+
+### Not as written
+- At Origin the wave is not played again by the arrival rule within 6 s of the launch, which
+  has just played it.
+- "Call me" cannot extend the little finger alone (the fingers curl together, only the thumb
+  is separate): the hand is a loose fist with the thumb out.
+- The cap toss is fast by design: the hand's fastest step is about 22° a frame at full speed.
+- The Projects and Skills poses are hard to see at those rests' current size (the astronaut
+  is 7% of the frame's height there, and at Skills it is seen from behind). Phases 53 to 55
+  change that.
+- Poses were judged from five stills each, not in motion.
+
+### Checks
+- `sigcheck.mjs` (new), all seven acts: plays once 2.5 s after arriving (1.6 s in the test's
+  forced arrival at Origin), lasts 2.2 to 2.5 s with the right face; the pointer on the
+  astronaut gives the hit, the rim and the label; a click plays it; a click inside the
+  cooldown plays nothing; after the cooldown it plays again. All pass.
+- `REDUCED=1 sigcheck.mjs 0,1,4`: no pose on arrival or click; the click lights the face.
+- `SIG=1 beats.mjs slow`: no jumps in or out of any of the seven.

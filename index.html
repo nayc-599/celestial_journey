@@ -4073,6 +4073,10 @@ class Component {
     // Phase 45: the stretch (both arms up and out, back arched, legs long)
     stretch: { upperArmL: { x: 0, y: -0.10, z: 0.95 }, foreArmL: { x: 0, y: -0.12, z: 0 }, upperArmR: { x: 0, y: 0.10, z: 0.95 }, foreArmR: { x: 0, y: 0.12, z: 0 },
       spine: { x: -0.16, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 }, head: { x: -0.14, y: 0, z: 0 }, thighL: { x: 0, y: 0, z: -0.10 }, shinL: { x: 0, y: 0, z: -0.04 }, thighR: { x: 0, y: 0, z: -0.06 }, shinR: { x: 0, y: 0, z: -0.06 } },
+    // Phase 50, Projects: both arms opened toward the planets, palms up
+    tada: { upperArmL: { x: -0.95, y: -0.30, z: -1.02 }, foreArmL: { x: 0, y: -0.95, z: 0 }, handL: { x: -0.5, y: -0.1, z: 0.15 },
+      upperArmR: { x: 0.95, y: 0.30, z: -1.02 }, foreArmR: { x: 0, y: 0.95, z: 0 }, handR: { x: 0.5, y: 0.1, z: 0.15 },
+      spine: { x: -0.08, y: 0, z: 0 }, head: { x: -0.06, y: 0, z: 0 } },
     tumble: { spine: { x: 0.14, y: 0, z: 0 }, thighL: { x: -0.06, y: 0, z: 0.55 }, shinL: { x: 0, y: 0, z: -0.75 }, thighR: { x: 0.08, y: 0, z: 0.36 }, shinR: { x: 0, y: 0, z: -0.52 },
       upperArmL: { x: -0.1, y: -0.35, z: -0.62 }, foreArmL: { x: 0, y: -0.55, z: 0 }, upperArmR: { x: 0.1, y: 0.28, z: -0.74 }, foreArmR: { x: 0, y: 0.7, z: 0 } },
     shrug: { upperArmL: { x: 0.3, y: -0.2, z: -0.98 }, foreArmL: { x: 0, y: -1.3, z: 0 }, handL: { x: 0, y: 0, z: 0.3 }, upperArmR: { x: -0.3, y: 0.2, z: -0.98 }, foreArmR: { x: 0, y: 1.3, z: 0 }, handR: { x: 0, y: 0, z: 0.3 },
@@ -4084,7 +4088,8 @@ class Component {
       armW: 0, armSide: 'L', armT: new T.Vector3(), curl: 0, poseN: '', poseW: 0, swing: 0, swingT: 0, set: null, arrSeen: this._arrT, q: new T.Quaternion(), v: new T.Vector3(), v2: new T.Vector3(), v3: new T.Vector3() };
     L.light = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex(1), color: 0xffe2b0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
     L.light.visible = false; L.light.layers.enable(1); this.scene.add(L.light);
-    window.addEventListener('pointerdown', e => { this.lifeCancel(); this.lifeReact(e); }, { passive: true });
+    window.addEventListener('pointerdown', e => { if (this.reducedMotion && this.cur && this.cur.astro) this._faceFlash = performance.now();      // reduced motion: no pose, the face still answers
+      this.lifeCancel(); this.lifeReact(e); }, { passive: true });
     L.nextPlay = performance.now() + 45000 + Math.random() * 30000; L.nT = 0; L.notice = false; L.noticeB = 0; L.thumb = 0; L.nod = 0; L.knee = 0; L.face = '';
     return L;
   }
@@ -4092,7 +4097,10 @@ class Component {
   // ── Phase 45: personality ──
   // Beats asked for by something the visitor did (a click, the camera card, the email) or by an
   // arrival. They are `direct`: a hover or an open panel does not stop them, only travel does.
-  LIFE_DIRECT = { present: 3.4, thumb: 2.4, nod: 0.75, bounce: 0.9, salute: 2.2 };
+  LIFE_DIRECT = { present: 3.4, thumb: 2.4, nod: 0.75, bounce: 0.9, salute: 2.2, sig: 2.5 };
+  // Phase 50: one signature pose per act (`sig`), 2.2 to 2.5 s, with its face
+  SIG_FACE = ['happy', 'wink', 'star', 'proud', 'sparkle', 'determined', 'heart'];
+  SIG_DUR = [2.2, 2.5, 2.4, 2.5, 2.4, 2.2, 2.5];
   LOOK_ONLY = { 0: 1, 5: 1 };                 // Origin and Skills: it only ever peers at things there
   lifeBase() { return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.reducedMotion && !this._crossing && !this._boneToolFreeze && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01); }
   lifeBeat(name, delay) {
@@ -4105,6 +4113,12 @@ class Component {
   lifeReact(e) {
     if (!this.lifeBase() || this.locked) return;
     const t = e && e.target; if (t && t.closest && t.closest('.cj-chrome, #nextRef, #railRef, #skipIntroBtn')) return;
+    const L = this.life, now = performance.now();
+    if (this.cur && this.cur.astro) {
+      if (L && L.cur && L.cur.name === 'sig' && !L.cur.cancel) return;
+      if (L && now - (L.sigEnd || 0) < 1500) return;
+      this.lifeBeat('sig', 60); return;
+    }
     this.lifeBeat(Math.random() < 0.5 ? 'nod' : 'bounce', 60);
   }
   // ── Phase 49: where the arms are, in degrees and centimetres (for the checks; not run per frame) ──
@@ -4264,6 +4278,21 @@ class Component {
       c.dir = R.clone().multiplyScalar(sg); c.P = A.clone().addScaledVector(R, sg * 5 * sc); c.P.y += 0.6 * sc;
       const v = new T.Vector3();
       c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
+    } else if (name === 'sig') {
+      c.act = this.act; c.side = 'R'; c.P = A.clone(); const v = new T.Vector3();
+      if (c.act === 1) {
+        let tx = 0; for (const o of this.overlays) { if (o.act !== 1 || !(o.op > 0.15)) continue; const b = o.el.getBoundingClientRect(); if (b.width) { tx = b.left + b.width / 2; break; } }
+        const ax = (A.clone().project(C).x * 0.5 + 0.5) * window.innerWidth, sg = tx && tx > ax ? 1 : -1;
+        c.dir = R.clone().multiplyScalar(sg); c.P = A.clone().addScaledVector(R, sg * 5 * sc); c.P.y += 0.6 * sc;
+        c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
+      } else if (c.act === 3) {
+        // back along the timeline: its first node (or, failing that, screen left)
+        if (this.cometCurve) c.P = this.cometCurve.getPointAt(0.08); else c.P = A.clone().addScaledVector(R, -8 * sc);
+        c.dir = c.P.clone().sub(A).normalize();
+        c.side = this.rig.upperArmL.getWorldPosition(v).dot(c.dir) >= this.rig.upperArmR.getWorldPosition(v).dot(c.dir) ? 'L' : 'R';
+      } else if (c.act === 4 && this.signals && this.signals.length) {
+        c.P = new T.Vector3(); this.signals.forEach(S => c.P.add(S.position)); c.P.multiplyScalar(1 / this.signals.length);
+      }
     } else if (name === 'look') {
       const th = this.lifeThings(); c.P1 = th[0]; c.P2 = th[th.length > 1 ? 1 + Math.floor(Math.random() * (th.length - 1)) : 0];
     }
@@ -4300,6 +4329,7 @@ class Component {
     { // arrivals by the keys, the rail or the logbook have no transition to end: they have arrived when the figure stops easing
       const moving = !!(this.nav || this.jumping || this._astroBusy);
       if (L.wasMoving && !moving && !this.tr && !this.introActive && !L.set && this.LIFE_ACTS[this.act] && !this.reducedMotion && now - (this._arrT || 0) > 3000) { L.set = { t0: now, dir: L.v.set(0, 0, -1).clone() }; L.next = now + 10000 + Math.random() * 10000; }
+      if (L.wasMoving && !moving && !this.tr && !this.introActive) this.lifeBeat('sig', 2500);      // Phase 50: these arrivals get the signature pose too
       L.wasMoving = moving;
     }
     if (L.set) {
@@ -4311,7 +4341,7 @@ class Component {
     }
     let c = L.cur;
     // on arriving at About Me it turns to the text, once per arrival
-    if (this._arrT !== L.arrP) { L.arrP = this._arrT; if (this.act === 1 && !this.introActive) this.lifeBeat('present', 2800); }
+    if (this._arrT !== L.arrP) { L.arrP = this._arrT; if (!this.introActive && !(this.act === 0 && now - (this._introEndT || -1e9) < 6000)) this.lifeBeat('sig', 2500); }
     if (c && c.direct) { if (!base && !c.cancel) c.cancel = now; }
     else if (!ok || this.lifeHover() || L.notice) { if (c && !c.cancel) c.cancel = now; if (L.next < now + 4000) L.next = now + 4000 + Math.random() * 3000; }
     else if (!c && !L.queue && now >= L.next && !L.set) {
@@ -4361,6 +4391,52 @@ class Component {
         L.armSide = c.side; L.armW = sm(t, 0.5, 1.2) * (1 - sm(t, 2.2, 3.1)) * k;
         L.armT.copy(c.side === 'R' ? K.sR : K.sL).addScaledVector(c.dir, 0.66 * K.L).addScaledVector(K.fr, 0.34 * K.L).addScaledVector(K.up, (-0.16 + 0.05 * Math.sin(3.2 * t)) * K.L);
         done = t > this.LIFE_DIRECT.present || (c.cancel && k <= 0);
+      } else if (c.name === 'sig') {
+        // Phase 50: the act's signature pose. One arm where it can be; starts and ends in the base pose.
+        const K = this.lifeFrame(), a = c.act, D = this.SIG_DUR[a] || 2.4, out = 1 - sm(t, D - 0.65, D - 0.05), sh = c.side === 'R' ? K.sR : K.sL, sd = c.side === 'R' ? 1 : -1;
+        L.face = this.SIG_FACE[a] || 'happy'; L.armSide = c.side;
+        if (a === 0) {                                     // the wave
+          L.armW = this.waveAt(t, L.armT) * k; L.look = k > 0.5; L.lookV.copy(this.camera.position);
+        } else if (a === 1) {                              // taps its chest light, then opens that hand toward the About text
+          const tap = Math.max(0, Math.sin(2 * Math.PI * 2.2 * (t - 0.42))) * sm(t, 0.42, 0.5) * (1 - sm(t, 0.86, 0.92)), b = sm(t, 0.95, 1.4);
+          L.v.copy(K.sR).add(K.sL).multiplyScalar(0.5).addScaledVector(K.up, -0.20 * K.L).addScaledVector(K.fr, (0.36 - 0.07 * tap) * K.L).addScaledVector(K.rt, 0.04 * sd * K.L);
+          L.armT.copy(sh).addScaledVector(c.dir, 0.66 * K.L).addScaledVector(K.fr, 0.34 * K.L).addScaledVector(K.up, -0.16 * K.L);
+          L.armT.lerpVectors(L.v, L.armT, b);
+          L.armW = sm(t, 0, 0.4) * out * k; L.ry = this.lifeYaw(c.P, 0.5) * b * out * k;
+          L.armPole = L.v2.copy(K.rt).multiplyScalar(sd).addScaledVector(K.up, -0.6);
+          L.look = t > 1.0 && t < D - 0.6 && k > 0.5; L.lookV.copy(c.P);
+        } else if (a === 2) {                              // tosses an imaginary graduation cap and watches it float off
+          const up = sm(t, 0.5, 0.95);
+          L.v.copy(sh).addScaledVector(K.fr, 0.42 * K.L).addScaledVector(K.up, -0.30 * K.L).addScaledVector(K.rt, 0.06 * K.L);
+          L.armT.copy(sh).addScaledVector(K.up, 0.80 * K.L).addScaledVector(K.fr, 0.34 * K.L).addScaledVector(K.rt, 0.16 * K.L);
+          L.armT.lerpVectors(L.v, L.armT, up);
+          L.armW = sm(t, 0, 0.45) * (1 - sm(t, 1.45, D - 0.05)) * k; L.curl = sm(t, 0, 0.4) * (1 - sm(t, 0.72, 0.86)) * k;
+          L.armPole = L.v2.copy(K.rt).addScaledVector(K.fr, -0.4);
+          L.look = t > 0.5 && k > 0.5; L.lookV.copy(K.hd).addScaledVector(K.fr, 2.2 * K.L).addScaledVector(K.up, (1.0 + 3.5 * sm(t, 0.8, D)) * K.L).addScaledVector(K.rt, 0.8 * sm(t, 0.8, D) * K.L);
+          L.rx = -0.10 * sm(t, 0.6, 1.0) * out * k * fs;
+        } else if (a === 3) {                              // turns to look back along the timeline and points along it
+          const w = sm(t, 0.05, 0.75) * out * k;
+          L.ry = this.lifeYaw(c.P, 0.7) * w; L.look = k > 0.5 && t < D - 0.5; L.lookV.copy(c.P);
+          L.armT.copy(c.P).sub(sh).normalize().multiplyScalar(0.93 * K.L).add(sh);
+          L.armW = sm(t, 0.5, 1.1) * out * k;
+        } else if (a === 4) {                              // both arms open toward the planets, palms up: a small "ta-da"
+          const w = sm(t, 0.1, 0.7) * out * k;
+          L.poseN = 'tada'; L.poseW = w; L.pos.y += 0.06 * sc * Math.sin(Math.PI * sm(t, 0.3, 0.9)) * k;
+          L.ry = this.lifeYaw(c.P, 0.4) * w; L.look = k > 0.5 && t < D - 0.5; L.lookV.copy(c.P);
+        } else if (a === 5) {                              // flexes one arm, fist up by the helmet
+          const w = sm(t, 0, 0.55) * out * k, pump = 0.035 * Math.sin(2 * Math.PI * 1.5 * (t - 0.6)) * sm(t, 0.6, 0.8) * (1 - sm(t, 1.4, 1.6));
+          L.armT.copy(K.sR).addScaledVector(K.rt, 0.40 * K.L).addScaledVector(K.up, (0.44 + pump) * K.L).addScaledVector(K.fr, 0.10 * K.L);
+          L.armW = w; L.curl = w; L.armSide = 'R'; L.armPole = L.v2.copy(K.rt).addScaledVector(K.up, -0.25);
+        } else {                                           // "call me": hand to the side of the helmet, then a wave
+          const b = sm(t, 1.0, 1.35);
+          L.v.copy(K.hd).addScaledVector(K.rt, 0.30 * K.L).addScaledVector(K.fr, 0.16 * K.L).addScaledVector(K.up, -0.04 * K.L);
+          this.waveAt(Math.max(0, t - 0.95) * 1.25 + 0.2, L.armT); L.armT.lerpVectors(L.v, L.armT, b);
+          L.armW = sm(t, 0, 0.45) * out * k; L.curl = 0.75 * (1 - b) * L.armW; L.thumb = (1 - b) * L.armW; L.armSide = 'R';
+          L.armPole = L.v2.copy(K.rt).addScaledVector(K.up, -0.4);
+          L.look = k > 0.5; L.lookV.copy(this.camera.position);
+        }
+        done = t > D || (c.cancel && k <= 0);
+        if (done) L.sigEnd = now;
       } else if (c.name === 'thumb') {
         // a small thumbs up with the right hand, held for a second
         const K = this.lifeFrame(), w = sm(t, 0, 0.5) * (1 - sm(t, 1.6, 2.3)) * k;
@@ -4440,6 +4516,12 @@ class Component {
     ring: ['.###.', '#...#', '#...#', '#...#', '.###.'],
     caret: ['.....', '..#..', '.#.#.', '#...#', '.....'],
     spiral: ['#####', '....#', '###.#', '#...#', '#####'],
+    star: ['..#..', '#####', '.###.', '##.##', '#...#'],
+    spark: ['..#..', '..#..', '##.##', '..#..', '..#..'],
+    spark2: ['.....', '.#.#.', '..#..', '.#.#.', '.....'],
+    browL: ['##...', '..##.', '.....', '.###.', '.###.'],
+    browR: ['...##', '.##..', '.....', '.###.', '.###.'],
+    smile: ['#....#', '.####.'],
     heart: ['', '...##.##......'.slice(0, 14), '..#######.....', '..#######.....', '...#####......', '....###.......', '.....#........', '', ''],
     ecg: [5, 5, 5, 5, 4, 5, 6, 1, 7, 5, 5, 4, 4, 5]
   };
@@ -4497,6 +4579,7 @@ class Component {
     if ((this._fpW || 0) > 0.01) return '';                                 // first person: we are inside the helmet
     if (this.introActive) return (this._waveW || 0) > 0.25 ? 'happy' : '';
     if (tr) return tr.k === 3 && (tr.tunOn || 0) > 0.5 ? 'pulse' : '';
+    if (this.reducedMotion && performance.now() - (this._faceFlash || -1e9) < 1200) return 'happy';        // Phase 50: a click still brightens the face
     return L && L.face ? L.face : '';
   }
   faceUpdate(dt, now, time) {
@@ -4514,6 +4597,7 @@ class Component {
     let fr = 0, px = 0, py = 0;
     if (F.name === 'pulse') fr = still ? 0 : Math.floor(((time * this.bpm() / 60) % 1) * 14);
     else if (F.name === 'spiral') fr = still ? 0 : Math.floor(t * 8) % 4;
+    else if (F.name === 'sparkle') fr = still ? 0 : Math.floor(t * 4) % 2;
     else if (F.name === 'blink') fr = still ? 1 : (t < 0.09 || t > 0.3 ? 0 : 1);
     else if (F.name === 'eyes' && !still && this.cur && this.cur.look) {
       // toward the cursor, in the head's own frame
@@ -4534,6 +4618,10 @@ class Component {
     else if (n === 'blink') { if (fr) grid(D.blink, 0, 0, 1); else { grid(D.ring, 1, 2, 0.6); grid(D.ring, 8, 2, 0.6); dot(3, 4, 1); dot(10, 4, 1); } }
     else if (n === 'eyes') { grid(D.ring, 1, 2, 0.6); grid(D.ring, 8, 2, 0.6); dot(3 + px, 4 + py, 1); dot(10 + px, 4 + py, 1); }
     else if (n === 'wink') { grid(D.caret, 1, 2, 1); grid(D.ring, 8, 2, 0.6); dot(10, 4, 1); }
+    else if (n === 'star') { grid(D.star, 1, 2, 1); grid(D.star, 8, 2, 1); }
+    else if (n === 'proud') { grid(D.caret, 1, 0, 1); grid(D.caret, 8, 0, 1); grid(D.smile, 4, 6, 1); }
+    else if (n === 'sparkle') { grid(fr ? D.spark2 : D.spark, 1, 2, 1); grid(fr ? D.spark : D.spark2, 8, 2, 1); }
+    else if (n === 'determined') { grid(D.browL, 1, 2, 1); grid(D.browR, 8, 2, 1); }
     else if (n === 'spiral') { grid(rot(D.spiral, fr), 1, 2, 1); grid(rot(D.spiral, (fr + 2) % 4), 8, 2, 1); }
     else if (n === 'pulse') { let prev = D.ecg[(fr + 13) % 14]; for (let x = 0; x < 14; x++) { const y = D.ecg[(x + fr) % 14], a = Math.min(prev, y), b = Math.max(prev, y); for (let k = a; k <= b; k++) dot(x, k, k === y ? 1 : 0.7); prev = y; } }
     g.globalAlpha = 1; F.tex.needsUpdate = true; F.draws++;
@@ -5856,6 +5944,15 @@ class Component {
       const calm = 1 - 0.65 * Math.max(fl ? fl.w : 0, ww);
       const LF = this.lifeUpdate(dt, now, time);                 // Phase 32: rest behaviours, on the same node
       this.faceUpdate(dt, now, time);                            // Phase 46: the LED face
+      { // Phase 50: a soft rim on the suit while the pointer is on the astronaut
+        const hv = this.cur && this.cur.astro && !this.tr && !this.panelOpen ? 1 : 0; this._rimW = (this._rimW || 0) + (hv - (this._rimW || 0)) * Math.min(1, dt * 7);
+        if (Math.abs(this._rimW - (this._rimSet || 0)) > 0.004) {
+          this._rimSet = this._rimW;
+          if (!this._rimU && this.astroModel) { this._rimU = []; this.astroModel.traverse(o => { const u = o.isMesh && o.material && o.material.userData.toonU; if (u && this._rimU.indexOf(u) < 0) { u.base = u.uToonRim.value; this._rimU.push(u); } }); }
+          if (this._rimU) this._rimU.forEach(u => { u.uToonRim.value = u.base + 0.55 * this._rimW; });
+          const cv = this.canvasRef && this.canvasRef.current; if (cv && this.act !== 5 && this.act !== 4) cv.style.cursor = this._rimW > 0.5 ? 'pointer' : '';
+        }
+      }
       // Phase 49: on top of the slow noise, a drift of 3 to 5 degrees and 0.05 units on periods of
       // 7.3, 9.7, 11.1 and 13 s. Slowest at Contact. With reduced motion a third of it at a third
       // of the speed, and nothing else.
@@ -7114,6 +7211,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
   }
 
   endIntro() {
+    this._introEndT = performance.now();
     if (!this.introActive) return;
     if (this.introTimers) this.introTimers.forEach(clearTimeout);
     this.introTimers = [];
@@ -7554,6 +7652,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         txt = 'JUMP TO ' + this.ACTS[this.hoverStamp];
       } else if (this.hoverContact) {
         txt = this.hoverContact;
+      } else if (this.cur && this.cur.astro && !this.tr && !this.nav && !(this.hoverProj >= 0) && !(this.hoverLog >= 0)) {
+        txt = 'SAY HELLO';                               // Phase 50: the astronaut answers a click
       } else if (this.act === 3) {
         if (this.hoverLog >= 0) txt = 'OPEN LOG';
       } else if (this.act === 4) {
@@ -8647,7 +8747,7 @@ LOGS = [
     const im = mat.map && mat.map.image, sz = im ? Math.max(im.width || 0, im.height || 0) : 0;
     // rim strength and texture coarseness are uniforms, so every restyled material with the same
     // features still shares one program (as the stock materials did) and nothing new compiles late
-    const TU = { uToonRim: { value: o.rim === undefined ? 0.16 : o.rim }, uToonB: { value: sz ? Math.max(0, Math.log2(sz / (o.px || 256))) : 0 } };
+    const TU = mat.userData.toonU = { uToonRim: { value: o.rim === undefined ? 0.16 : o.rim }, uToonB: { value: sz ? Math.max(0, Math.log2(sz / (o.px || 256))) : 0 } };
     const rim = 'uToonRim', bias = 'uToonB', visor = o.visor ? 1 : 0;
     // surface detail is switched off by strength, not by removing the maps: the set of shader
     // features (and so which materials share a program) stays exactly as it was before the restyle

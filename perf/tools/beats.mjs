@@ -4,7 +4,10 @@
 import { open, atRest, figureBox } from './common.mjs';
 import fs from 'node:fs';
 const mode = process.argv[2] || 'shots', out = process.argv[3];
-const BEATS = [[1, 'present', 3.4], [1, 'thumb', 2.4], [2, 'nod', 0.75], [2, 'bounce', 0.9], [6, 'salute', 2.2], [2, 'stretch', 4.1], [3, 'tap', 3.4], [2, 'tumble', 10.4], [3, 'look', 7.4], [5, 'look', 7.4], [0, 'look', 7.4]];
+let BEATS = [[1, 'present', 3.4], [1, 'thumb', 2.4], [2, 'nod', 0.75], [2, 'bounce', 0.9], [6, 'salute', 2.2], [2, 'stretch', 4.1], [3, 'tap', 3.4], [2, 'tumble', 10.4], [3, 'look', 7.4], [5, 'look', 7.4], [0, 'look', 7.4]];
+// Phase 50: SIG=1 plays each act's signature pose instead (stills at five moments)
+const FR = process.env.SIG ? [0.15, 0.32, 0.5, 0.68, 0.85] : [0.3, 0.5, 0.72];
+if (process.env.SIG) BEATS = [[0, 'sig', 2.2], [1, 'sig', 2.5], [2, 'sig', 2.4], [3, 'sig', 2.5], [4, 'sig', 2.4], [5, 'sig', 2.2], [6, 'sig', 2.5]].filter(b => !process.env.ACTS || process.env.ACTS.split(',').map(Number).includes(b[0]));
 const { page, close } = await open({ width: 1280, height: 720, dpr: 1, query: 'debug=1&wave=1' });
 const errs = new Set(); page.on('pageerror', e => errs.add(e.message));
 const rest = async (ms = 500) => { await page.waitForTimeout(250); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 }); await page.waitForTimeout(ms); };
@@ -14,7 +17,7 @@ if (mode === 'shots') {
   fs.mkdirSync(out, { recursive: true });
   for (const [a, name, dur] of BEATS) {
     await goAct(a); await page.mouse.move(20, 700); await start(name); const t0 = Date.now();
-    for (const f of [0.3, 0.5, 0.72]) { await page.waitForTimeout(Math.max(0, dur * 1000 * f - (Date.now() - t0))); const b = await figureBox(page); const h = b ? Math.max(60, b.y1 - b.y0) : 200, cx = b ? (b.x0 + b.x1) / 2 : 640, cy = b ? (b.y0 + b.y1) / 2 : 360, w = Math.min(720, 2.6 * h);
+    for (const f of FR) { await page.waitForTimeout(Math.max(0, dur * 1000 * f - (Date.now() - t0))); const b = await figureBox(page); const h = b ? Math.max(60, b.y1 - b.y0) : 200, cx = b ? (b.x0 + b.x1) / 2 : 640, cy = b ? (b.y0 + b.y1) / 2 : 360, w = Math.min(720, 2.6 * h);
       await page.screenshot({ path: `${out}/${a}-${name}-${f}.png`, clip: { x: Math.max(0, Math.min(1280 - w, cx - w / 2)), y: Math.max(0, Math.min(720 - w, cy - w / 2)), width: w, height: w } }); }
     await page.waitForTimeout(dur * 400 + 900);
   }
