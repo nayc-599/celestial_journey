@@ -30,17 +30,31 @@
 <style>
 html, body { margin:0; padding:0; background:#04050a; color:#f2f1ee; }
 body { overflow:hidden; height:100%; overscroll-behavior:none; }
-@keyframes chev { 0%,100% { transform:rotate(45deg) translate(0,0); opacity:0.5; } 50% { transform:rotate(45deg) translate(3px,3px); opacity:1; } }
 a { color:#ffb347; text-decoration:none; }
 a:hover { color:#ffd39b; }
 ::selection { background:rgba(255,179,71,0.28); }
 @keyframes letterIn { from { opacity:0; transform:translateY(0.35em); } to { opacity:1; transform:translateY(0); } }
 @keyframes pulseSoft { 0%,100% { opacity:0.35; } 50% { opacity:0.9; } }
-@keyframes pillPulse { 0%,100% { box-shadow:0 0 0 0 rgba(74,222,128,0.5); } 50% { box-shadow:0 0 0 7px rgba(74,222,128,0); } }
-.dossier-scroll { scrollbar-width:thin; scrollbar-color:rgba(255,179,71,0.55) rgba(255,179,71,0.07); }
-.dossier-scroll::-webkit-scrollbar { width:6px; }
-.dossier-scroll::-webkit-scrollbar-track { background:rgba(255,179,71,0.07); }
-.dossier-scroll::-webkit-scrollbar-thumb { background:rgba(255,179,71,0.5); }
+/* Phase 60: the dossier scrolls inside its own panel; its own thin amber indicator stands in for the browser's bar */
+.dossier-scroll { scrollbar-width:none; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; outline:none; }
+.dossier-scroll::-webkit-scrollbar { display:none; }
+/* Phase 60: every button on the site is a bracket command: no border, no fill, no rounding */
+.bk { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; margin:0; padding:9px 2px; background:none; border:0; border-radius:0; font-family:'Space Grotesk', monospace; font-size:10.5px; font-weight:400; line-height:1; letter-spacing:0.22em; text-transform:uppercase; white-space:nowrap; text-decoration:none; color:rgba(242,241,238,0.84); cursor:pointer; -webkit-tap-highlight-color:transparent; transition:color .16s ease; text-shadow:0 0 8px rgba(4,5,10,0.95), 0 0 3px rgba(4,5,10,0.95); }
+.bk::before { content:'['; display:inline-block; margin-right:0.8em; transition:transform .16s ease; }
+.bk::after { content:']'; display:inline-block; margin-left:0.58em; transition:transform .16s ease; }
+.bk:hover, .bk:focus-visible { color:#ffffff; }
+.bk.main { color:#ffb347; }
+.bk.main:hover, .bk.main:focus-visible { color:#ffd9a3; }
+.bk:hover::before, .bk:focus-visible::before { transform:translateX(-3px); }
+.bk:hover::after, .bk:focus-visible::after { transform:translateX(3px); }
+.bk:active::before, .bk:active::after { transform:none; transition-duration:.04s; }
+.bk:focus-visible, [tabindex]:focus-visible { outline:1px solid rgba(255,179,71,0.9); outline-offset:3px; }
+.dossier-scroll:focus-visible { outline:none; }
+@media (pointer:coarse), (max-width:767px) { .bk { min-height:44px; padding-top:0; padding-bottom:0; } }
+/* a bracket command that is switched off is out of the tab order too */
+#resetRef[style*="pointer-events: none"], #resetRef[style*="pointer-events:none"], #nextRef[style*="pointer-events: none"] .bk, #nextRef[style*="pointer-events:none"] .bk, [data-sync][style*="pointer-events: none"] .bk { visibility:hidden; }
+[data-contact] .bk, [data-contact] .tagline { text-shadow:0 0 2px #04050a, 0 0 4px #04050a, 0 0 7px #04050a, 0 0 12px rgba(4,5,10,0.95), 0 0 20px rgba(4,5,10,0.8); }
+.tagline { font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; line-height:1.9; text-transform:uppercase; color:rgba(242,241,238,0.5); }
 </style>
 <style>@media (max-width:767px){[data-about]{max-width:84vw !important}[data-about] p{font-size:13px !important;line-height:1.6 !important;text-shadow:0 0 6px #04050a,0 0 14px #04050a}}</style>
 <style>.cj-fp .cj-chrome{opacity:0 !important;pointer-events:none !important;transition:opacity .25s ease}</style>
@@ -138,10 +152,10 @@ a:hover { color:#ffd39b; }
       <div style="margin-top:44px; border-top:1px solid rgba(242,241,238,0.12); padding-top:22px;">
         <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.3em; color:rgba(242,241,238,0.45);">07 — CONTACT</div>
         <div style="margin-top:16px; font-family:'Space Grotesk', monospace; font-size:clamp(15px,2.4vw,24px); color:#f7f6f3; word-break:break-all;">naychimh1221@gmail.com</div>
-        <div style="margin-top:18px; display:flex; flex-wrap:wrap; gap:10px;">
-          <a href="https://github.com/nayc-599" target="_blank" rel="noreferrer" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">GITHUB</a>
-          <a href="https://linkedin.com/in/nay-chi-m-612005355" target="_blank" rel="noreferrer" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">LINKEDIN</a>
-          <a href="assets/Nay-Chi-Moe-Htet-CV.pdf" target="_blank" rel="noopener" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">CV</a>
+        <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:2px 26px;">
+          <a class="bk main" href="https://github.com/nayc-599" target="_blank" rel="noreferrer">GITHUB &#8599;</a>
+          <a class="bk" href="https://linkedin.com/in/nay-chi-m-612005355" target="_blank" rel="noreferrer">LINKEDIN &#8599;</a>
+          <a class="bk" href="assets/Nay-Chi-Moe-Htet-CV.pdf" download>DOWNLOAD CV &#8595;</a>
         </div>
         <div style="margin-top:22px; font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; color:#8ff0b5;">OPEN TO INTERNSHIPS · SUMMER 2026-27 · MELBOURNE VIC</div>
       </div>
@@ -256,19 +270,17 @@ a:hover { color:#ffd39b; }
       <p style="margin:0; font-size:15px; line-height:1.7; color:rgba(242,241,238,0.72); text-wrap:pretty;">Three platforms anchored in open space, surveyed from the main deck.</p>
     </div>
 
-    <div data-fixed="1" data-range="0.716,1.001" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(620px,86vw); box-sizing:border-box; padding:26px 28px 24px; background:rgba(4,5,10,0.82); border-top:1px solid #ffb347; text-align:center; pointer-events:none;">
-      <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.42em; color:#ffb347;">INCOMING TRANSMISSION</div>
-      <div id="emailRef" style="margin-top:18px; font-family:'Space Grotesk', monospace; font-size:clamp(17px,2.6vw,30px); letter-spacing:0.02em; color:#f7f6f3; word-break:break-all;"></div>
-      <div style="margin-top:26px; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
-        <button id="copyEmailBtn" style="cursor:pointer; font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; color:#04050a; background:#ffb347; border:0;">COPY EMAIL</button>
-        <a href="https://github.com/nayc-599" target="_blank" rel="noreferrer" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">GITHUB</a>
-        <a href="https://linkedin.com/in/nay-chi-m-612005355" target="_blank" rel="noreferrer" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">LINKEDIN</a>
-        <a href="assets/Nay-Chi-Moe-Htet-CV.pdf" target="_blank" rel="noopener" style="font-family:'Space Grotesk', monospace; font-size:11px; letter-spacing:0.2em; padding:11px 20px; border:1px solid rgba(255,179,71,0.45);">CV</a>
+    <div data-fixed="1" data-range="0.716,1.001" data-contact="1" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(680px,92vw); box-sizing:border-box; padding:26px 12px 24px; text-align:center; pointer-events:none;">
+      <div data-contact-shade="1" style="position:absolute; left:-18%; right:-18%; top:-34%; bottom:-34%; z-index:-1; pointer-events:none; background:radial-gradient(closest-side, rgba(4,5,10,0.25) 0, rgba(4,5,10,0.2) 40%, rgba(4,5,10,0.08) 75%, rgba(4,5,10,0) 100%);"></div>
+      <div style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.42em; color:#ffb347; text-shadow:0 0 2px #04050a, 0 0 5px #04050a, 0 0 10px rgba(4,5,10,0.95), 0 0 20px rgba(4,5,10,0.8);">INCOMING TRANSMISSION</div>
+      <div id="emailRef" style="margin-top:18px; font-family:'Space Grotesk', monospace; font-size:clamp(17px,2.6vw,30px); letter-spacing:0.02em; color:#f7f6f3; word-break:break-all; text-shadow:0 0 2px #04050a, 0 0 5px #04050a, 0 0 10px rgba(4,5,10,0.95), 0 0 20px rgba(4,5,10,0.8);"></div>
+      <div data-contact-row="1" style="margin-top:16px; display:flex; flex-wrap:wrap; gap:2px 26px; justify-content:center;">
+        <button id="copyEmailBtn" class="bk main">COPY EMAIL</button>
+        <a class="bk" href="https://github.com/nayc-599" target="_blank" rel="noreferrer">GITHUB &#8599;</a>
+        <a class="bk" href="https://linkedin.com/in/nay-chi-m-612005355" target="_blank" rel="noreferrer">LINKEDIN &#8599;</a>
+        <a class="bk" href="assets/Nay-Chi-Moe-Htet-CV.pdf" download>DOWNLOAD CV &#8595;</a>
       </div>
-      <div style="margin-top:30px; display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap;">
-        <span style="display:inline-flex; align-items:center; gap:9px; padding:8px 16px; border-radius:999px; border:1px solid rgba(74,222,128,0.35); font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; color:#8ff0b5;"><span style="width:7px; height:7px; border-radius:50%; background:#4ade80; animation:pillPulse 2s ease-in-out infinite;"></span>OPEN TO INTERNSHIPS · SUMMER 2026-27</span>
-        <span style="font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; color:rgba(242,241,238,0.45);">MELBOURNE VIC</span>
-      </div>
+      <div class="tagline" style="margin-top:20px; color:rgba(242,241,238,0.62); text-shadow:0 0 2px #04050a, 0 0 5px #04050a, 0 0 10px rgba(4,5,10,0.95), 0 0 20px rgba(4,5,10,0.8);"><span style="color:#8ff0b5;">OPEN TO INTERNSHIPS &middot; SUMMER 2026-27</span> / MELBOURNE VIC</div>
     </div>
   </div>
 
@@ -286,7 +298,7 @@ a:hover { color:#ffd39b; }
 
   <div id="orbitHintRef" style="position:fixed; z-index:5; left:50%; bottom:13vh; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .5s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:rgba(242,241,238,0.42); white-space:nowrap;">DRAG TO ORBIT</div>
   <div id="crossRef" style="position:fixed; z-index:5; left:50%; bottom:8.5vh; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .45s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:#ffb347; white-space:nowrap;">RING PLANE · CROSSING</div>
-  <div id="resetRef" class="cj-chrome" style="position:fixed; z-index:6; right:96px; bottom:30px; opacity:0; pointer-events:none; cursor:pointer; transition:opacity .4s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.3em; color:rgba(242,241,238,0.5); border:1px solid rgba(242,241,238,0.16); padding:9px 14px;">RESET VIEW</div>
+  <button id="resetRef" class="bk cj-chrome" style="position:fixed; z-index:6; right:96px; bottom:22px; opacity:0; pointer-events:none; transition:opacity .4s ease;">RESET VIEW</button>
 
   <div id="railRef" class="cj-chrome" style="transition:opacity .35s ease; position:fixed; z-index:6; right:6px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:auto;"></div>
   <div id="tipRef" class="cj-chrome" style="position:fixed; z-index:7; opacity:0; pointer-events:none; transition:opacity .2s ease; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.24em; color:#ffb347; background:rgba(4,5,10,0.85); border:1px solid rgba(255,179,71,0.3); padding:6px 10px; white-space:nowrap;"></div>
@@ -318,13 +330,12 @@ a:hover { color:#ffd39b; }
         <div style="color:#ffb347;">OPERATOR N. C. MOE HTET</div>
       </div>
     </div>
-    <div id="skipIntroBtn" style="position:absolute; right:28px; bottom:26px; pointer-events:auto; cursor:pointer; font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.34em; color:rgba(242,241,238,0.5); border:1px solid rgba(242,241,238,0.18); padding:9px 15px;">SKIP</div>
+    <button id="skipIntroBtn" class="bk" style="position:absolute; right:28px; bottom:18px; pointer-events:auto;">SKIP &#8594;</button>
   </div>
 
-  <div id="nextRef" style="position:fixed; z-index:4; left:50%; bottom:5vh; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; pointer-events:auto; transition:opacity .45s ease;">
-    <div id="nextLabelRef" style="font-family:'Space Grotesk', monospace; font-size:9px; letter-spacing:0.4em; color:rgba(242,241,238,0.72);">NEXT</div>
-    <div id="chevronRef" style="width:11px; height:11px; border-right:1px solid #ffb347; border-bottom:1px solid #ffb347; transform:rotate(45deg); animation:chev 2.2s ease-in-out infinite;"></div>
-    <div id="scrollCueRef" style="position:absolute; top:100%; left:50%; margin-top:9px; transform:translateX(-50%); opacity:0; transition:opacity .6s ease; pointer-events:none; white-space:nowrap; font-family:'Space Grotesk', monospace; font-size:8px; letter-spacing:0.34em; color:rgba(242,241,238,0.46);">SCROLL</div>
+  <div id="nextRef" style="position:fixed; z-index:4; left:50%; bottom:4vh; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:0; cursor:pointer; pointer-events:auto; transition:opacity .45s ease;">
+    <button id="nextLabelRef" class="bk">NEXT &#8594;</button>
+    <div id="scrollCueRef" style="position:absolute; top:100%; left:50%; margin-top:0; transform:translateX(-50%); opacity:0; transition:opacity .6s ease; pointer-events:none; white-space:nowrap; font-family:'Space Grotesk', monospace; font-size:8px; letter-spacing:0.34em; color:rgba(242,241,238,0.46);">SCROLL</div>
   </div>
 </div>
 
@@ -364,7 +375,6 @@ class Component {
   cardSubRef = { current: null };
   nextRef = { current: null };
   nextLabelRef = { current: null };
-  chevronRef = { current: null };
   heroRef = { current: null };
   heroSubRef = { current: null };
   introRef = { current: null };
@@ -536,7 +546,7 @@ class Component {
     this.dimRef = byId('dimRef'); this.panelRef = byId('panelRef'); this.reticleRef = byId('reticleRef');
     this.hubHintRef = byId('hubHintRef'); this.trailHintRef = byId('trailHintRef');
     this.cardRef = byId('cardRef'); this.cardTitleRef = byId('cardTitleRef'); this.cardSubRef = byId('cardSubRef');
-    this.nextRef = byId('nextRef'); this.nextLabelRef = byId('nextLabelRef'); this.chevronRef = byId('chevronRef');
+    this.nextRef = byId('nextRef'); this.nextLabelRef = byId('nextLabelRef');
     this.heroRef = byId('heroName'); this.heroSubRef = byId('heroSubRef');
     this.introRef = byId('introRef'); this.introHudRef = byId('introHudRef'); this.gpaRef = byId('gpaRef');
     this.leaderRef = byId('leaderRef');
@@ -651,6 +661,16 @@ class Component {
     const W = this._wheel = { acc: 0, notch: 0, pend: 0, n: 0, t: -1e9, dir: 0, mag: 0, gid: 0, dead: -1, trav: 0 };
     this._vh = window.innerHeight;
     this.onWheel = e => {
+      // Phase 60: while a dossier or log is open the wheel scrolls that panel and nothing else.
+      // Over the panel's own body the browser scrolls it (so a trackpad keeps its momentum);
+      // anywhere else the delta is handed to the body here. It never reaches the transitions.
+      if (this.panelOpen) {
+        const b = this.panelBody();
+        if (b && e.target && b.contains(e.target) && !e.ctrlKey) return;
+        e.preventDefault();
+        if (b) b.scrollTop += e.deltaMode === 1 ? e.deltaY * 33.333 : (e.deltaMode === 2 ? e.deltaY * b.clientHeight * 0.85 : e.deltaY);
+        return;
+      }
       e.preventDefault();
       const t = e.timeStamp, gap = t - W.t, mode = e.deltaMode;
       // lines and pages to pixels: three lines are one wheel notch (100 px); a page is half a
@@ -716,6 +736,9 @@ class Component {
     };
     this.onTouchStart = e => { W.gid++; this.touchY = this.touchY0 = e.touches[0].clientY; this.touchUsed = false; this._touching = true; this._touchFresh = !this.tr; if (!this.tr && (this.locked || !this.ready)) this.armRest(); };
     this.onTouchMove = e => {
+      // Phase 60: a finger on an open panel scrolls its body (the browser does it); anywhere
+      // else, or while the sheet is being pulled down, the page stays still
+      if (this.panelOpen) { const b = this.panelBody(); if (!(b && e.target && b.contains(e.target)) || (this._sheet && this._sheet.drag)) e.preventDefault(); return; }
       e.preventDefault();
       if (this._slog) this._slog.ev.push([+performance.now().toFixed(1), this.touchY - e.touches[0].clientY, 9]);
       if (this.introActive || this.jumping) return;
@@ -745,7 +768,9 @@ class Component {
       const k = e.key;
       if (k === 'Escape' && this.panelOpen) { this.closePanel(); return; }
       if (k === 'Escape' && this.pinGlint >= 0) { this.pinGlint = -1; return; }
-      if (this.panelOpen) return;
+      if (this.panelOpen) { this.panelKey(e); return; }
+      // a bracket command that has the focus takes Space and Enter for itself
+      if ((k === ' ' || k === 'Enter') && e.target && e.target.closest && e.target.closest('button, a, [role="button"]')) return;
       if (this.introActive) { if (k === ' ' || k === 'Escape') this.endIntro(); return; }
       if (this.jumping) return;
       // Skills: left and right step the focus across the stations as they sit on screen
@@ -943,7 +968,7 @@ class Component {
         sub.style.cssText = 'display:flex; flex-direction:column; gap:3px; opacity:0; transition:opacity .35s ease;';
         if (i === 3) for (let k = 0; k < 4; k++) {
           const s = document.createElement('div');
-          s.style.cssText = 'width:3px; height:3px; border-radius:50%; background:rgba(242,241,238,0.25); transition:background .35s ease;';
+          s.style.cssText = 'width:3px; height:3px; background:rgba(242,241,238,0.25); transition:background .35s ease;';
           sub.appendChild(s); this.subEls.push(s);
         }
         this.subWrap = i === 3 ? sub : this.subWrap;
@@ -955,7 +980,7 @@ class Component {
         row.appendChild(lab); this.actEls.push(lab);
 
         const d = document.createElement('div');
-        d.style.cssText = 'width:6px; height:6px; border-radius:50%; border:1px solid rgba(242,241,238,0.28); box-sizing:border-box; transition:all .4s ease;';
+        d.style.cssText = 'width:6px; height:6px; border:1px solid rgba(242,241,238,0.28); box-sizing:border-box; transition:all .4s ease;';
         row.appendChild(d); this.dotEls.push(d);
 
         // the mark is the dot and the name; the row is the tap target (44 px high). The old
@@ -3657,24 +3682,30 @@ class Component {
     S.me = me;
     const want = this.act === 1 && !this.tr && !this.nav && !this.jumping && now < S.until && !me ? 1 : 0;
     S.happy += (want - S.happy) * Math.min(1, dt / 0.25);
+    // Phase 59: Look Around's weight follows the behaviour up, and lets go over a quarter of a second if a
+    // transition starts under it (it used to drop to nothing in one frame)
+    { const L = this.life, tw = L && L.mlook > 0.001 && !this.tr ? L.mlook : 0; S.wl = tw >= (S.wl || 0) ? tw : S.wl + (tw - S.wl) * Math.min(1, dt / 0.25); }
   }
   // lays the act's idle clip over `out` with weight w. Standing rests take the whole body from
   // the breathing idle (and Look Around when that behaviour plays). Floating rests take the
   // arms, shoulders and upper body from it at 0.8 speed; the legs hang loose and a little bent
   // (hip about 25 deg, knee about 30, not the same left and right) and sway very slowly.
   // Contact uses the happy idle. Reduced motion: one still frame of the clip.
-  mocapPose(act, out, w) {
+  mocapPose(act, out, w, noHand) {
     const M = this.mocap; if (!M || w <= 0.0005) return;
     const S = this._mc; if (!S) return;
     const st = !!this.STANDING[act], rm = this.reducedMotion, now = rm ? 0 : performance.now() / 1000;
     const base = act === 6 && M.happy ? M.happy : M.breathe, tB = now * (st ? 1 : 0.8);
-    const L = this.life, wl = st && L && L.mlook > 0.001 && M.look && !this.tr ? L.mlook : 0, wh = act === 1 && M.happy ? S.happy : 0;
+    const L = this.life, wl = st && L && M.look && S.wl > 0.001 ? S.wl : 0, wh = act === 1 && M.happy ? S.happy * this.HAPPY_W : 0;
     const list = st ? this.MOCAP_ALL : this.MOCAP_UPPER, o = S.o, o2 = S.o2;
     for (let i = 0; i < list.length; i++) {
-      const k = list[i], d = out[k]; if (!d || !this.mocapAt(base, tB, k, o)) continue;
+      const k = list[i], d = out[k]; if (!d || (noHand && (k === 'handL' || k === 'handR')) || !this.mocapAt(base, tB, k, o)) continue;
       if (wh > 0.001 && this.mocapAt(M.happy, now, k, o2)) { o.x += (o2.x - o.x) * wh; o.y += (o2.y - o.y) * wh; o.z += (o2.z - o.z) * wh; }
       if (wl > 0.001 && this.mocapAt(M.look, L.mlookT, k, o2)) { o.x += (o2.x - o.x) * wl; o.y += (o2.y - o.y) * wl; o.z += (o2.z - o.z) * wl; }
       const A = this.MOCAP_ADD[k]; if (A) { o.x += A[0]; o.y += A[1]; o.z += A[2]; }
+      if (A && act === 6) o.z += this.HAPPY_OUT;                       // Contact's base is Happy Idle, which holds the arms closer in than the suit allows
+      if (A && st) o.z += 0.02;                          // standing, the whole-body clips sway the torso into the sleeves: the upper arms sit a little further out
+      if (wh > 0.001 && A) o.z += this.HAPPY_OUT * S.happy;        // Happy Idle holds the arms closer in than the suit allows
       d.x += (o.x - d.x) * w; d.y += (o.y - d.y) * w; d.z += (o.z - d.z) * w;
     }
     if (!st) {
@@ -3685,9 +3716,12 @@ class Component {
   }
   // What is added to the clip on this suit, which is far bulkier than the mocap body: as baked the
   // sleeves sat 6 cm into the suit's sides and the upper arms 13 to 22 deg out. The upper arms are
-  // brought 10 deg further down, swung 13 deg forward and turned in, so the elbows stay back and
+  // brought 11 deg further down, swung 16 deg forward and turned in, so the elbows stay back and
   // slightly out, the forearms hang forward and down and the hands rest in front of the thighs.
-  MOCAP_ADD = { upperArmL: [-0.23, -0.2, -0.17], upperArmR: [0.23, 0.2, -0.17] };
+  // Phase 59: Happy Idle over the breathing at About Me. Whole and as baked, its bounce put a
+  // sleeve 5.7 cm into the suit: it is laid on at 0.8 and the upper arms are let out a little with it.
+  HAPPY_W = 0.8; HAPPY_OUT = 0.1;
+  MOCAP_ADD = { upperArmL: [-0.28, -0.2, -0.195], upperArmR: [0.28, 0.2, -0.195] };
 
   // (1) and (2): where the pose is heading this frame
   poseTarget(time) {
@@ -3831,23 +3865,23 @@ class Component {
   syncBuild() {
     const mono = "font-family:'Space Grotesk', monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase;";
     const el = document.createElement('div');
-    el.style.cssText = 'position:fixed; z-index:4; left:8vw; bottom:6vh; width:min(300px,70vw); opacity:0; pointer-events:none; transition:opacity .6s ease; cursor:pointer; ' +
-      'border:1px solid rgba(255,179,71,0.28); background:rgba(4,5,10,0.82); padding:12px 14px; ' + mono + ' color:#ffb347;';
-    el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
+    el.style.cssText = 'position:fixed; z-index:4; left:8vw; bottom:6vh; width:min(300px,70vw); opacity:0; pointer-events:none; transition:opacity .6s ease; ' +
+      'padding:0; text-shadow:0 0 8px rgba(4,5,10,0.95), 0 0 3px rgba(4,5,10,0.95); ' + mono + ' color:#ffb347;';
+    el.setAttribute('data-sync', '1');
     el.innerHTML =
-      '<div data-k="head" style="display:flex; align-items:center; gap:8px;"><span data-k="dot" style="width:6px; height:6px; border-radius:50%; background:#ffb347; opacity:0.5;"></span><span data-k="title">Sync with the observer</span><span data-k="stop" style="margin-left:auto; display:none; color:rgba(242,241,238,0.6);">Stop</span></div>' +
-      '<div data-k="note" style="margin-top:8px; font-size:9px; letter-spacing:0.14em; line-height:1.7; color:rgba(242,241,238,0.55);">Your camera is processed on this device. Nothing is uploaded or stored.</div>' +
+      '<div data-k="head" style="display:flex; align-items:center; gap:8px;"><span data-k="dot" style="width:6px; height:6px; background:#ffb347; opacity:0.5;"></span><span data-k="title">Observer sync · camera off</span></div>' +
+      '<div style="margin-top:2px; display:flex; gap:22px;"><button class="bk main" data-k="go">Sync with the observer</button><button class="bk" data-k="stop" style="display:none;">Stop camera</button></div>' +
+      '<div data-k="note" style="margin-top:2px; font-size:9px; letter-spacing:0.14em; line-height:1.7; color:rgba(242,241,238,0.55);">Your camera is processed on this device. Nothing is uploaded or stored.</div>' +
       '<div data-k="live" style="display:none; margin-top:10px;">' +
         '<canvas data-k="inset" width="176" height="132" style="display:block; width:132px; height:99px; border:1px solid rgba(125,220,232,0.25); background:#04050a;"></canvas>' +
         '<div style="display:flex; align-items:center; gap:10px; margin-top:9px;"><span data-k="bpm" style="color:#7ddce8; white-space:nowrap;">You · -- bpm</span><canvas data-k="wave" width="120" height="22" style="width:120px; height:22px;"></canvas></div>' +
       '</div>';
     document.body.appendChild(el);
     const q = k => el.querySelector('[data-k="' + k + '"]');
-    const Y = this._sync = { el: el, state: 'idle', shown: false, title: q('title'), dot: q('dot'), stop: q('stop'), note: q('note'), live: q('live'),
+    const Y = this._sync = { el: el, state: 'idle', shown: false, title: q('title'), dot: q('dot'), stop: q('stop'), go: q('go'), note: q('note'), live: q('live'),
       inset: q('inset'), bpmEl: q('bpm'), wave: q('wave'), poseT: 0, ts: [], gs: [], lastEst: 0, lastVT: -1, lastDet: 0, cand: 0, wavePts: null };
     const go = e => { e.stopPropagation(); if (Y.state === 'idle') { this.syncStart(); this.lifeBeat('thumb', 300); } else if (Y.state === 'on') this.syncStop(); };
-    el.addEventListener('click', go);
-    el.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
+    Y.go.addEventListener('click', go); Y.stop.addEventListener('click', go);
     this._syncVis = () => { if (document.hidden && this._sync && this._sync.state !== 'idle') this.syncStop(); };
     document.addEventListener('visibilitychange', this._syncVis);
   }
@@ -3875,7 +3909,7 @@ class Component {
       if (Y.run !== run || Y.state !== 'starting') return;
       // the camera is live from here: say so before anything else happens
       Y.dot.style.background = '#ff5a4a'; Y.dot.style.opacity = '1'; Y.dot.style.boxShadow = '0 0 8px #ff5a4a';
-      Y.title.textContent = 'Camera on · this device only'; Y.stop.style.display = ''; Y.live.style.display = ''; Y.note.style.display = 'none';
+      Y.title.textContent = 'Camera on · this device only'; Y.stop.style.display = ''; Y.go.style.display = 'none'; Y.live.style.display = ''; Y.note.style.display = 'none';
       if (!this._syncLm) {
         const lib = await import(this.SYNC_LIB + '/vision_bundle.mjs');
         const files = await lib.FilesetResolver.forVisionTasks(this.SYNC_LIB + '/wasm');
@@ -3905,7 +3939,7 @@ class Component {
     Y.wave.getContext('2d').clearRect(0, 0, Y.wave.width, Y.wave.height);
     Y.state = 'idle';
     Y.dot.style.background = '#ffb347'; Y.dot.style.opacity = '0.5'; Y.dot.style.boxShadow = 'none';
-    Y.title.textContent = 'Sync with the observer'; Y.stop.style.display = 'none'; Y.live.style.display = 'none'; Y.note.style.display = '';
+    Y.title.textContent = 'Observer sync · camera off'; Y.stop.style.display = 'none'; Y.go.style.display = ''; Y.live.style.display = 'none'; Y.note.style.display = '';
   }
 
   syncFrame(now, dt) {
@@ -5520,9 +5554,8 @@ class Component {
     const title = document.createElement('div');
     title.textContent = 'BONE INSPECTOR';
     title.style.cssText = 'font-size:11px; letter-spacing:0.24em; color:#ffb347;';
-    const closeBtn = document.createElement('div');
-    closeBtn.textContent = 'CLOSE ✕';
-    closeBtn.style.cssText = 'cursor:pointer; font-size:10px; letter-spacing:0.16em; color:#ffb347;';
+    const closeBtn = document.createElement('button');
+    closeBtn.textContent = 'CLOSE'; closeBtn.className = 'bk main';
     closeBtn.addEventListener('click', () => this.closeBoneTool());
     head.appendChild(title); head.appendChild(closeBtn);
     host.appendChild(head);
@@ -5605,9 +5638,8 @@ class Component {
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex; gap:8px; margin-top:4px;';
     const mkBtn = label => {
-      const b = document.createElement('div');
-      b.textContent = label;
-      b.style.cssText = 'flex:1; text-align:center; cursor:pointer; padding:9px 6px; border:1px solid rgba(255,179,71,0.5); font-size:9.5px; letter-spacing:0.1em; color:#ffb347;';
+      const b = document.createElement('button');
+      b.textContent = label; b.className = 'bk main'; b.style.flex = '1';
       return b;
     };
     const copyBtn = mkBtn('COPY POSE'), resetBtn = mkBtn('RESET ALL');
@@ -8287,26 +8319,26 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
   PROJECTS = [
     { code: 'PRJ-001', name: 'Pulse', status: 'IN DEVELOPMENT', year: '2026', dur: 'ONGOING', team: 'TEAM OF 6',
       brief: 'Contactless patient monitoring with computer vision. Pose estimation, facial-expression analysis and rPPG heart-rate estimation run on a Raspberry Pi camera stream, feeding a real-time carer dashboard with alerts for pain and falls.',
-      metrics: [['WEEK 9', 'LIVE DETECTION', 0.9], ['3', 'SIGNALS: PAIN, FALLS, HEART RATE', 0.6], ['1,000+', 'SITE VISITORS', 0.8]],
+      metrics: [['WEEK 9', 'LIVE DETECTION'], ['3', 'SIGNALS: PAIN, FALLS, HEART RATE'], ['1,000+', 'SITE VISITORS']],
       images: ['images/pulse.webp', 'images/pulse-2.webp'],
       stack: ['PyTorch', 'Computer Vision', 'Pose Estimation', 'rPPG', 'Raspberry Pi'],
       links: [{ label: 'PULSE WEBSITE', url: 'https://pulse-monashdeepneuron.vercel.app' }] },
     { code: 'PRJ-002', name: 'Interpretable Gait Assessment', status: 'COMPLETE', year: '2026', dur: '5 MONTHS', team: 'SUPERVISED RESEARCH',
       brief: 'Benchmarks an interpretable XGBoost model on 27 engineered kinematic features against a 1D-CNN on raw pose windows, using person-wise cross-validation and SHAP to measure what transparency costs in accuracy.',
-      metrics: [['0.584', 'VS 0.502 MACRO-F1', 0.584], ['27', 'KINEMATIC FEATURES', 0.6], ['32', 'PARTICIPANTS', 0.65]],
+      metrics: [['0.584', 'VS 0.502 MACRO-F1'], ['27', 'KINEMATIC FEATURES'], ['32', 'PARTICIPANTS']],
       images: ['images/research-design.webp'],
       stack: ['Python', 'PyTorch', 'XGBoost', 'SHAP'],
       links: [{ label: 'READ REPORT', url: 'assets/gait-study-report.pdf' }] },
     { code: 'PRJ-003', name: 'Step Flow', status: 'AWARDED', year: '2026', dur: '48 HOURS', team: 'TEAM OF 5',
       award: 'UNIHACK 2026 · FIRST TIMER PRIZE',
       brief: 'A RAG plus Q-learning revision scheduler. It ingests student PDFs into a ChromaDB vector store and prompts Llama 3 to generate targeted quiz questions. A Q-learning agent then maps quiz performance onto spaced-repetition intervals, so the schedule adapts to what the student actually gets wrong.',
-      metrics: [['88%', 'PREP TIME REDUCTION', 0.88], ['48H', 'BUILD WINDOW', 0.6], ['20+', 'QUESTIONS PER TOPIC', 0.7]],
+      metrics: [['88%', 'PREP TIME REDUCTION', 0.88], ['20+', 'QUESTIONS PER TOPIC']],
       images: ['images/stepflow-main.webp', 'images/stepflow-game.webp'],
       stack: ['Python', 'LangChain', 'ChromaDB', 'RAG', 'Llama 3', 'Q-learning'],
       links: [{ label: 'GITHUB', url: 'TODO' }, { label: 'DEVPOST', url: 'TODO' }] },
     { code: 'PRJ-004', name: 'Multilingual Healthcare Reviews', status: 'DEPLOYED', year: '2026', dur: 'INDIVIDUAL', team: 'SOLO',
       brief: 'An end-to-end NLP pipeline over 70,000 Russian patient reviews. It benchmarks LDA against BERTopic, translates with a Helsinki-NLP transformer, and summarises with DistilBART into a Tableau dashboard clinicians can actually read.',
-      metrics: [['99%', 'REVIEW TIME REDUCTION', 0.99], ['30+', 'PAIN POINTS', 0.75], ['10', 'THEMES', 0.5]],
+      metrics: [['99%', 'REVIEW TIME REDUCTION', 0.99], ['30+', 'PAIN POINTS'], ['10', 'THEMES']],
       images: ['images/healthcare-dashboard.webp'],
       stack: ['Python', 'Transformers', 'LDA', 'NLTK', 'Tableau'],
       links: [{ label: 'LIVE DASHBOARD', url: 'TODO' }, { label: 'GITHUB', url: 'TODO' }] }
@@ -8438,7 +8470,6 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     const E = this.carEl = document.createElement('div'), mono = "font-family:'Space Grotesk', monospace;";
     E.setAttribute('data-car', '1');
     E.style.cssText = 'position:absolute; z-index:4; opacity:0; pointer-events:none; transition:opacity .35s ease; display:flex; flex-direction:column; gap:10px;';
-    const btn = 'pointer-events:auto; cursor:pointer; background:rgba(4,5,10,0.55); color:#ffb347; border:1px solid rgba(255,179,71,0.55); ' + mono + ' letter-spacing:0.28em;';
     E.innerHTML =
       '<div data-k="txt" style="transition:opacity .22s ease; display:flex; flex-direction:column; gap:10px;">' +
         '<div data-k="code" style="' + mono + ' font-size:9px; letter-spacing:0.3em; color:#ffb347;"></div>' +
@@ -8446,11 +8477,11 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         '<div data-k="meta" style="' + mono + ' font-size:8.5px; letter-spacing:0.26em; color:rgba(242,241,238,0.5);"></div>' +
         '<div data-k="brief" style="font-family:Sora, sans-serif; font-size:12.5px; line-height:1.6; color:rgba(242,241,238,0.66); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;"></div>' +
       '</div>' +
-      '<div style="display:flex; align-items:center; gap:12px; margin-top:6px; flex-wrap:wrap;">' +
-        '<button data-k="open" style="' + btn + ' font-size:9px; padding:11px 16px;">OPEN DOSSIER</button>' +
-        '<button data-k="prev" aria-label="Previous project" style="' + btn + ' font-size:13px; width:36px; height:36px; padding:0; letter-spacing:0;">&#8249;</button>' +
-        '<span data-k="dots" style="display:flex; gap:7px; align-items:center;"></span>' +
-        '<button data-k="next" aria-label="Next project" style="' + btn + ' font-size:13px; width:36px; height:36px; padding:0; letter-spacing:0;">&#8250;</button>' +
+      '<div style="display:flex; align-items:center; gap:0 16px; margin-top:0; flex-wrap:wrap;">' +
+        '<button class="bk main" data-k="open" style="pointer-events:auto;">OPEN DOSSIER &#8594;</button>' +
+        '<button class="bk" data-k="prev" aria-label="Previous project" style="pointer-events:auto;">&#8592;</button>' +
+        '<span data-k="dots" style="' + mono + ' font-size:10.5px; letter-spacing:0.22em; color:rgba(242,241,238,0.5);">1 / 4</span>' +
+        '<button class="bk" data-k="next" aria-label="Next project" style="pointer-events:auto;">&#8594;</button>' +
       '</div>' +
       '<div data-k="hint" style="' + mono + ' font-size:8.5px; letter-spacing:0.3em; color:rgba(242,241,238,0.38); margin-top:2px;">DRAG OR USE THE ARROW KEYS TO TURN</div>';
     this.layerRef.current.appendChild(E);
@@ -8462,12 +8493,10 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       h.style.cssText = 'position:absolute; left:0; top:0; z-index:3; opacity:0; pointer-events:none; white-space:nowrap; transition:opacity .6s ease; display:flex; gap:14px; ' + mono + ' font-size:9px; letter-spacing:0.3em; color:#ffb347; text-shadow:0 0 6px rgba(4,5,10,0.9);';
       h.innerHTML = '<span>DRAG TO SPIN</span><span data-n="1" style="color:rgba(242,241,238,0.7);">1 / 4</span>'; this.layerRef.current.appendChild(h); }
     const K = this.carK = {}; E.querySelectorAll('[data-k]').forEach(n => { K[n.getAttribute('data-k')] = n; });
-    K.dots.innerHTML = [0, 1, 2, 3].map(i => '<span data-dot="' + i + '" style="width:6px; height:6px; border-radius:50%; border:1px solid rgba(255,179,71,0.7); pointer-events:auto; cursor:pointer;"></span>').join('');
     const stop = fn => e => { e.stopPropagation(); fn(e); };
     K.open.addEventListener('click', stop(() => this.openPanel(this.carInit().sel)));
     K.prev.addEventListener('click', stop(() => this.carGo(this.carInit().sel - 1, -1)));
     K.next.addEventListener('click', stop(() => this.carGo(this.carInit().sel + 1, 1)));
-    K.dots.addEventListener('click', stop(e => { const d = e.target.getAttribute && e.target.getAttribute('data-dot'); if (d !== null && d !== undefined) this.carGo(+d, 0); }));
     E.addEventListener('mouseenter', () => { this.hoverProj = this.carInit().sel; });
     E.addEventListener('mouseleave', () => { this.hoverProj = -1; });
     this.carFill(true);
@@ -8519,7 +8548,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     const K = this.carK, C = this.carInit(); if (!K) return;
     const put = () => { const d = this.PROJECTS[C.sel]; C.shown = C.sel;
       K.code.textContent = d.code; K.name.textContent = d.name; K.meta.textContent = [d.status, d.year, d.team].filter(Boolean).join('  \u00b7  '); K.brief.textContent = d.brief;
-      K.dots.querySelectorAll('[data-dot]').forEach((n, i) => { n.style.background = i === C.sel ? '#ffb347' : 'transparent'; });
+      K.dots.textContent = (C.sel + 1) + ' / 4';
       K.txt.style.opacity = '1'; };
     clearTimeout(this._carFillT);
     if (now || this.reducedMotion) return put();
@@ -8529,7 +8558,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
   carCard() {
     const E = this.carEl; if (!E) return;
     const tr = this.tr, on = this.act === 4 && !this.nav && !this.jumping && !this._crossing && !this.panelOpen && (!tr || (tr.k === 4 && tr.q > 0.93)) ? 1 : 0;
-    if (on !== E._on) { E._on = on; E.style.opacity = on ? '1' : '0'; E.style.pointerEvents = 'none'; E.querySelectorAll('button,[data-dot]').forEach(n => { n.style.pointerEvents = on ? 'auto' : 'none'; }); }
+    if (on !== E._on) { E._on = on; E.style.opacity = on ? '1' : '0'; E.style.pointerEvents = 'none'; E.querySelectorAll('button').forEach(n => { n.style.pointerEvents = on ? 'auto' : 'none'; n.tabIndex = on ? 0 : -1; }); }
     const G = this.carCfg(), key = G === this.CAR_NARROW ? 'n' : 'w';
     if (key !== E._lay) { E._lay = key;
       if (key === 'n') { E.style.left = G.card[0] + 'vw'; E.style.right = G.card[0] + 'vw'; E.style.width = 'auto'; E.style.top = G.card[1] + 'vh'; E.style.transform = 'none'; }
@@ -8553,10 +8582,6 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (h._on !== show) { h._on = show; h.style.opacity = show ? '1' : '0'; }
       if (h._n !== C.sel) { h._n = C.sel; h.querySelector('[data-n]').textContent = (C.sel + 1) + ' / 4'; }
     }
-  }
-
-  chip(t) {
-    return '<span style="font-family:\'Space Grotesk\', monospace; font-size:10px; letter-spacing:0.14em; color:#f7f6f3; border:1px solid rgba(125,220,232,0.5); padding:6px 11px; clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);">' + t + '</span>';
   }
 
 LOGS = [
@@ -8618,12 +8643,8 @@ LOGS = [
       '<div data-panel-inner="1" style="position:relative; display:flex; flex-direction:column; width:min(880px,94vw); max-height:88vh; overflow:hidden; background:' +
         'linear-gradient(rgba(255,255,255,0.014) 1px, transparent 1px) 0 0/100% 3px,' +
         'repeating-linear-gradient(0deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px),' +
-        'repeating-linear-gradient(90deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px), #06070c; clip-path:' + cut + ';">' +
-      '<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' +
-        '<polygon class="frame" points="24,2 998,2 998,676 976,698 2,698 2,24" fill="none" stroke="#ffb347" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
-        '<path d="M24 2 L24 -30 M998 40 L1040 40 M2 660 L-40 660 M976 698 L976 730" stroke="rgba(255,179,71,0.5)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
-      '</svg>' +
-      '<div class="pbody dossier-scroll" style="position:relative; flex:1 1 auto; min-height:0; overflow:auto; opacity:0; transition:opacity .35s ease .4s; padding:clamp(26px,3.4vw,44px);">' +
+        'repeating-linear-gradient(90deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px), rgba(9,14,32,0.92); clip-path:' + cut + ';">' +
+      '<div class="pbody dossier-scroll" tabindex="-1" style="position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; opacity:0; transition:opacity .35s ease .4s; margin-top:40px; padding:10px clamp(26px,3.4vw,44px) clamp(26px,3.4vw,44px);">' +
         '<div style="display:flex; justify-content:space-between; align-items:baseline; gap:20px; flex-wrap:wrap;">' +
           '<div style="font-family:Sora, sans-serif; font-weight:600; font-size:clamp(22px,2.9vw,34px); letter-spacing:-0.03em; color:#f7f6f3;">' + d.role + '</div>' +
           '<div style="font-family:\'Space Grotesk\', monospace; font-size:12px; letter-spacing:0.3em; color:#ffb347;">' + d.code + '</div>' +
@@ -8633,13 +8654,20 @@ LOGS = [
         '</div>' +
         '<p style="margin:24px 0 0; max-width:72ch; font-size:15px; line-height:1.8; color:rgba(242,241,238,0.74); text-wrap:pretty;">' + d.body + '</p>' +
         '<div style="margin-top:28px; display:flex; flex-direction:column; gap:13px;">' + d.highlights.map(bullet).join('') + '</div>' +
-        (d.stack.length ? '<div style="margin-top:28px; display:flex; gap:8px; flex-wrap:wrap;">' + d.stack.map(t => this.chip(t)).join('') + '</div>' : '') +
+        (d.stack.length ? '<div class="tagline" style="margin-top:28px;">STACK &mdash; ' + d.stack.join(' / ') + '</div>' : '') +
         '<div style="margin-top:34px; font-family:\'Space Grotesk\', monospace; font-size:9px; letter-spacing:0.24em; color:rgba(242,241,238,0.28);">OPERATOR: N. C. MOE HTET</div>' +
       '</div>' +
-      '<div data-close="1" style="position:absolute; top:16px; right:20px; cursor:pointer; font-family:\'Space Grotesk\', monospace; font-size:10px; letter-spacing:0.24em; color:#ffb347;">CLOSE ✕</div>' +
+      '<div data-sfade="1" style="position:absolute; left:0; right:0; bottom:0; height:72px; pointer-events:none; opacity:0; transition:opacity .25s ease; background:linear-gradient(180deg, rgba(9,14,32,0), rgba(9,14,32,0.97));"></div>' +
+      '<div data-sbar="1" style="position:absolute; right:6px; top:48px; bottom:34px; width:2px; background:rgba(255,179,71,0.12); opacity:0; pointer-events:none; transition:opacity .3s ease;"><div style="position:absolute; left:0; top:0; width:100%; height:30%; background:#ffb347;"></div></div>' +
+      '<div data-grab="1" style="display:none; position:absolute; left:50%; top:9px; width:34px; height:2px; margin-left:-17px; background:rgba(255,179,71,0.6); pointer-events:none;"></div>' +
+      '<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' +
+        '<polygon class="frame" points="24,2 998,2 998,676 976,698 2,698 2,24" fill="none" stroke="#ffb347" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
+        '<path d="M24 2 L24 -30 M998 40 L1040 40 M2 660 L-40 660 M976 698 L976 730" stroke="rgba(255,179,71,0.5)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
+      '</svg>' +
+      '<button class="bk" data-close="1" style="position:absolute; top:5px; right:18px;">CLOSE &middot; ESC</button>' +
       '</div>';
 
-    host.style.display = 'flex'; this.panelPlace(false);
+    host.style.display = 'flex'; this.panelPlace(false); this.panelWire(false, document.querySelector('[data-log="' + i + '"]'));
     const frame = host.querySelector('.frame'), body = host.querySelector('.pbody');
     if (frame && frame.getTotalLength) {
       const len = frame.getTotalLength();
@@ -8670,18 +8698,15 @@ LOGS = [
     const metric = m => '<div style="border:1px solid rgba(255,179,71,0.28); padding:16px 16px 13px; display:flex; flex-direction:column; gap:6px; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);">' +
       '<span style="font-family:\'Space Grotesk\', monospace; font-size:clamp(20px,2.4vw,28px); letter-spacing:0.02em; color:#ffb347;">' + m[0] + '</span>' +
       '<span style="font-family:\'Space Grotesk\', monospace; font-size:8px; letter-spacing:0.24em; color:#7ddce8;">' + m[1] + '</span>' +
-      '<div style="height:2px; background:rgba(255,179,71,0.15); margin-top:4px;"><div class="mbar" data-w="' + Math.round(m[2] * 100) + '" style="height:100%; width:0; background:#ffb347; transition:width .9s cubic-bezier(.2,0,.2,1) .45s;"></div></div></div>';
+      // a bar only under a number that is a share of a whole
+      (m[2] ? '<div style="height:2px; background:rgba(255,179,71,0.15); margin-top:4px;"><div class="mbar" data-w="' + Math.round(m[2] * 100) + '" style="height:100%; width:0; background:#ffb347; transition:width .9s cubic-bezier(.2,0,.2,1) .45s;"></div></div>' : '') + '</div>';
 
     host.innerHTML =
       '<div data-panel-inner="1" style="position:relative; display:flex; flex-direction:column; width:min(940px,94vw); max-height:88vh; overflow:hidden; background:' +
         'linear-gradient(rgba(255,255,255,0.014) 1px, transparent 1px) 0 0/100% 3px,' +
         'repeating-linear-gradient(0deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px),' +
-        'repeating-linear-gradient(90deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px), #06070c; clip-path:' + cut + ';">' +
-      '<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' +
-        '<polygon class="frame" points="24,2 998,2 998,676 976,698 2,698 2,24" fill="none" stroke="#ffb347" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
-        '<path d="M24 2 L24 -30 M998 40 L1040 40 M2 660 L-40 660 M976 698 L976 730" stroke="rgba(255,179,71,0.5)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
-      '</svg>' +
-      '<div class="pbody dossier-scroll" style="position:relative; flex:1 1 auto; min-height:0; overflow:auto; opacity:0; transition:opacity .35s ease .4s; padding:clamp(26px,3.4vw,44px);">' +
+        'repeating-linear-gradient(90deg, rgba(125,220,232,0.03) 0 1px, transparent 1px 26px), rgba(9,14,32,0.92); clip-path:' + cut + ';">' +
+      '<div class="pbody dossier-scroll" tabindex="-1" style="position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; opacity:0; transition:opacity .35s ease .4s; margin-top:40px; padding:10px clamp(26px,3.4vw,44px) clamp(26px,3.4vw,44px);">' +
         '<div style="display:flex; justify-content:space-between; align-items:baseline; gap:20px; flex-wrap:wrap;">' +
           '<div style="display:flex; align-items:center; gap:14px;">' +
             (d.award ? '<svg width="34" height="34" viewBox="0 0 34 34" style="flex:0 0 auto; overflow:visible;">' +
@@ -8702,18 +8727,25 @@ LOGS = [
         '<p style="margin:24px 0 0; max-width:70ch; font-size:15px; line-height:1.8; color:rgba(242,241,238,0.74); text-wrap:pretty;">' + d.brief + '</p>' +
         '<div style="margin-top:26px; display:grid; grid-template-columns:' + ((d.images || []).length === 1 ? '1fr' : '1fr 1fr') + '; gap:12px;">' + (d.images || []).map(shot).join('') + '</div>' +
         '<div style="margin-top:26px; display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px;">' + d.metrics.map(metric).join('') + '</div>' +
-        '<div style="margin-top:26px; display:flex; gap:8px; flex-wrap:wrap;">' + d.stack.map(t => this.chip(t)).join('') + '</div>' +
-        // links without a real url (empty or 'TODO') are not rendered
-        (links.length ? '<div style="margin-top:26px; display:flex; gap:10px; flex-wrap:wrap;">' + links.map(l =>
-          '<a href="' + l.url + '" target="_blank" rel="noopener" style="cursor:pointer; font-family:\'Space Grotesk\', monospace; font-size:10px; letter-spacing:0.24em; color:#ffb347; border:1px solid rgba(255,179,71,0.5); padding:11px 18px; display:inline-flex; gap:10px; align-items:center; clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);">' + l.label + ' <span style="color:#7ddce8;">&#8599;</span></a>').join('') + '</div>' : '') +
+        '<div class="tagline" style="margin-top:28px;">STACK &mdash; ' + d.stack.join(' / ') + '</div>' +
+        // links without a real url (empty or 'TODO') are not rendered; the first is the main action
+        '<div style="margin-top:6px; display:flex; align-items:center; gap:0 22px; flex-wrap:wrap;"><span class="tagline">LINKS &mdash;</span>' +
+          (links.length ? links.map((l, n) => '<a class="bk' + (n ? '' : ' main') + '" href="' + l.url + '" target="_blank" rel="noopener">' + l.label + ' &#8599;</a>').join('') : '<span class="tagline" style="color:rgba(242,241,238,0.34);">NOT PUBLISHED YET</span>') + '</div>' +
         '<div style="margin-top:34px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; font-family:\'Space Grotesk\', monospace; font-size:9px; letter-spacing:0.24em; color:rgba(242,241,238,0.28);">' +
           '<span>OPERATOR: N. C. MOE HTET</span><span>37.9105°S 145.1362°E · LOG ' + d.code.slice(4) + '/' + String(this.PROJECTS.length).padStart(2, '0') + '</span></div>' +
       '</div>' +
-      '<div data-close="1" style="position:absolute; top:16px; right:20px; cursor:pointer; font-family:\'Space Grotesk\', monospace; font-size:10px; letter-spacing:0.24em; color:#ffb347;">CLOSE ✕</div>' +
+      '<div data-sfade="1" style="position:absolute; left:0; right:0; bottom:0; height:72px; pointer-events:none; opacity:0; transition:opacity .25s ease; background:linear-gradient(180deg, rgba(9,14,32,0), rgba(9,14,32,0.97));"></div>' +
+      '<div data-sbar="1" style="position:absolute; right:6px; top:48px; bottom:34px; width:2px; background:rgba(255,179,71,0.12); opacity:0; pointer-events:none; transition:opacity .3s ease;"><div style="position:absolute; left:0; top:0; width:100%; height:30%; background:#ffb347;"></div></div>' +
+      '<div data-grab="1" style="display:none; position:absolute; left:50%; top:9px; width:34px; height:2px; margin-left:-17px; background:rgba(255,179,71,0.6); pointer-events:none;"></div>' +
+      '<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' +
+        '<polygon class="frame" points="24,2 998,2 998,676 976,698 2,698 2,24" fill="none" stroke="#ffb347" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
+        '<path d="M24 2 L24 -30 M998 40 L1040 40 M2 660 L-40 660 M976 698 L976 730" stroke="rgba(255,179,71,0.5)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
+      '</svg>' +
+      '<button class="bk" data-close="1" style="position:absolute; top:5px; right:18px;">CLOSE &middot; ESC</button>' +
       '</div>';
 
     host.style.display = 'flex';
-    this.panelPlace(true);
+    this.panelPlace(true); this.panelWire(true, this.carK && this.carK.open);
     const frame = host.querySelector('.frame'), body = host.querySelector('.pbody');
     if (frame && frame.getTotalLength) {
       const len = frame.getTotalLength();
@@ -8733,12 +8765,76 @@ LOGS = [
   // (the experience logs) keeps the centred layout.
   panelPlace(proj) {
     const host = this.panelRef.current, inner = host && host.querySelector('[data-panel-inner]'); if (!host) return;
-    const narrow = this.camera.aspect < 1, on = proj && this.act === 4;
+    const narrow = this.camera.aspect < 1, on = proj && this.act === 4, sheet = this._sheetOn = !!(on && narrow);
     host.style.justifyContent = on && !narrow ? 'flex-start' : 'center';
-    host.style.alignItems = on && narrow ? 'flex-end' : 'center';
-    host.style.padding = on ? (narrow ? '47vh 3vw 2vh 3vw' : '4vh 3vw 4vh 35vw') : '4vh 3vw';
-    host.style.background = on ? (narrow ? 'linear-gradient(180deg, rgba(4,5,10,0) 0, rgba(4,5,10,0.1) 38vh, rgba(4,5,10,0.86) 47vh)' : 'linear-gradient(90deg, rgba(4,5,10,0.08) 0, rgba(4,5,10,0.16) 26vw, rgba(4,5,10,0.84) 36vw)') : 'rgba(4,5,10,0.78)';
-    if (inner) { inner.style.width = on ? (narrow ? '94vw' : 'min(940px, 61vw)') : 'min(940px,94vw)'; inner.style.maxHeight = on && narrow ? '51vh' : '88vh'; }
+    host.style.alignItems = sheet ? 'flex-end' : 'center';
+    host.style.padding = on ? (narrow ? '0' : '4vh 3vw 4vh 35vw') : '4vh 3vw';
+    host.style.background = on ? (narrow ? 'rgba(4,5,10,0.6)' : 'linear-gradient(90deg, rgba(4,5,10,0.08) 0, rgba(4,5,10,0.16) 26vw, rgba(4,5,10,0.84) 36vw)') : 'rgba(4,5,10,0.78)';
+    if (inner) {
+      inner.style.width = on ? (narrow ? '100vw' : 'min(940px, 61vw)') : 'min(940px,94vw)';
+      // Phase 60, a phone: a full-height sheet that comes up from the bottom edge
+      inner.style.maxHeight = sheet ? '94vh' : '88vh'; inner.style.height = sheet ? '94vh' : '';
+      if (sheet && window.CSS && CSS.supports && CSS.supports('height', '94dvh')) { inner.style.maxHeight = '94dvh'; inner.style.height = '94dvh'; }
+      const g = inner.querySelector('[data-grab]'); if (g) g.style.display = sheet ? 'block' : 'none';
+    }
+  }
+  panelBody() { const h = this.panelRef.current; return h ? h.querySelector('.pbody') : null; }
+  // Phase 60: the scroll indicator and bottom fade, the focus, and the phone sheet's pull-down
+  panelWire(proj, from) {
+    const host = this.panelRef.current, inner = host.querySelector('[data-panel-inner]'), body = host.querySelector('.pbody');
+    const bar = host.querySelector('[data-sbar]'), fade = host.querySelector('[data-sfade]'), thumb = bar.firstChild;
+    const upd = () => {
+      const sh = body.scrollHeight, ch = body.clientHeight, more = sh - ch, th = bar.clientHeight, h = Math.max(24, th * ch / Math.max(1, sh));
+      bar.style.opacity = more > 2 ? '1' : '0';
+      thumb.style.height = h + 'px'; thumb.style.transform = 'translateY(' + (more > 0 ? (th - h) * Math.min(1, body.scrollTop / more) : 0).toFixed(1) + 'px)';
+      fade.style.opacity = more - body.scrollTop > 2 ? '1' : '0';
+    };
+    body.addEventListener('scroll', upd, { passive: true });
+    body.querySelectorAll('img').forEach(im => im.addEventListener('load', upd));
+    if (this._panelRO) this._panelRO.disconnect();
+    if (window.ResizeObserver) { this._panelRO = new ResizeObserver(upd); this._panelRO.observe(body); }
+    upd();
+    // the focus goes into the panel, and back to where it came from on close
+    const act = document.activeElement;
+    this._panelFrom = act && act !== document.body && act !== document.documentElement && !host.contains(act) ? act : (from || null);
+    try { body.focus({ preventScroll: true }); } catch (e) {}
+    this._sheet = null;
+    if (this._sheetOn) {
+      const S = this._sheet = { drag: false, y0: 0, top: false, dy: 0, t0: 0 };
+      if (!this.reducedMotion) {
+        inner.style.transform = 'translateY(100%)'; void inner.offsetWidth;
+        inner.style.transition = 'transform .36s cubic-bezier(.2,0,.2,1)'; inner.style.transform = 'translateY(0)';
+      }
+      inner.addEventListener('touchstart', e => { S.y0 = e.touches[0].clientY; S.top = body.scrollTop <= 0 || !body.contains(e.target); S.drag = false; S.dy = 0; S.t0 = performance.now(); }, { passive: true });
+      inner.addEventListener('touchmove', e => {
+        if (!S.top) return;
+        const dy = e.touches[0].clientY - S.y0;
+        if (!S.drag && dy > 8) { S.drag = true; inner.style.transition = 'none'; }
+        if (S.drag) { S.dy = Math.max(0, dy); inner.style.transform = 'translateY(' + S.dy.toFixed(0) + 'px)'; if (e.cancelable) e.preventDefault(); }
+      }, { passive: false });
+      const end = () => {
+        if (!S.drag) return;
+        S.drag = false; const v = S.dy / Math.max(1, performance.now() - S.t0);
+        inner.style.transition = 'transform .25s ease';
+        if (S.dy > 110 || (S.dy > 40 && v > 0.5)) { inner.style.transform = 'translateY(100%)'; this.closePanel(); } else inner.style.transform = 'translateY(0)';
+      };
+      inner.addEventListener('touchend', end); inner.addEventListener('touchcancel', end);
+    }
+  }
+  // keys while a panel is open: they scroll it, and Tab stays inside it
+  panelKey(e) {
+    const host = this.panelRef.current, body = this.panelBody(); if (!body) return;
+    const k = e.key, pg = body.clientHeight * 0.85, onBtn = e.target && e.target.closest && e.target.closest('button, a');
+    if ((k === ' ' || k === 'Enter') && onBtn) return;
+    const d = k === 'ArrowDown' ? 64 : k === 'ArrowUp' ? -64 : (k === 'PageDown' || (k === ' ' && !e.shiftKey)) ? pg : (k === 'PageUp' || (k === ' ' && e.shiftKey)) ? -pg : k === 'Home' ? -1e6 : k === 'End' ? 1e6 : 0;
+    if (d) { e.preventDefault(); body.scrollBy({ top: d, behavior: this.reducedMotion || Math.abs(d) > 1e5 ? 'auto' : 'smooth' }); return; }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); return; }
+    if (k === 'Tab') {
+      const f = Array.prototype.slice.call(host.querySelectorAll('a[href], button')), a = document.activeElement, at = f.indexOf(a);
+      if (!f.length) { e.preventDefault(); return; }
+      if (e.shiftKey && at <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (at === f.length - 1 || at < 0)) { e.preventDefault(); f[0].focus(); }
+    }
   }
   closePanel() {
     const host = this.panelRef.current;
@@ -8746,6 +8842,12 @@ LOGS = [
     this.panelOpen = false;
     host.style.opacity = '0';
     clearTimeout(this.panelTimer);
+    if (this._panelRO) { this._panelRO.disconnect(); this._panelRO = null; }
+    this._sheet = null;
+    // whatever the wheel was doing over the panel starts nothing now
+    const W = this._wheel; if (W) { W.acc = 0; W.notch = 0; W.pend = 0; W.n = 0; W.trav = 0; W.t = performance.now(); W.dead = W.gid; }
+    const f = this._panelFrom; this._panelFrom = null;
+    if (f && f.focus && document.contains(f)) { try { f.focus({ preventScroll: true }); } catch (e) {} }
     this.panelTimer = setTimeout(() => { host.style.display = 'none'; host.innerHTML = ''; }, 300);
   }
 
@@ -9010,8 +9112,7 @@ LOGS = [
     if (this.subEls) this.subEls.forEach((s, i) => {
       s.style.background = act === 3 && i <= sub ? '#ffb347' : 'rgba(242,241,238,0.25)';
     });
-    if (this.nextLabelRef.current) this.nextLabelRef.current.textContent = act === this.LAST ? 'RETURN TO START' : 'NEXT';
-    if (this.chevronRef.current) this.chevronRef.current.style.transform = act === this.LAST ? 'rotate(-135deg)' : 'rotate(45deg)';
+    if (this.nextLabelRef.current) this.nextLabelRef.current.textContent = act === this.LAST ? 'RETURN TO START \u2192' : 'NEXT \u2192';
   }
 
   setNextVisible(v) {
@@ -10684,8 +10785,8 @@ LOGS = [
       const ax = a ? a.x : 0, ay = a ? a.y : 0, az = a ? a.z : 0;
       o.x = ax + ((b ? b.x : 0) - ax) * wB; o.y = ay + ((b ? b.y : 0) - ay) * wB; o.z = az + ((b ? b.z : 0) - az) * wB;
     });
-    // Phase 58: it leaves from the idle clip over the first 0.5 s and is back in it over the last 0.6 s
-    { const dur = this.TRS[tr.k].dur; this.mocapTick(); this.mocapPose(tr.a, out, 1 - s(q, 0, 0.5 / dur)); this.mocapPose(tr.b, out, s(q, 1 - 0.6 / dur, 1)); }
+    // Phase 58: it leaves from the idle clip at the start and is back in it over 0.6 s, done 0.3 s before the end
+    { const dur = this.TRS[tr.k].dur; this.mocapTick(); this.mocapPose(tr.a, out, 1 - s(q, 0, 0.5 / dur)); this.mocapPose(tr.b, out, s(q, 1 - 0.9 / dur, 1 - 0.3 / dur)); }
     const mix = (P, w) => { if (w <= 0.0005) return; for (const k in P) { const o = out[k], t = P[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
     const B = this.BEATS;
     if (tr.k === 2) {
@@ -10734,6 +10835,9 @@ LOGS = [
       mix(B.ABSORB, s(q, 0.18, 0.26) * (1 - s(q, 0.26, 0.34)) * 0.7);          // the crouch before pushing off
       this.flyPose(tr, out, mix);
     }
+    // Phase 59: whatever a transition opens with, the first 0.45 s (the last, played backwards) is
+    // the rest pose itself, so an arrival from either side comes in with the arms down
+    { const dur = this.TRS[tr.k].dur; this.mocapPose(tr.a, out, s(q, 0, 0.45 / dur) * (1 - s(q, 0.45 / dur, 1.15 / dur)), true); }   // the wrists are left to the action: held too, a hand turned over in one frame
     return out;
   }
   // Phase 31: the body and legs of the flying motion (the arms are placed in poseOverlays)

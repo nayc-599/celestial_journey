@@ -48,7 +48,10 @@ for (let k = 0; k < NAMES.length; k++) {
   await until(() => page.evaluate(atRest), 90);
   if (POSES) { await pose(k + 1); continue; }
   if (RESTS) {
-    if (k === 1 || k === 3) { REC = true; const f0 = n; await hold(REST_S); REC = false; marks.push({ name: k === 1 ? 'rest-cluster' : 'rest-projects', from: f0, to: n }); console.log(marks[marks.length - 1].name, 'frames', f0, '..', n); }
+    if (k === 1 || k === 3) { REC = true; const f0 = n;
+      // FLICK=1: in the Projects clip, a flick of the carousel 9 s in (Phase 58)
+      if (k === 3 && process.env.FLICK) { await hold(9); await page.mouse.move(1020, 215); await page.mouse.down(); for (let i = 1; i <= 6; i++) { await page.mouse.move(1020 - i * 45, 215); await frame(true); } await page.mouse.up(); await hold(REST_S - 9 - 0.2); }
+      else await hold(REST_S); REC = false; marks.push({ name: k === 1 ? 'rest-cluster' : 'rest-projects', from: f0, to: n }); console.log(marks[marks.length - 1].name, 'frames', f0, '..', n); }
     else await hold(1);
     if (k === 3) break;
     continue;

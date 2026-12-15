@@ -30,7 +30,7 @@ if (html.includes('./vendor/draco/') && fs.existsSync(dracoDir)) {
 }
 
 const seen = new Map();
-html = html.replace(/(\.\/)?((?:assets|images|vendor)\/[A-Za-z0-9_\-./]+\.(glb|webp|png|jpe?g|js|mp3|ogg|wasm|woff2))/g, (m, dot, rel) => {
+html = html.replace(/(\.\/)?((?:assets|images|vendor)\/[A-Za-z0-9_\-./]+\.(glb|bin|webp|png|jpe?g|js|mp3|ogg|wasm|woff2))/g, (m, dot, rel) => {
   const src = path.join(ROOT, rel);
   if (!fs.existsSync(src)) { missing.push(rel); return m; }
   if (!seen.has(rel)) {

@@ -32,7 +32,7 @@ await run('camera allowed (Chrome fake device)', { args: ['--use-fake-device-for
   await page.waitForTimeout(1500);
   console.log('  getUserMedia calls while idle for 1.5 s:', await page.evaluate(() => window.__gum));
   await page.evaluate(() => { window.__tracks = []; const g = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async c => { const s = await g(c); s.getTracks().forEach(t => window.__tracks.push(t)); return s; }; });
-  await page.click('[role="button"][tabindex="0"]');
+  await page.click('[data-sync] .bk:not([style*="display: none"])');
   await page.waitForFunction(() => window.__cj._sync.state !== 'starting', null, { timeout: 90000 });
   await page.waitForTimeout(5000);
   console.log('  after click:', JSON.stringify(await st(page)));
@@ -46,14 +46,14 @@ await run('camera allowed (Chrome fake device)', { args: ['--use-fake-device-for
 });
 
 await run('permission denied', { args: ['--use-fake-device-for-media-stream'], init: `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));` }, async page => {
-  await page.click('[role="button"][tabindex="0"]'); await page.waitForTimeout(1500);
+  await page.click('[data-sync] .bk:not([style*="display: none"])'); await page.waitForTimeout(1500);
   console.log('  after click:', JSON.stringify(await st(page)), '| card opacity', await page.evaluate(() => window.__cj._sync.el.style.opacity));
   await page.evaluate(() => window.__cj.advance(1)); await page.waitForTimeout(500); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 });
   console.log('  journey continues: act', await page.evaluate(() => window.__cj.act), 'bpm', await page.evaluate(() => window.__cj.bpm()));
 });
 
 await run('no camera', { init: `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));` }, async page => {
-  await page.click('[role="button"][tabindex="0"]'); await page.waitForTimeout(1500);
+  await page.click('[data-sync] .bk:not([style*="display: none"])'); await page.waitForTimeout(1500);
   console.log('  after click:', JSON.stringify(await st(page)), '| card opacity', await page.evaluate(() => window.__cj._sync.el.style.opacity));
   await page.evaluate(() => window.__cj.advance(1)); await page.waitForTimeout(500); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 });
   console.log('  journey continues: act', await page.evaluate(() => window.__cj.act), 'bpm', await page.evaluate(() => window.__cj.bpm()));

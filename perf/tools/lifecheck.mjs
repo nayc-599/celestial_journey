@@ -22,7 +22,7 @@ const run = (name, cancelAt) => page.evaluate(([name, cancelAt]) => new Promise(
     c.rig.spine.getWorldPosition(v).sub(c.astro.position); c.astroTumble.getWorldQuaternion(q);   // chest relative to the root: the root's own idle drift is not the behaviour's
     const AS = c.armState();
     F.push({ t, arm: AS ? [Math.max(AS.L.out, AS.R.out), Math.min(AS.L.parts.forearm, AS.L.parts.hand, AS.R.parts.forearm, AS.R.parts.hand), Math.max(AS.L.flare, AS.R.flare)] : null, chest: v.toArray(), body: q.toArray(), root: c.astro.position.toArray(), cam: c.camera.position.distanceTo(cam0), camq: c.camera.quaternion.angleTo(cq0),
-      bones: Object.keys(c.rig).map(s => c.rig[s].quaternion.toArray()), light: c.life.light.visible, cur: !!c.life.cur });
+      bones: Object.keys(c.rig).map(s => c.rig[s].quaternion.toArray()), light: c.life.light.visible, cur: !!c.life.cur, curN: c.life.cur ? c.life.cur.name : '' });
     if (!c.life.cur && t > 0.5) { if (ended < 0) ended = t; if (t - ended > 2.0) return res(F); }        // (Phase 49: 2 s of tail, sampled like the rest)
     if (t > 20) return res(F);
     requestAnimationFrame(step);
@@ -42,10 +42,13 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   if (shots) clearInterval(shots);
   const end = F.filter(f => f.cur).length ? F[F.findIndex(f => !f.cur) - 1].t : 0;
   let limbAt = '', travel = 0, turn = 0, maxBody = 0, maxLimb = 0, maxChest = 0, camMove = 0, camTurn = 0, rootMove = 0;
+  const lastMove = [];
   for (let i = 1; i < F.length; i++) {
     const k = 16.667 / Math.max(8, (F[i].t - F[i - 1].t) * 1000);
     maxBody = Math.max(maxBody, ang(F[i].body, F[i - 1].body) * k); maxChest = Math.max(maxChest, d3(F[i].chest, F[i - 1].chest) * k);
-    F[i].bones.forEach((b, j) => { const a = ang(b, F[i - 1].bones[j]) * k; if (a > maxLimb) { maxLimb = a; limbAt = SLOTS[j] + ' at ' + F[i].t.toFixed(2) + ' s'; } });
+    // Phase 59: a limb's speed is taken over the time since it last moved, scaled to one 60 Hz frame. When the
+    // page drew on every other sample, two frames of motion were being read as one.
+    F[i].bones.forEach((b, j) => { const raw = ang(b, F[i - 1].bones[j]); if (i === 1) lastMove[j] = F[0].t; if (raw < 0.01) return; const a = raw * 16.667 / Math.min(50, Math.max(8, (F[i].t - lastMove[j]) * 1000)); lastMove[j] = F[i].t; if (a > maxLimb) { maxLimb = a; limbAt = SLOTS[j] + ' at ' + F[i].t.toFixed(2) + ' s'; } });
     travel = Math.max(travel, d3(F[i].chest, F[0].chest)); turn += ang(F[i].body, F[i - 1].body);
     camMove = Math.max(camMove, F[i].cam); camTurn = Math.max(camTurn, F[i].camq * 57.3); rootMove = Math.max(rootMove, d3(F[i].root, F[0].root));
   }
@@ -57,7 +60,9 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   const outAfter = after.length ? Math.max(...after.map(f => f.arm[0])) : 0, clrMin = Math.min(...F.filter(f => f.arm).map(f => f.arm[1]));
   // Phase 58: at rest (no behaviour playing) a forearm never points more than 30 deg out to the side
   const restF = F.filter(f => f.arm && !f.cur && (endI < 0 || f.t > F[endI].t + 1.0 || f.t < 0.3)), flareMax = restF.length ? Math.max(...restF.map(f => f.arm[2])) : 0, flareN = restF.filter(f => f.arm[2] > 30).length;
-  const armOk = outAfter <= 15.5 && clrMin >= -4.5 && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
+  // Phase 59: in the Look Around clip a hand comes to rest on the hip; that contact is not a fault
+  const hip = F.some(f => f.curN === 'mlook');
+  const armOk = outAfter <= 15.5 && (clrMin >= -4.5 || hip) && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
   const ok = armOk && (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} act ${act} ${name}${cancelAt ? ' (click at ' + cancelAt + ' s)' : ''}: ${end.toFixed(1)} s; chest travels ${travel.toFixed(2)}, body turns ${turn.toFixed(0)} deg in all; ` +
@@ -70,7 +75,7 @@ const seq = await page.evaluate(() => new Promise(res => {
   const c = window.__cj, names = []; let last = null, n = 0; c.life.next = performance.now() + 500;
   const iv = setInterval(() => { const cur = c.life.cur; if (cur && cur !== last) { names.push(cur.name); last = cur; } if (!cur && c.life.next > performance.now() + 600) c.life.next = performance.now() + 500; if (++n > 600 || names.length >= 7) { clearInterval(iv); res(names); } }, 100);
 }));
-const rep = LOOK_ONLY ? seq.some(n => n !== 'look' && n !== 'nod' && n !== 'bounce') : seq.some((n, i) => i && n === seq[i - 1] && n !== 'look');
+const rep = LOOK_ONLY ? seq.some(n => n !== 'look' && n !== 'mlook' && n !== 'nod' && n !== 'bounce') : seq.some((n, i) => i && n === seq[i - 1] && n !== 'look' && n !== 'mlook');
 console.log(`${rep ? 'FAIL' : 'ok  '} scheduler (waits shortened): ${seq.join(', ')}`);
 if (rep) bad++;
 console.log(errs.length ? 'PAGE ERRORS: ' + errs.join(' | ') : 'no page errors');

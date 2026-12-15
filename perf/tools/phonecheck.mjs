@@ -15,7 +15,9 @@ for (const [w, h] of sizes) {
       const test = (name, l, t, r, b) => { const e = []; if (l < -0.5) e.push('left ' + (-l).toFixed(0)); if (r > W + 0.5) e.push('right ' + (r - W).toFixed(0)); if (t < -0.5) e.push('top ' + (-t).toFixed(0)); if (b > H + 0.5) e.push('bottom ' + (b - H).toFixed(0)); if (e.length) res.push(name + ': ' + e.join(', ')); };
       c.overlays.forEach(o => { if (o.act !== c.act || !(o.op > 0.2)) return;
         // the text inside, not the positioned box around it
-        const rg = document.createRange(); rg.selectNodeContents(o.el); const b = rg.getBoundingClientRect(); if (!b.width) return;
+        // Phase 60: the contact copy's faint shade is a backdrop with no edge, not copy: it is left out of the box
+        const sh = o.el.querySelector('[data-contact-shade]'); if (sh) sh.style.display = 'none';
+        const rg = document.createRange(); rg.selectNodeContents(o.el); const b = rg.getBoundingClientRect(); if (sh) sh.style.display = ''; if (!b.width) return;
         test((o.fixed ? 'copy ' : 'label ') + JSON.stringify((o.el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 34)), b.left, b.top, b.right, b.bottom); });
       if (c.act === 5 && c.islands) c.islands.forEach((I, i) => I.names.concat([I.cat]).forEach((m, k) => { if (!m.visible) return;
         const g = m.geometry.parameters, tex = m.material.map, used = tex && tex.used ? tex.used : 1;
