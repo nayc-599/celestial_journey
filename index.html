@@ -1039,10 +1039,10 @@ class Component {
   //   x, y: where the astronaut's root sits in the view (-1 to 1); share: its height as a share of the frame's;
   //   ax, bz: the ellipse's half-width and half-depth; ox: its centre, right of the astronaut; cy: its height
   //   above the root (in astronaut heights); slots: the four resting angles (deg, 0 = nearest the camera, 90 = right)
-  CAR_WIDE = { d0: 7, share: 1.55, x: -0.68, y: -0.82, ax: 3.2, bz: 2.8, ox: 1.0, cy: 0.25, tilt: 0.36, roll: -0.05, slots: [60, 115, 168, 225], R0: 0.5, face: 0.6, card: [60, 50] };
-  CAR_NARROW = { d0: 7, share: 0.42, x: 0, y: 0.44, ax: 1.22, bz: 1.5, ox: 0, cy: -0.14, tilt: 0.62, roll: 0, slots: [32, 110, 180, 250], R0: 0.2, face: 0.3, card: [7, 56] };
+  CAR_WIDE = { d0: 7, share: 1.55, x: -0.68, y: -0.82, ax: 0.9, kx: -1.0, bz: 2.4, ox: 3.18, cy: 0.22, tilt: 0.68, roll: -0.05, slots: [60, 150, 240, 330], R0: 0.46, face: 0.6, card: [60, 50] };
+  CAR_NARROW = { d0: 7, share: 0.42, x: 0, y: 0.44, ax: 1.3, kx: 0.3, bz: 1.5, ox: 0, cy: -0.14, tilt: 0.62, roll: 0, slots: [30, 120, 210, 300], R0: 0.2, face: 0.3, card: [7, 56] };
   carCfg() { return this.camera.aspect < 1 ? this.CAR_NARROW : this.CAR_WIDE; }
-  carInit() { return this.car || (this.car = { pos: 0, sel: 0, from: 0, to: 0, t0: 0, dur: 0, arrT: -1e9, drag: null, autoAt: 0, used: 0, turning: false, shown: -1 }); }
+  carInit() { return this.car || (this.car = { pos: 0, sel: 0, from: 0, to: 0, t0: 0, dur: 0, arrT: -1e9, drag: null, autoAt: 0, used: 0, turning: false, shown: -1, away: true, ease: '', hint: 0, hintT: 0, userSpin: false, tr: [] }); }
   fitHub() {
     const T = window.THREE;
     if (!this.hubCenter) return;
@@ -1060,7 +1060,7 @@ class Component {
   // a point of the orbit at angle th (rad)
   carAt(th, out) {
     const G = this.carCfg(), Hw = G.share * 2 * G.d0 * Math.tan(this.camera.fov * Math.PI / 360), c = Math.cos(th), sn = Math.sin(th);
-    return out.copy(this.hubCenter).add((this._carV || (this._carV = new (window.THREE.Vector3)())).set(G.ox + G.ax * sn, G.cy * Hw - G.bz * c * Math.sin(G.tilt) + G.ax * sn * Math.sin(G.roll), G.bz * c * Math.cos(G.tilt)));
+    return out.copy(this.hubCenter).add((this._carV || (this._carV = new (window.THREE.Vector3)())).set(G.ox + G.ax * sn + (G.kx || 0) * c, G.cy * Hw - G.bz * c * Math.sin(G.tilt) + G.ax * sn * Math.sin(G.roll), G.bz * c * Math.cos(G.tilt)));
   }
   // planet i: where it is now (or at carousel position `pos`)
   carPos(i, out, pos) { const C = this.carInit(); return this.carAt(this.carAngle(i - (pos === undefined ? C.pos : pos)), out); }
@@ -1071,16 +1071,27 @@ class Component {
     const C = this.carInit(), n = 4; i = ((i % n) + n) % n;
     let d = i - (((Math.round(C.to) % n) + n) % n); if (dir > 0 && d < 0) d += n; else if (dir < 0 && d > 0) d -= n; else if (!dir) { if (d > 2) d -= n; else if (d < -2) d += n; }
     if (!d && !C.drag && Math.abs(C.pos - C.to) < 1e-3) return;
-    C.from = C.pos; C.to = Math.round(C.to) + d; C.t0 = performance.now(); C.dur = this.reducedMotion ? 1 : (ms || 800); C.turning = true; C.sel = ((C.to % n) + n) % n;
-    if (!auto) C.used = performance.now();
+    C.from = C.pos; C.to = Math.round(C.to) + d; C.t0 = performance.now(); C.dur = this.reducedMotion ? 1 : (ms || 800); C.turning = true; C.ease = ''; C.sel = ((C.to % n) + n) % n;
+    if (!auto) { C.used = performance.now(); C.userSpin = true; }
     this.carFill();
   }
   carUpdate(dt, now) {
     const C = this.carInit();
-    if (this.act !== 4 || this.tr || this.nav || this.jumping) { C.drag = null; C.restT = now; if (C.turning) { C.pos = C.to; C.turning = false; } return; }
+    if (this.act !== 4 || this.tr || this.nav || this.jumping) { C.drag = null; C.restT = now; C.away = true; if (C.turning) { C.pos = C.to; C.turning = false; } return; }
+    // Phase 58: on every arrival it turns once right round, slowly (3 s for the four places), so
+    // all four projects pass the front, and settles on project 1. The first time, a hint.
+    if (C.away) {
+      C.away = false;
+      const from = C.pos, to = Math.ceil((from + 3.999) / 4) * 4;
+      C.sel = 0; this.carFill(true);
+      if (this.reducedMotion) { C.pos = C.to = to; C.turning = false; }
+      else { C.from = from; C.to = to; C.t0 = now; C.dur = 3000 * (to - from) / 4; C.turning = true; C.ease = ''; }
+      if (!C.hint) { C.hint = 1; C.hintT = now + (this.reducedMotion ? 0 : C.dur); C.userSpin = false; }
+    }
+    if (C.hint === 1 && (C.userSpin || now - C.hintT > 6000)) C.hint = 2;
     if (C.drag) return;
     if (C.turning) {
-      const u = Math.min(1, (now - C.t0) / C.dur), e = u * u * u * (u * (u * 6 - 15) + 10);
+      const u = Math.min(1, (now - C.t0) / C.dur), e = C.ease === 'out' ? 1 - Math.pow(1 - u, 3) : u * u * u * (u * (u * 6 - 15) + 10);
       C.pos = C.from + (C.to - C.from) * e;
       if (u >= 1) { C.pos = C.to; C.turning = false; C.arrT = now; C.autoAt = now + 4000; }
       return;
@@ -1324,6 +1335,7 @@ class Component {
         // does NOT run automatically any more: see detectFrontAxis() and
         // calibratePoseAxisDiagnostic() below for why.
         if (this.rig) this.detectFrontAxis();
+        if (this.rig) this.mocapLoad();
         // Act 1 ("About Me") needs the figure brighter than the scene ambient/key light give it.
         // The travel light does that job there: tick() moves it in front of the visor and chest.
         this._astroFront = (this._astroFrontSign || 1) >= 0 ? 1 : -1;
@@ -1888,7 +1900,7 @@ class Component {
     // coursework stars and two satellite society groupings just outside the core.
     const C = this.clusterCenter;
     this.cluster = new T.Group(); this.cluster.position.copy(C); AG(2).add(this.cluster);
-    const core = new T.Mesh(new T.SphereGeometry(1.52, seg(34), seg(26)), new T.MeshBasicMaterial({ color: 0xfff3cf }));
+    const core = new T.Mesh(new T.SphereGeometry(0.46, seg(24), seg(18)), new T.MeshBasicMaterial({ color: 0xfff3cf }));
     this.cluster.add(core);
     // tight falloff: the halo fades out close to the core instead of washing over the labels
     this.clusterCore = sprite(0xffd98a, 8.2); this.cluster.add(this.clusterCore);
@@ -1904,7 +1916,7 @@ class Component {
       swP[i * 3] = rr * Math.sin(ph2) * Math.cos(th);
       swP[i * 3 + 1] = rr * Math.cos(ph2) * 0.85;
       swP[i * 3 + 2] = rr * Math.sin(ph2) * Math.sin(th);
-      swS[i] = 7 + Math.random() * 9.5; swPh[i] = Math.random() * 6.28;
+      swS[i] = 3.2 + Math.random() * 3.6; swPh[i] = Math.random() * 6.28;
     }
     const swg = new T.BufferGeometry();
     swg.setAttribute('position', new T.BufferAttribute(swP, 3));
@@ -1925,7 +1937,7 @@ class Component {
     // CW-04's label, so it keeps its original position.
     this.eduStars = [this.mobile ? [6.6, 3.8, 1.4] : [6.6, 0.9, 1.4], [-1.3, 7.6, -1.4], [-7.6, 1.3, 1.4], [-3.8, -6.6, -1.4]].map(o => {
       const g = new T.Group(); g.position.copy(C).add(new T.Vector3().fromArray(o));
-      g.add(new T.Mesh(new T.SphereGeometry(0.6, seg(20), seg(14)), new T.MeshBasicMaterial({ color: 0xfff2d8 })));
+      g.add(new T.Mesh(new T.SphereGeometry(0.4, seg(20), seg(14)), new T.MeshBasicMaterial({ color: 0xfff2d8 })));
       const gl = sprite(0xffd07a, 8.4, 0); g.add(gl); g.userData.glow = gl;
       AG(2).add(g); return g;
     });
@@ -3598,6 +3610,85 @@ class Component {
     footL: [[-0.5, 0.6], [-0.3, 0.3], [-0.3, 0.3]], footR: [[-0.5, 0.6], [-0.3, 0.3], [-0.3, 0.3]]
   };
 
+  // ── Phase 58: the idle is motion capture ──
+  // Three Mixamo clips (breathing idle, happy idle, look around), retargeted onto this rig and
+  // baked by perf/tools/mocapbake.mjs into one small file: per clip, 20 frames a second of
+  // offsets from the bind pose in the POSES convention, int16, gzipped. Rotations only (no root
+  // motion, no hip travel). The clip is the base of every rest; everything else (drift,
+  // signature poses, behaviours, the face) is laid over it as before. If the file or
+  // DecompressionStream is missing, the authored POSES remain the base.
+  MOCAP_URL = 'assets/astronaut-idle.bin';
+  STANDING = { 1: 1, 5: 1 };                        // feet on the ground: the moon and the deck
+  MOCAP_UPPER = ['spine', 'neck', 'head', 'shoulderL', 'shoulderR', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR'];
+  MOCAP_ALL = ['hips', 'spine', 'neck', 'head', 'shoulderL', 'shoulderR', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
+  async mocapLoad() {
+    try {
+      if (this.mocap || this._mocapTried || typeof DecompressionStream === 'undefined') return;
+      this._mocapTried = true;
+      const r = await fetch(this.MOCAP_URL); if (!r.ok) return;
+      const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const dv = new DataView(buf), hl = dv.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+      let off = 4 + hl; const clips = {};
+      for (const c of head.clips) {
+        const len = c.n * c.slots.length * 3, a = new Float32Array(len), idx = {};
+        for (let i = 0; i < len; i++) a[i] = dv.getInt16(off + i * 2, true) / head.q;
+        off += len * 2; c.slots.forEach((k, i) => { idx[k] = i; });
+        clips[c.name] = { fps: c.fps, n: c.n, ns: c.slots.length, idx: idx, a: a, dur: c.n / c.fps };
+        // the working range of each bone takes in what the clip asks of it
+        c.slots.forEach((k, i) => { const R = this.RANGE[k]; if (!R) return; for (let f = 0; f < c.n; f++) for (let x = 0; x < 3; x++) { const v = a[(f * c.slots.length + i) * 3 + x]; if (v - 0.06 < R[x][0]) R[x][0] = v - 0.06; if (v + 0.06 > R[x][1]) R[x][1] = v + 0.06; } });
+      }
+      if (clips.breathe) this.mocap = clips;
+    } catch (e) {}
+  }
+  mocapAt(C, t, k, o) {
+    const i = C.idx[k]; if (i === undefined) return false;
+    let f = (t * C.fps) % C.n; if (f < 0) f += C.n;
+    const f0 = Math.floor(f) % C.n, f1 = (f0 + 1) % C.n, u = f - Math.floor(f), w = C.ns * 3, a = C.a, p = f0 * w + i * 3, q = f1 * w + i * 3;
+    o.x = a[p] + (a[q] - a[p]) * u; o.y = a[p + 1] + (a[q + 1] - a[p + 1]) * u; o.z = a[p + 2] + (a[q + 2] - a[p + 2]) * u;
+    return true;
+  }
+  // once a frame: how much of the happy idle is in (About Me, for a while after "this is me")
+  mocapTick() {
+    if (!this.mocap) return;
+    const S = this._mc || (this._mc = { o: { x: 0, y: 0, z: 0 }, o2: { x: 0, y: 0, z: 0 }, happy: 0, until: 0, me: false, t: 0 });
+    const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - (S.t || now))); S.t = now;
+    const c = this.life && this.life.cur, me = !!c && !this.tr && this.act === 1 && (c.name === 'present' || (c.name === 'sig' && c.act === 1));
+    if (S.me && !me && this.act === 1 && !this.tr) S.until = now + 6.5;
+    S.me = me;
+    const want = this.act === 1 && !this.tr && !this.nav && !this.jumping && now < S.until && !me ? 1 : 0;
+    S.happy += (want - S.happy) * Math.min(1, dt / 0.25);
+  }
+  // lays the act's idle clip over `out` with weight w. Standing rests take the whole body from
+  // the breathing idle (and Look Around when that behaviour plays). Floating rests take the
+  // arms, shoulders and upper body from it at 0.8 speed; the legs hang loose and a little bent
+  // (hip about 25 deg, knee about 30, not the same left and right) and sway very slowly.
+  // Contact uses the happy idle. Reduced motion: one still frame of the clip.
+  mocapPose(act, out, w) {
+    const M = this.mocap; if (!M || w <= 0.0005) return;
+    const S = this._mc; if (!S) return;
+    const st = !!this.STANDING[act], rm = this.reducedMotion, now = rm ? 0 : performance.now() / 1000;
+    const base = act === 6 && M.happy ? M.happy : M.breathe, tB = now * (st ? 1 : 0.8);
+    const L = this.life, wl = st && L && L.mlook > 0.001 && M.look && !this.tr ? L.mlook : 0, wh = act === 1 && M.happy ? S.happy : 0;
+    const list = st ? this.MOCAP_ALL : this.MOCAP_UPPER, o = S.o, o2 = S.o2;
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i], d = out[k]; if (!d || !this.mocapAt(base, tB, k, o)) continue;
+      if (wh > 0.001 && this.mocapAt(M.happy, now, k, o2)) { o.x += (o2.x - o.x) * wh; o.y += (o2.y - o.y) * wh; o.z += (o2.z - o.z) * wh; }
+      if (wl > 0.001 && this.mocapAt(M.look, L.mlookT, k, o2)) { o.x += (o2.x - o.x) * wl; o.y += (o2.y - o.y) * wl; o.z += (o2.z - o.z) * wl; }
+      const A = this.MOCAP_ADD[k]; if (A) { o.x += A[0]; o.y += A[1]; o.z += A[2]; }
+      d.x += (o.x - d.x) * w; d.y += (o.y - d.y) * w; d.z += (o.z - d.z) * w;
+    }
+    if (!st) {
+      const a = rm ? 0 : 0.05 * Math.sin(now * 0.42), b = rm ? 0 : 0.05 * Math.sin(now * 0.35 + 1.3);
+      const leg = (k, z) => { const d = out[k]; if (d) { d.x += (0 - d.x) * w * 0.5; d.z += (z - d.z) * w; } };
+      leg('thighL', 0.46 + a); leg('thighR', 0.38 + b); leg('shinL', -0.56 - 0.5 * a); leg('shinR', -0.47 - 0.5 * b);
+    }
+  }
+  // What is added to the clip on this suit, which is far bulkier than the mocap body: as baked the
+  // sleeves sat 6 cm into the suit's sides and the upper arms 13 to 22 deg out. The upper arms are
+  // brought 10 deg further down, swung 13 deg forward and turned in, so the elbows stay back and
+  // slightly out, the forearms hang forward and down and the hands rest in front of the thighs.
+  MOCAP_ADD = { upperArmL: [-0.23, -0.2, -0.17], upperArmR: [0.23, 0.2, -0.17] };
+
   // (1) and (2): where the pose is heading this frame
   poseTarget(time) {
     if (this.tr) return this.trPose(this.tr);
@@ -3606,6 +3697,7 @@ class Component {
       const k = slots[i], a = P[k], o = out[k] || (out[k] = { x: 0, y: 0, z: 0 });
       o.x = a ? a.x : 0; o.y = a ? a.y : 0; o.z = a ? a.z : 0;
     }
+    this.mocapTick(); this.mocapPose(this.act, out, 1);            // Phase 58: the idle clip is the base
     const mix = (Q, w) => { if (w <= 0.0005 || !Q) return; for (const k in Q) { const o = out[k], t = Q[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
     // logbook jumps and the long keyboard sweeps pass through the shared transit pose
     const moving = (this.nav || this.jumping) ? 1 : 0;
@@ -3981,104 +4073,6 @@ class Component {
     return { bpm: bestF, ok: ok, share: share, ratio: rival > 0 ? best / rival : 99, wave: wave };
   }
 
-  // ── The observer is observed: a pose-estimation overlay on the astronaut in About Me ──
-  // Keypoints, bone lines and three live joint angles, projected from the real rig bones after
-  // the frame is rendered. Present at rest in About Me, gone as the grab begins in transition 2,
-  // and flashed once on the landing in transition 5. Outside those moments it is two comparisons.
-  poseOverlay(dt) {
-    const tr = this.tr;
-    let want = 0, direct = false, landing = false;
-    if (this.rig && !this.introActive) {
-      if (tr) {
-        direct = true;
-        if (tr.k === 2) want = 1 - this.ss5(tr.q, 0.0, 0.056);
-        else if (tr.k === 5) { want = this.ss5(tr.q, 0.86, 0.895) * (1 - this.ss5(tr.q, 0.955, 1)); landing = true; }
-      } else if (this.act === 1 && !this.nav && !this.jumping && !this.panelOpen) want = 1;
-      else if (this.cur && this.cur.astro && !this.panelOpen) want = 1;     // hovering the astronaut, in any act
-    }
-    const O = this._po || (this._po = { w: 0, cv: null, dirty: null });
-    O.w = direct ? want : O.w + (want - O.w) * Math.min(1, (dt || 0.016) * (want > O.w ? 2.2 : 9));
-    if (O.w < 0.004) {
-      if (O.cv && O.on) { O.cv.style.display = 'none'; O.on = false; }
-      O.w = 0;
-      return;
-    }
-    const T = window.THREE, R = this.rig, dpr = Math.min(2, window.devicePixelRatio || 1);
-    const vw = this._vw || window.innerWidth, vh = this._vh || window.innerHeight;
-    if (!O.cv) {
-      const cv = O.cv = document.createElement('canvas');
-      cv.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; display:none;';
-      document.body.appendChild(cv);
-      O.ctx = cv.getContext('2d');
-      O.v = new T.Vector3(); O.pts = {}; O.w3 = {};
-      O.joints = ['head', 'neck', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].filter(k => R[k]);
-      O.joints.forEach(k => { O.pts[k] = [0, 0]; O.w3[k] = new T.Vector3(); });
-      O.bones = [['head', 'neck'], ['neck', 'upperArmL'], ['neck', 'upperArmR'], ['upperArmL', 'foreArmL'], ['foreArmL', 'handL'],
-        ['upperArmR', 'foreArmR'], ['foreArmR', 'handR'], ['upperArmL', 'thighL'], ['upperArmR', 'thighR'], ['thighL', 'thighR'],
-        ['thighL', 'shinL'], ['shinL', 'footL'], ['thighR', 'shinR'], ['shinR', 'footR']].filter(b => O.pts[b[0]] && O.pts[b[1]]);
-      O.angles = [['ELBOW R', 'upperArmR', 'foreArmR', 'handR', 1], ['KNEE L', 'thighL', 'shinL', 'footL', -1], ['KNEE R', 'thighR', 'shinR', 'footR', 1]]
-        .filter(a => O.pts[a[1]] && O.pts[a[2]] && O.pts[a[3]]);
-    }
-    const cv = O.cv, c = O.ctx;
-    if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); O.dirty = null; }
-    if (!O.on) { cv.style.display = 'block'; O.on = true; }
-    if (O.dirty) c.clearRect(O.dirty[0], O.dirty[1], O.dirty[2], O.dirty[3]); else c.clearRect(0, 0, cv.width, cv.height);
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, ok = true;
-    for (let i = 0; i < O.joints.length; i++) {
-      const k = O.joints[i], e = R[k].matrixWorld.elements, w = O.w3[k].set(e[12], e[13], e[14]);
-      if (k === 'head') {                          // the bone sits at the base of the skull: lift to the helmet's centre
-        const l = (0.11 * this.astro.scale.x) / (Math.hypot(e[4], e[5], e[6]) || 1);
-        w.x += e[4] * l; w.y += e[5] * l; w.z += e[6] * l;
-      }
-      O.v.copy(w).project(this.camera);
-      if (O.v.z > 1) { ok = false; break; }
-      const p = O.pts[k]; p[0] = (O.v.x * 0.5 + 0.5) * vw * dpr; p[1] = (-O.v.y * 0.5 + 0.5) * vh * dpr;
-      if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
-    }
-    if (!ok) { O.dirty = null; return; }
-    const a = O.w, small = (y1 - y0) < 90 * dpr;
-    c.lineWidth = dpr; c.lineCap = 'round';
-    c.strokeStyle = 'rgba(255,179,71,' + (0.78 * a).toFixed(3) + ')';
-    c.beginPath();
-    for (let i = 0; i < O.bones.length; i++) { const A = O.pts[O.bones[i][0]], B = O.pts[O.bones[i][1]]; c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); }
-    c.stroke();
-    // keypoints: a cyan ring with a dark centre, so they read over the white suit
-    const r = (small ? 1.6 : 3) * dpr;
-    c.fillStyle = 'rgba(4,5,10,' + (0.85 * a).toFixed(3) + ')'; c.strokeStyle = 'rgba(125,220,232,' + a.toFixed(3) + ')';
-    for (let i = 0; i < O.joints.length; i++) { const p = O.pts[O.joints[i]]; c.beginPath(); c.arc(p[0], p[1], r, 0, 6.2832); c.fill(); c.stroke(); }
-    // joint angles, measured in 3D between the two bones that meet at the joint
-    c.font = (small ? 9 : 10) * dpr + "px 'Space Grotesk', ui-monospace, monospace"; c.textBaseline = 'middle';
-    let pad = 14 * dpr, lastL = -1e9, lastR = -1e9;
-    for (let i = 0; i < O.angles.length; i++) {
-      const G = O.angles[i];
-      if (landing && G[0] !== 'KNEE R') continue;
-      const A3 = O.w3[G[1]], J3 = O.w3[G[2]], B3 = O.w3[G[3]], J = O.pts[G[2]], A = O.pts[G[1]], B = O.pts[G[3]];
-      const ux = A3.x - J3.x, uy = A3.y - J3.y, uz = A3.z - J3.z, wx = B3.x - J3.x, wy = B3.y - J3.y, wz = B3.z - J3.z;
-      const deg = Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1)))) * 57.2958;
-      if (!small) {
-        const a0 = Math.atan2(A[1] - J[1], A[0] - J[0]), a1 = Math.atan2(B[1] - J[1], B[0] - J[0]);
-        let d = a1 - a0; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832;
-        c.strokeStyle = 'rgba(125,220,232,' + (0.8 * a).toFixed(3) + ')';
-        c.beginPath(); c.arc(J[0], J[1], 11 * dpr, a0, a0 + d, d < 0); c.stroke();
-      }
-      // labels stand outside the figure, on whichever side the joint is nearer, with a leader
-      const side = J[0] < (x0 + x1) / 2 ? -1 : 1, lx = (side < 0 ? x0 : x1) + side * (small ? 10 : 20) * dpr;
-      let ly = J[1] - (small ? 6 : 0) * dpr;
-      const last = side < 0 ? lastL : lastR;
-      if (Math.abs(ly - last) < 15 * dpr) ly = last + 15 * dpr;
-      if (side < 0) lastL = ly; else lastR = ly;
-      c.strokeStyle = 'rgba(255,179,71,' + (0.5 * a).toFixed(3) + ')';
-      c.beginPath(); c.moveTo(J[0] + side * r * 1.6, J[1]); c.lineTo(lx - side * 10 * dpr, ly); c.lineTo(lx + side * 8 * dpr, ly); c.stroke();
-      const txt = (landing ? 'KNEE' : G[0]) + ' ' + deg.toFixed(0) + '\u00b0';
-      c.textAlign = side > 0 ? 'left' : 'right';
-      c.fillStyle = 'rgba(125,220,232,' + a.toFixed(3) + ')';
-      c.fillText(txt, lx + side * 12 * dpr, ly);
-      pad = Math.max(pad, (c.measureText(txt).width + 60 * dpr));
-      if (ly > y1) y1 = ly;
-    }
-    O.dirty = [Math.floor(x0 - pad), Math.floor(y0 - 24 * dpr), Math.ceil(x1 - x0 + pad * 2), Math.ceil(y1 - y0 + 48 * dpr)];
-  }
-
   // (6) what the head turns toward, or null for "the way it is going"
   lookTarget(now) {
     const tr = this.tr;
@@ -4141,7 +4135,7 @@ class Component {
   LIFE_DIRECT = { present: 3.4, thumb: 2.4, nod: 0.75, bounce: 0.9, salute: 2.2, sig: 2.5 };
   // Phase 50: one signature pose per act (`sig`), 2.2 to 2.5 s, with its face
   SIG_FACE = ['happy', 'wink', 'star', 'proud', 'sparkle', 'determined', 'heart'];
-  SIG_DUR = [2.2, 2.5, 2.4, 2.5, 2.4, 2.2, 2.5];
+  SIG_DUR = [2.3, 2.5, 2.4, 2.5, 2.4, 2.2, 2.5];
   LOOK_ONLY = { 0: 1, 4: 1, 5: 1 };                 // Origin and Skills: it only ever peers at things there
   lifeBase() { return !this.tr && !this.nav && !this.jumping && !this.introActive && !this.reducedMotion && !this._crossing && !this._boneToolFreeze && !!this.rig && !this._astroBusy && !(this.mirrorPose && this.mirrorPose.w > 0.01); }
   lifeBeat(name, delay) {
@@ -4237,7 +4231,7 @@ class Component {
       tryP(el, 'upper arm', A.armR * 1.1);                 // the elbow is the upper arm's end
       for (const t of [0.3, 0.5, 0.75]) tryP(el.clone().lerp(wr, t), 'forearm', A.armR);
       tryP(wr, 'hand', A.armR * 0.8); tryP(wr.clone().addScaledVector(f, 9 * A.cm * sc), 'hand', A.armR * 0.8);
-      return { out: +(Math.atan2(a.dot(rt) * sg, -a.dot(up)) * D).toFixed(1), fwd: +(Math.atan2(a.dot(fw), -a.dot(up)) * D).toFixed(1), elbow: +(a.angleTo(f) * D).toFixed(1), clear: +c.toFixed(1), at: at, parts: parts };
+      return { out: +(Math.atan2(a.dot(rt) * sg, -a.dot(up)) * D).toFixed(1), fwd: +(Math.atan2(a.dot(fw), -a.dot(up)) * D).toFixed(1), elbow: +(a.angleTo(f) * D).toFixed(1), flare: +(Math.asin(Math.max(-1, Math.min(1, f.dot(rt) * sg))) * D).toFixed(1), handOut: +((wr.clone().sub(spP).dot(rt) * sg - el.clone().sub(spP).dot(rt) * sg) / sc).toFixed(3), clear: +c.toFixed(1), at: at, parts: parts };
     };
     return { L: one('L', -1), R: one('R', 1) };
   }
@@ -4255,8 +4249,9 @@ class Component {
   }
   // the wave: right hand up beside the helmet, side to side three and a half times in 2 s
   waveAt(t, out) {
-    const K = this.lifeFrame(), sm = this.smooth.bind(this), w = sm(t, 0, 0.35) * (1 - sm(t, 1.75, 2.1));
-    out.copy(K.sR).addScaledVector(K.up, 0.66 * K.L).addScaledVector(K.rt, (0.30 + 0.21 * Math.sin(2 * Math.PI * 1.75 * (t - 0.2)) * sm(t, 0.2, 0.45)) * K.L).addScaledVector(K.fr, 0.30 * K.L);
+    // Phase 58: about 2 s, three and a half clear waves side to side (2 a second, wider than before)
+    const K = this.lifeFrame(), sm = this.smooth.bind(this), w = sm(t, 0, 0.35) * (1 - sm(t, 1.85, 2.2));
+    out.copy(K.sR).addScaledVector(K.up, 0.68 * K.L).addScaledVector(K.rt, (0.28 + 0.27 * Math.sin(2 * Math.PI * 2.0 * (t - 0.3)) * sm(t, 0.3, 0.5) * (1 - sm(t, 1.8, 2.05))) * K.L).addScaledVector(K.fr, 0.30 * K.L);
     return w;
   }
   lifeOk() {
@@ -4299,7 +4294,8 @@ class Component {
   }
   lifeStart(name) {
     const L = this.life || this.lifeInit(), T = window.THREE, A = this.astro.position, sc = this.astro.scale.x || 1, C = this.camera, now = performance.now();
-    const c = L.cur = { name: name, t0: now, cancel: 0 }; L.last = name;
+    if (name === 'look' && this.STANDING[this.act] && this.mocap && this.mocap.look) name = 'mlook';        // Phase 58: standing, it is the Look Around clip
+    const c = L.cur = { name: name, t0: now, cancel: 0 }; L.last = name === 'mlook' ? 'look' : name;
     const R = new T.Vector3(1, 0, 0).applyQuaternion(C.quaternion); R.y = 0; R.normalize();
     if (name === 'reach') {
       const sg = Math.random() < 0.5 ? -1 : 1, Fc = C.position.clone().sub(A).normalize(), A0 = A.clone(); A0.y += 0.75 * sc;
@@ -4347,7 +4343,7 @@ class Component {
   }
   lifeUpdate(dt, now, time) {
     const L = this.life || this.lifeInit(), A = this.astro, sc = A.scale.x || 1, s = this.ss5.bind(this), sm = this.smooth.bind(this), fs = this._astroFrontSign || 1;
-    L.pos.set(0, 0, 0); L.rx = L.ry = L.rz = 0; L.look = false; L.armW = 0; L.curl = 0; L.poseW = 0; L.swing = 0; L.thumb = 0; L.nod = 0; L.knee = 0; L.face = ''; L.armPole = null;
+    L.pos.set(0, 0, 0); L.rx = L.ry = L.rz = 0; L.look = false; L.armW = 0; L.curl = 0; L.poseW = 0; L.swing = 0; L.thumb = 0; L.nod = 0; L.knee = 0; L.face = ''; L.armPole = null; L.mlook = 0;
     const look0 = !!this.LOOK_ONLY[this.act], ok = this.lifeOk() || (look0 && this.lifeBase() && !this.panelOpen), base = this.lifeBase();
     { // Phase 45, it notices you: the cursor resting within about 200 px of it for a second
       const C = this.cur, rest = !this.tr && !this.nav && !this.jumping && !this.introActive && !!this.rig && !!C && C.on && C.look;
@@ -4519,6 +4515,11 @@ class Component {
         L.armW = sm(t, 1.6, 2.6) * (1 - sm(t, 3.3, 4.4)) * k; L.armSide = c.side;
         this.rig['upperArm' + c.side].getWorldPosition(L.armT).addScaledVector(c.dir, (this._armLen || 0.8) * sc * (0.5 + 0.48 * sm(t, 2.4, 3.2))); L.armT.y += 0.08 * sc;
         done = t > 7.2 || (c.cancel && k <= 0);
+      } else if (c.name === 'mlook') {
+        // Phase 58: the Look Around clip, once through, in and out over 0.5 s
+        const D = this.mocap.look.dur;
+        L.mlook = sm(t, 0, 0.5) * (1 - sm(t, D - 0.6, D - 0.05)) * k; L.mlookT = Math.min(t, D - 0.05);
+        done = t > D || (c.cancel && k <= 0);
       } else {
         // looks at two things in the scene, then back at the camera
         const w1 = sm(t, 0.4, 1.4) * (1 - sm(t, 2.6, 3.4)), w2 = sm(t, 3.0, 4.0) * (1 - sm(t, 5.2, 6.2));
@@ -4536,7 +4537,15 @@ class Component {
   // limbs: the settle's swing, and the two authored poses
   lifePose(out, mix) {
     const L = this.life; if (!L) return;
-    if (L.poseW > 0.001) mix(this.LIFE_POSE[L.poseN], L.poseW);
+    if (L.poseW > 0.001) {
+      // Phase 58: in the Projects close shot the ta-da's near arm (its right) stays low, so no hand
+      // crosses the visor; the arm on the carousel's side opens fully
+      if (L.poseN === 'tada' && this.act === 4) {
+        const P = this.LIFE_POSE.tada, A = this._tadaA || (this._tadaA = {}), B = this._tadaB || (this._tadaB = {});
+        if (!this._tadaSet) { this._tadaSet = true; for (const k in P) (/R$/.test(k) && /Arm|hand/.test(k) ? B : A)[k] = P[k]; }
+        mix(A, L.poseW); mix(B, L.poseW * 0.3);
+      } else mix(this.LIFE_POSE[L.poseN], L.poseW);
+    }
     if (L.nod) { out.neck.x += 0.16 * L.nod; out.head.x += 0.24 * L.nod; }
     if (L.knee) { out.thighL.z += 0.16 * L.knee; out.thighR.z += 0.14 * L.knee; out.shinL.z -= 0.26 * L.knee; out.shinR.z -= 0.22 * L.knee; }
     if (L.swing > 0.002) {
@@ -6231,12 +6240,12 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       // cluster
       const cOn = this.win(p, 0.222, 0.312, 0.16, 0.22);
       this.clusterCore.scale.setScalar(8.2 * (0.92 + 0.1 * Math.sin(time * 1.9)) * (0.35 + 0.65 * cOn));
-      this.clusterCore.material.opacity = cOn * 0.5;
+      this.clusterCore.material.opacity = cOn * 0.3;
       this.clusterFlare.material.opacity = 0.1 * cOn * (0.7 + 0.3 * Math.sin(time * 1.2));
       this.clusterFlare.scale.setScalar(15 * (0.95 + 0.08 * Math.sin(time * 0.9)));
       if (this._vis && this._vis.cluster) {
         this.swarm.material.uniforms.uTime.value = time;
-        this.swarm.material.uniforms.uOpacity.value = cOn;
+        this.swarm.material.uniforms.uOpacity.value = cOn * this.SWARM_OP;
         this.cluster.rotation.y = time * 0.05;
       }
       // Phase 51, the glow cap for the cluster: a glow that the astronaut is in front of, inside
@@ -6257,10 +6266,10 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       };
       { const o = cap(this.cluster, 16); this._capCl = o;
         this.clusterCore.material.opacity *= 1 - 0.8 * o; this.clusterFlare.material.opacity *= 1 - 0.9 * o;
-        if (this._vis && this._vis.cluster) this.swarm.material.uniforms.uOpacity.value = cOn * (1 - 0.7 * o); }
+        if (this._vis && this._vis.cluster) this.swarm.material.uniforms.uOpacity.value = cOn * this.SWARM_OP * (1 - 0.7 * o); }
       this.eduStars.forEach((s, i) => {
         const ig = Math.max(0, Math.min(1, (uCl - [0.22, 0.38, 0.55, 0.72][i]) / 0.09)), o = cap(s, 8.4);
-        s.userData.glow.material.opacity = ig * cOn * (1 - 0.8 * o);
+        s.userData.glow.material.opacity = ig * cOn * this.STAR_GLOW * (1 - 0.8 * o);
         s.userData.glow.scale.setScalar(8.4 * (0.85 + 0.3 * Math.sin(time * 2.4 + i)) * (0.6 + 0.4 * ig) * (1 - 0.45 * o));
         s.children[0].material.color.setRGB(1, 0.949, 0.847).multiplyScalar(1 - 0.62 * o);          // the star's own disc: pale gold, not white, behind the figure
         s.visible = cOn > 0.004;
@@ -6469,6 +6478,17 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
           // Phase 33: the stack is slid sideways, if it has to be, until its widest line is at
           // least 12 px inside the frame (on a phone the Tools list ran off the right edge)
           if (I._hw === undefined) { I._hw = 0; I.names.forEach(m => { I._hw = Math.max(I._hw, m.geometry.parameters.width * (m.material.map.used || 1) * 0.5); }); I._hwc = I.cat.geometry.parameters.width * (I.cat.material.map.used || 1) * 0.5; }
+          // Phase 57: the list of the deck the astronaut stands on keeps clear of it: its nearest
+          // edge is at least 0.62 of the astronaut's height to the right of where the astronaut
+          // rests (an arm's reach and a margin), so no line runs across its body. Wide windows.
+          if (I === this.islands[0] && this.camera.aspect >= 1 && this.astro) {
+            if (!this.tr && this.act === 5 && !this.nav && !this.jumping) (this._sk5 || (this._sk5 = new T.Vector3())).copy(this.astro.position);
+            if (this._sk5) {
+              const dA = this._sk5.distanceTo(this.camera.position), reach = 0.62 * this.REST_MIN * (this._vh || window.innerHeight) / this.pxPerUnit(dA);
+              const need = tv().copy(this._sk5).sub(top).dot(cRgt) + reach + Math.max(I._hw * 0.75 * ls, I._hwc * 0.85 * (1 + (ls - 1) * 0.4));
+              if (lx < need) lx = need;
+            }
+          }
           const c0 = tv().copy(top).addScaledVector(cRgt, lx), d0 = c0.distanceTo(this.camera.position), ppu = this.pxPerUnit(d0);
           const half = Math.max(I._hw * 0.75 * ls, I._hwc * 0.85 * (1 + (ls - 1) * 0.4)) * ppu, vw2 = this._vw || window.innerWidth;
           c0.project(this.camera);
@@ -6648,7 +6668,6 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     this.updateCursorHint();
     if (this._warmQ && !this.nav && !this.jumping && !this.tr) this.warmStep();
     this.renderFrame();
-    this.poseOverlay(dt);
     this.syncTick(now, dt);
   }
 
@@ -7200,7 +7219,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     P.needsUpdate = true; A.needsUpdate = true; Z.needsUpdate = true;
   }
 
-  WAVE_MS = 1300;                              // the standing hold is 1.6 s; the wave needs 2.5 s in all
+  WAVE_MS = 1700; WAVE_AT = 1000;              // Phase 58: the wave starts 1.0 s after the loader has gone and takes 2.2 s; the launch waits for it
   runIntro() {
     const T = window.THREE;
     this.introActive = true; this.locked = true; this.ready = false;
@@ -7226,9 +7245,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       if (this._introLaunched) return;
       this._introLaunched = true;
       this._launchT0 = performance.now();   // starts the launch-phase clock introFrame reads from
-      // Phase 45: the wave, once per visit (a reload in the same tab goes straight to the launch)
-      let waved = false; try { waved = sessionStorage.getItem('cj-waved') === '1'; sessionStorage.setItem('cj-waved', '1'); } catch (e) {}
-      const WV = this._waveMs = (waved && !/[?&]wave=1/.test(location.search)) || this.reducedMotion ? 0 : this.WAVE_MS;
+      // Phase 58: the wave, on every load (not with reduced motion)
+      const WV = this._waveMs = this.reducedMotion ? 0 : this.WAVE_MS;
       at(2100 + WV, () => this.buildPuff(this.launchAnchor));
       at(2900 + WV, () => { if (this.introHudRef.current) this.introHudRef.current.style.opacity = '0'; });
       at(3700 + WV, () => this.endIntro());
@@ -7303,8 +7321,8 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     else if (e < 2500) this.applyLaunchSkeletonPose(this.LAUNCH_CROUCH, this.LAUNCH_EXTEND, this.smooth(e, 2100, 2500));
     else if (e < 3700) this.applyLaunchSkeletonPose(this.LAUNCH_EXTEND, this.POSES[0], this.smooth(e, 2500, 3700));
     else this.applyLaunchSkeletonPose(this.POSES[0], this.POSES[0], 1);
-    if (WV && e0 > 250 && e0 < 250 + 2200 && this.rig && this.rig.handR) {
-      const K = this._wv || (this._wv = { t: new T.Vector3(), p: new T.Vector3() }), tw = (e0 - 250) / 1000, w = this.waveAt(tw, K.t), F = this._lf;
+    if (WV && e0 > this.WAVE_AT && e0 < this.WAVE_AT + 2300 && this.rig && this.rig.handR) {
+      const K = this._wv || (this._wv = { t: new T.Vector3(), p: new T.Vector3() }), tw = (e0 - this.WAVE_AT) / 1000, w = this.waveAt(tw, K.t), F = this._lf;
       const we = this._we || (this._we = new T.Euler()), wq = this._wq || (this._wq = new T.Quaternion());
       we.set(0, 0, 0.14 * w); this.rig.head.quaternion.multiply(wq.setFromEuler(we));           // a slight tilt of the head
       K.t.lerp(this.rig.handR.getWorldPosition(K.p), 1 - w);
@@ -8436,6 +8454,13 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       '</div>' +
       '<div data-k="hint" style="' + mono + ' font-size:8.5px; letter-spacing:0.3em; color:rgba(242,241,238,0.38); margin-top:2px;">DRAG OR USE THE ARROW KEYS TO TURN</div>';
     this.layerRef.current.appendChild(E);
+    // Phase 58: a small name tag under each planet (dimmer on the back ones), and the first-visit hint
+    this.carTags = this.PROJECTS.slice(0, 4).map(d => { const t = document.createElement('div'); t.setAttribute('data-cartag', '1');
+      t.style.cssText = 'position:absolute; left:0; top:0; z-index:3; opacity:0; pointer-events:none; white-space:nowrap; ' + mono + ' font-size:8.5px; letter-spacing:0.26em; text-transform:uppercase; color:#f2f1ee; text-shadow:0 0 6px rgba(4,5,10,0.9), 0 0 2px rgba(4,5,10,0.9); will-change:transform,opacity;';
+      t.textContent = d.name; this.layerRef.current.appendChild(t); return t; });
+    { const h = this.carHintEl = document.createElement('div'); h.setAttribute('data-carhint', '1');
+      h.style.cssText = 'position:absolute; left:0; top:0; z-index:3; opacity:0; pointer-events:none; white-space:nowrap; transition:opacity .6s ease; display:flex; gap:14px; ' + mono + ' font-size:9px; letter-spacing:0.3em; color:#ffb347; text-shadow:0 0 6px rgba(4,5,10,0.9);';
+      h.innerHTML = '<span>DRAG TO SPIN</span><span data-n="1" style="color:rgba(242,241,238,0.7);">1 / 4</span>'; this.layerRef.current.appendChild(h); }
     const K = this.carK = {}; E.querySelectorAll('[data-k]').forEach(n => { K[n.getAttribute('data-k')] = n; });
     K.dots.innerHTML = [0, 1, 2, 3].map(i => '<span data-dot="' + i + '" style="width:6px; height:6px; border-radius:50%; border:1px solid rgba(255,179,71,0.7); pointer-events:auto; cursor:pointer;"></span>').join('');
     const stop = fn => e => { e.stopPropagation(); fn(e); };
@@ -8468,13 +8493,24 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
       const dx = X(e) - P.x, dy = Y(e) - P.y;
       if (!C.drag) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) { if (P.touch && Math.abs(dy) > 14) C.press = null; return; } C.drag = P; C.turning = false; C.dragged = true; }
       C.pos = P.pos - dx / Math.max(160, 0.25 * (this._vw || window.innerWidth));
-      C.used = performance.now();
+      C.used = performance.now(); C.userSpin = true;
+      C.tr.push([C.used, C.pos]); while (C.tr.length > 2 && C.used - C.tr[0][0] > 120) C.tr.shift();
       const n = 4, sel = ((Math.round(C.pos) % n) + n) % n; if (sel !== C.sel) { C.sel = sel; this.carFill(); }
     };
     this.onCarUp = () => {
       const C = this.carInit(); C.press = null;
       if (!C.drag) return;
-      C.drag = null; C.from = C.pos; C.to = Math.round(C.pos); C.t0 = performance.now(); C.dur = this.reducedMotion ? 1 : Math.max(220, 800 * Math.min(1, 2 * Math.abs(C.to - C.pos) + 0.2)); C.turning = true; C.used = C.t0;
+      // Phase 58, flick to spin: it keeps the speed it was let go at (places a second, from the last
+      // 120 ms of the drag), coasts 0.45 s worth of it, slows (cubic ease-out, starting at that
+      // speed) and stops on the nearest project. A slow release just settles on the nearest.
+      const t1 = performance.now(), h = C.tr; let v = 0;
+      if (h.length > 1 && t1 - h[h.length - 1][0] < 90) { const a = h[0], b = h[h.length - 1]; if (b[0] - a[0] > 12) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000); }
+      C.tr = []; v = Math.max(-18, Math.min(18, v));
+      C.drag = null; C.from = C.pos; C.to = Math.round(C.pos + (Math.abs(v) > 0.6 ? 0.45 * v : 0)); C.t0 = t1; C.turning = true; C.used = t1;
+      const d = Math.abs(C.to - C.pos);
+      if (Math.abs(v) > 0.6 && d > 0.5) { C.ease = 'out'; C.dur = this.reducedMotion ? 1 : Math.max(450, Math.min(3200, 3000 * d / Math.abs(v))); }
+      else { C.ease = ''; C.dur = this.reducedMotion ? 1 : Math.max(220, 800 * Math.min(1, 2 * d + 0.2)); }
+      { const n = 4, sel = ((C.to % n) + n) % n; if (sel !== C.sel) { C.sel = sel; this.carFill(); } }
     };
     window.addEventListener('mousedown', this.onCarDown); window.addEventListener('mousemove', this.onCarMove); window.addEventListener('mouseup', this.onCarUp);
     window.addEventListener('touchstart', this.onCarDown, { passive: true }); window.addEventListener('touchmove', this.onCarMove, { passive: true }); window.addEventListener('touchend', this.onCarUp, { passive: true });
@@ -8498,6 +8534,25 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
     if (key !== E._lay) { E._lay = key;
       if (key === 'n') { E.style.left = G.card[0] + 'vw'; E.style.right = G.card[0] + 'vw'; E.style.width = 'auto'; E.style.top = G.card[1] + 'vh'; E.style.transform = 'none'; }
       else { E.style.left = G.card[0] + 'vw'; E.style.right = 'auto'; E.style.width = 'min(32vw, 440px)'; E.style.top = G.card[1] + '%'; E.style.transform = 'translateY(-50%)'; } }
+    // name tags: under each planet, facing the camera (they are on the page), dimmer the further back
+    const C = this.carInit(), vw = this._vw || window.innerWidth, vh = this._vh || window.innerHeight, V = this._carTV || (this._carTV = new (window.THREE.Vector3)());
+    if (this.carTags && this.signals) for (let i = 0; i < this.carTags.length; i++) {
+      const t = this.carTags[i], s = this.signals[i]; let o = 0;
+      if (on && s && s.visible) {
+        V.copy(s.position); const d = V.distanceTo(this.camera.position), r = (s.userData.k || 1) * s.userData.cfg.r * this.pxPerUnit(d); V.project(this.camera);
+        const x = (V.x * 0.5 + 0.5) * vw, y = (0.5 - V.y * 0.5) * vh + r + 9, near = 0.5 + 0.5 * Math.cos(this.carAngle(i - C.pos));
+        if (key !== t._lay) { t._lay = key; t.style.whiteSpace = key === 'n' ? 'normal' : 'nowrap'; t.style.width = key === 'n' ? '104px' : 'auto'; t.style.textAlign = 'center'; t.style.lineHeight = '1.5'; t.style.fontSize = key === 'n' ? '7.5px' : '8.5px'; }
+        if (V.z < 1) { o = 0.38 + 0.62 * Math.max(s.userData.cw || 0, near * 0.6); t.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translateX(-50%)'; }
+      }
+      const os = o.toFixed(2); if (t._o !== os) { t._o = os; t.style.opacity = os; }
+    }
+    if (this.carHintEl) {
+      const h = this.carHintEl, show = on && C.hint === 1 && !C.turning ? 1 : 0;
+      if (show) { this.carAt(this.carAngle(0), V); const d = V.distanceTo(this.camera.position); V.project(this.camera);        // under the front planet and its tag
+        h.style.transform = 'translate3d(' + ((V.x * 0.5 + 0.5) * vw).toFixed(1) + 'px,' + Math.min(vh - 96, (0.5 - V.y * 0.5) * vh + G.R0 * 1.25 * this.pxPerUnit(d) + 30).toFixed(1) + 'px,0) translateX(-50%)'; }
+      if (h._on !== show) { h._on = show; h.style.opacity = show ? '1' : '0'; }
+      if (h._n !== C.sel) { h._n = C.sel; h.querySelector('[data-n]').textContent = (C.sel + 1) + ' / 4'; }
+    }
   }
 
   chip(t) {
@@ -9115,6 +9170,7 @@ LOGS = [
     if (P === undefined) { this.postInit(); return this.renderFrame(); }
     if (!P) { r.render(S, C); return; }
     if (this._sigDirty) this.sigSweep();
+    if (this._bodyOp !== undefined && this._bodyOp < 1 && !(this.tr && this.tr.k === 5)) this.bodyFade(1);
     r.info.reset();
     r.getDrawingBufferSize(P.size);
     const w = P.size.x, h = P.size.y, Q = this.quality || {}, div = (Q.fx || 0) >= 2 ? 4 : 2;
@@ -9785,9 +9841,10 @@ LOGS = [
     // transition 5: the helmet
     // (in from the entry wipe; out from the moment the 4th pull completes, under the exit wipe)
     const qx = tr.qx || 0.65;
-    const fp = tr.k === 5 && !end ? s(q, 0.207, 0.24) * (1 - s(q, qx, qx + 0.022)) : 0;
+    const opE = tr.opE === undefined ? 1 : tr.opE;                     // Phase 57: the helmet comes up as the body fades (trCam)
+    const fp = tr.k === 5 && !end && q > 0.1 ? (1 - opE) * (1 - s(q, qx, qx + 0.022)) : 0;
     this._fpW = fp;
-    const wipe = tr.k === 5 && !end ? Math.max(1 - Math.abs(q - 0.212) / 0.025, q < qx ? 0 : (q < qx + 0.022 ? (q - qx) / 0.022 : 1 - (q - qx - 0.022) / 0.03), 0) : 0;
+    const wipe = tr.k === 5 && !end ? Math.max(q > 0.1 && q < 0.23 ? 0.6 * Math.sqrt(4 * opE * (1 - opE)) : 0, q < qx ? 0 : (q < qx + 0.022 ? (q - qx) / 0.022 : 1 - (q - qx - 0.022) / 0.03), 0) : 0;
     set(E.wipe, 'wipe', wipe <= 0 ? 0 : wipe * wipe * (3 - 2 * wipe));
     if (set(E.helm, 'helm', fp) > 0) {
       const bt = Math.round(this.bpm()) + ' BPM';
@@ -9879,7 +9936,7 @@ LOGS = [
   // far left of centre the helmet sits (as a share of that distance), how much the distance grows
   // as the arm straightens and again as the lens coasts; when the arm has hold, when it lets go
   // (three-quarters of the turn), and when the turn ends
-  T2_R0 = 2.2; T2_OFF = 0.30; T2_GROW = 0.24; T2_COAST = 0.60; T2_HELM = 0.323; T2_EDGE = 1.07; T2_DOWN = 0.60; T2_POLE = [-0.5, -1, 0.1]; T2_RAISE = 0.09; T2_TWIST = 0.35;
+  T2_R0 = 2.2; T2_OFF = 0.30; T2_GROW = 0.24; T2_COAST = 0.60; T2_HELM = 0.266; T2_EDGE = 1.07; T2_DOWN = 0.60; T2_POLE = [-0.5, -1, 0.1]; T2_RAISE = 0.09; T2_TWIST = 0.35;
   // Phase 48 (8.5 s): it drifts in until ARR (1.95 s), the arm has the lens at GRIP (the jolt),
   // a beat of holding (0.34 s), at HOLD the push and the swing begin, the arm lets go at REL, the
   // turn is finished at END with the astronaut still in view, and then both leave (3 s)
@@ -10367,6 +10424,7 @@ LOGS = [
     } else if (tr.k === 6) {
       // Phase 31: three bursts on the way out to the ringed world
       const f = this.flySet(tr, q, 0.30, 0.40, 0.32, 0.80, 3, 0.78, 0.86);
+      f.brake = s(q, 0.78, 0.86) * (1 - s(q, 0.86, 0.9));                       // Phase 57: the arms are in again before the last second
       const e = s(q, 0.26, 0.9) - 0.008 * Math.sin(2 * Math.PI * f.ph) * s(q, 0.36, 0.44) * (1 - s(q, 0.68, 0.76));
       a.position.copy(A.astro).lerp(B.astro, e);
       scale = A0 + (B0 - A0) * e;
@@ -10377,6 +10435,17 @@ LOGS = [
     scale *= bm;
     this._as = scale;
     a.scale.setScalar(scale);
+  }
+  // Phase 57: the Cluster at rest reads as distinct points with soft halos, never one white blob
+  SWARM_OP = 0.7; STAR_GLOW = 0.5;
+  // Phase 57: the astronaut's skinned body at an opacity (1 = as built). While it is less than
+  // whole it is out of the outline and depth pass too; at nothing it is not drawn at all.
+  bodyFade(op) {
+    op = op > 0.997 ? 1 : (op < 0.003 ? 0 : op);
+    if (this._bodyOp === op || !this.astro) return;
+    if (!this._bodyM) { this._bodyM = []; this.astro.traverse(o => { if (o.isSkinnedMesh) this._bodyM.push({ o: o, l2: !!(o.layers.mask & 4) }); }); if (!this._bodyM.length) { this._bodyM = null; return; } }
+    this._bodyOp = op;
+    for (const b of this._bodyM) { const m = b.o.material; m.transparent = op < 1; m.opacity = op; b.o.visible = op > 0; if (b.l2) { if (op < 1) b.o.layers.disable(2); else b.o.layers.enable(2); } }
   }
   // [boost of the act it leaves: off between these two q] [boost of the act it reaches: on between these two]
   BOOST_W = { 2: [0, 0.1, 0.66, 1], 3: [0.0, 0.13, 0.62, 0.92], 4: [0.04, 0.3, 0.68, 0.97], 5: [0.26, 0.6, 0.26, 0.6], 6: [0.2, 0.6, 0.9, 1] };
@@ -10490,13 +10559,11 @@ LOGS = [
     } else if (tr.k === 5) {
       // the eye point comes off the real head bone, so the arms line up with the view
       const head = this.rig && this.rig.head;
-      const qx = tr.qx, qc = tr.qc, hidden = q > 0.212 && q < qc + 0.004;
+      const qx = tr.qx, qc = tr.qc;
       if (head) {
         head.scale.setScalar(1);
         a.updateMatrixWorld(true);
         head.getWorldPosition(tr.eye); tr.eye.y += 0.11 * sc;
-        const hs = hidden ? 0.001 : 1;
-        if (head.scale.x !== hs) head.scale.setScalar(hs);
       } else this.eyeAt(a.position, a.quaternion, sc, tr.eye);
       const push = s(q, 0.05, 0.22);
       // First person through the first four pulls: the view rides the head bone, with z taken
@@ -10510,6 +10577,20 @@ LOGS = [
       // (it leaves from where the eye was at the exit: the figure's travel since then is taken out)
       else C.position.copy(S.v1).sub(a.position).add(tr.rootX).lerp(B.cam, s(q, qc, 0.93));
       C.quaternion.copy(A.quat).slerp(tr.qLevel, s(q, 0.08, 0.22)).slerp(B.quat, s(q, qc, 0.93));
+      // Phase 57: the lens is never inside the suit while the suit is drawn. On the way in the
+      // body fades out as the camera closes on it (gone at half an astronaut-unit from the eye,
+      // before the near plane reaches the pack) and the visor frame comes up as it goes; the arms
+      // come back once the eye is in place. On the way out it is gone under the wipe and comes
+      // back once the camera is clear of the helmet. All from q (the camera's place is).
+      {
+        const dn = C.position.distanceTo(tr.eye) / sc;
+        const opE = this.smooth(dn, 0.5, 1.0);
+        const op = q < 0.221 ? opE : (q <= qc ? s(q, 0.222, 0.247) * (1 - s(q, qx, qc - 0.002)) : this.smooth(dn, 0.5, 0.68));
+        tr.opE = q < 0.221 ? opE : 0;
+        const hidden = q < 0.221 ? (q > 0.1 && opE <= 0.001) : q <= qc;
+        if (head) { const hs = hidden ? 0.001 : 1; if (head.scale.x !== hs) head.scale.setScalar(hs); }
+        this.bodyFade(op);
+      }
       // Phase 38, the tether: thrown from the hands to the mast, then taut from the mast through
       // the gripping fists. Each palm holds the cable onto itself by how closed that hand is, so
       // it runs through the fists and an open, reaching hand is clear of it. Behind the rear
@@ -10603,6 +10684,8 @@ LOGS = [
       const ax = a ? a.x : 0, ay = a ? a.y : 0, az = a ? a.z : 0;
       o.x = ax + ((b ? b.x : 0) - ax) * wB; o.y = ay + ((b ? b.y : 0) - ay) * wB; o.z = az + ((b ? b.z : 0) - az) * wB;
     });
+    // Phase 58: it leaves from the idle clip over the first 0.5 s and is back in it over the last 0.6 s
+    { const dur = this.TRS[tr.k].dur; this.mocapTick(); this.mocapPose(tr.a, out, 1 - s(q, 0, 0.5 / dur)); this.mocapPose(tr.b, out, s(q, 1 - 0.6 / dur, 1)); }
     const mix = (P, w) => { if (w <= 0.0005) return; for (const k in P) { const o = out[k], t = P[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
     const B = this.BEATS;
     if (tr.k === 2) {
@@ -10614,7 +10697,7 @@ LOGS = [
       out.spine.y += this.T2_TWIST * sd; if (out.head) out.head.y -= this.T2_TWIST * 0.8 * sd;      // Phase 48: the right shoulder leads toward the lens, the helmet stays on it
       const sw = s(q, this.T2_HOLD, RL - 0.05) * (1 - s(q, RL + 0.03, RL + 0.15));   // the lean is let out only once the lens is well on its way
       if (sw > 0.0005) { out.spine.z -= 0.20 * dirn * sw; out.hips.y -= 0.18 * dirn * sw; mix(B.SIDELEGS, sw); }
-      mix(B.OPEN, s(q, this.T2_END + 0.02, this.T2_END + 0.12) * (1 - s(q, 0.858, 1)));
+      mix(B.OPEN, s(q, this.T2_END + 0.02, this.T2_END + 0.12) * (1 - s(q, 0.79, 0.875)) * 0.7);       // Phase 57: over and the arms down before the last second
     } else if (tr.k === 3) {
       mix(B.LIGHT, s(q, 0.02, 0.1) * (1 - s(q, 0.13, 0.21)));
       this.flyPose(tr, out, mix);

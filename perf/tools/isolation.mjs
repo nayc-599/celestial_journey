@@ -21,7 +21,7 @@ const check = () => page.evaluate(() => {
   if (c.glintNotes) c.glintNotes.forEach((n, i) => dom('glint note ' + i, n, [6]));
   if (c.glintRet) c.glintRet.forEach((n, i) => dom('glint reticle ' + i, n, [6]));
   dom('orbit hint', c.orbitHintRef && c.orbitHintRef.current, [6]); dom('orbit reset', c.resetRef && c.resetRef.current, [6]);
-  dom('sync card', c._sync && c._sync.el, [1]); dom('pose overlay', c._po && c._po.cv, [1]); dom('pulse tag', c._pulseTag, [4]);
+  dom('sync card', c._sync && c._sync.el, [1]); dom('pulse tag', c._pulseTag, [4]);
   dom('home coordinates', document.getElementById('coordRef'), [0]);
   if (c.reticles) c.reticles.forEach((r, i) => dom('project reticle ' + i, r, [4]));
   if (c.trEls) ['pulse', 'helm', 'charge', 'wipe', 'wash', 'fade'].forEach(k => { if (c.trEls[k] && shown(c.trEls[k])) bad.push('transition hud ' + k); });

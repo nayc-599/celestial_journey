@@ -7,7 +7,7 @@ const out = process.argv[2] || path.join(ROOT, 'perf/shots/cursor'); fs.mkdirSyn
 const { page, close } = await open({ width: 1600, height: 900, dpr: 1, query: 'debug=1' });
 const errs = []; page.on('pageerror', e => errs.push(e.message));
 const st = () => page.evaluate(() => { const a = window.__cj, C = a.cur, L = a._rigS && a._rigS.look; const v = a.astro.position.clone().project(a.camera);
-  return { act: a.act, on: C.on, astro: C.astro, planet: C.planet, bandR: +C.bandR.toFixed(1), overlay: +((a._po && a._po.w) || 0).toFixed(2), part: +a.stars.uniforms.uPart.value.toFixed(1),
+  return { act: a.act, on: C.on, astro: C.astro, planet: C.planet, bandR: +C.bandR.toFixed(1), part: +a.stars.uniforms.uPart.value.toFixed(1),
     boost: C.boost.map(x => +x.toFixed(2)), ax: Math.round((v.x * .5 + .5) * innerWidth), ay: Math.round((-v.y * .5 + .5) * innerHeight), ring: getComputedStyle(C.ring).opacity, cursor: getComputedStyle(a.renderer.domElement).cursor }; });
 for (let a = 0; a < 7; a++) {
   if (a > 0) { await page.mouse.move(5, 5); await page.evaluate(() => window.__cj.advance(1)); await page.waitForTimeout(300); await page.waitForFunction(atRest, null, { timeout: 60000, polling: 100 }); }

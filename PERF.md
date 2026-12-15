@@ -2557,3 +2557,162 @@ are in `perf/data/phase56.json`.
   Firefox. The webcam path was not exercised (its code is unchanged).
 - The CV file `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing, so the CV button is still
   deferred.
+
+# Part 9
+
+## Phase 57: fixes from watching journey.mp4
+
+### 1. Transition 5: the camera no longer passes through the suit
+- Measured first with a new check (`nearcheck.mjs`): from q 0.163 to 0.212 the lens was inside
+  the backpack and torso while they were drawn (about half a second of grey), and again for
+  two frames at the exit from the helmet.
+- The dive still comes from behind (the first person looks where the astronaut looks, and the
+  camera may not turn). So the second route of the brief: the suit's body fades out as the
+  camera closes on it, between 1.0 and 0.5 astronaut-units from the eye (about 0.25 s at the
+  speed the camera has there), which is before the near plane reaches the pack. The visor
+  frame and HUD come up by the same amount as the body goes, with a soft wipe at the
+  half-way point instead of the old full one.
+- The arms come back (for the haul) once the eye is in place, q 0.222 to 0.247. On the way
+  out the body is gone under the exit wipe and returns once the camera is 0.5 to 0.68 units
+  clear of the helmet. Everything is read from q, so it plays the same backwards.
+- While it is less than whole the body is taken out of the outline pass too.
+
+### 2. Cluster glow at rest
+- Measured with a new check (`glowrest.mjs`: copy hidden, the astronaut's own box left out,
+  "blown" = luminance 230 of 255 or more, largest connected region). Before: the largest
+  blown region was 103 to 181 px long (5,000 to 11,800 px2) against a 19 px helmet.
+- The anchor star's disc is 0.46 across (was 1.52: it alone was 50 px), the four named stars
+  0.4 (were 0.6), the swarm's points under half their size and at 70%, the core halo at 0.3
+  (was 0.5) and the named stars' halos at half. After: the largest blown region is 15 px
+  long, 173 px2 (helmet 19 px, 287 px2), in all six samples over 5 s. The stars are separate
+  points with soft halos.
+
+### 3. Arms on arrival
+- New check, `arrivals.mjs`: the last second of every transition and the first second of
+  the rest after it, arms no more than 15 deg out.
+- Cluster (transition 2): the "open" beat after the lens is let go ran on to the end; the
+  arms were 19 to 22 deg out through the last second. It now ends by q 0.875 and is 70% as
+  wide. Contact (transition 6): the brake's arms were still 54 deg out a second before the
+  end; they are in by q 0.90.
+
+### 4. Transition 2 framing
+- Phase 48 sized the hold by the sphere fitted inside the visor; the helmet's shell is a
+  third bigger, so on screen it was 44.2% of frame height (measured from the head's own
+  vertices). The hold distance is now set for the shell: **35.2%** at its largest (q 0.22),
+  33% at the hold, 25% at the release. The arm still reaches the left edge.
+
+### 5. Skills: the list beside the astronaut
+- The ML AND DATA list stood 37 px from the astronaut's box, and its raised arm at the start
+  of transition 6 reached under it. The list of the deck it stands on now keeps its near
+  edge 0.62 of the astronaut's height to the right of where the astronaut rests. Measured
+  (`listcheck.mjs`, from the landing through 12 s of rest): nearest item 67 px at
+  1280 x 720 and 74 px at 1440 x 900 (the astronaut is 138 and 171 px tall).
+
+### Not as written
+- **Transition 5 uses the fade, not the route round to the visor.** Coming round the side
+  to the visor would need the camera to turn.
+- For about half a second in transition 5 (q 0.16 to 0.22) the visor frame is up and no body
+  is drawn; the arms appear as the haul begins.
+- The arrival check covers the last second forwards. Backwards, a transition ends with its
+  opening action played in reverse (the cast, the charge, the grab), so there the limit is
+  applied to the last 0.4 s only.
+- The anchor star of the Cluster is now a third of its old size; it is still the largest of
+  the points.
+- `listcheck.mjs` is a separate tool from `sizecheck.mjs` (which also tests every list item
+  against the astronaut's box at each rest).
+
+### Checks
+- `nearcheck.mjs`, transitions 2 to 6 forwards and backwards: 0 flagged frames in all ten
+  (before: 34 in each direction of transition 5).
+- `glowrest.mjs`: pass (above). `arrivals.mjs 2,6`: transition 2 forwards 13.6 deg,
+  backwards 11.0; transition 6 forwards 13.5, backwards 15.2 at q 0.039 (limit 15).
+- `sizetrace.mjs 5,6`: no step in size or place at either end.
+- `glowcheck.mjs 2,3`: within the cap in every frame (transition 2 no longer has its one
+  frame over).
+- Stills of transition 5 (q 0.10 to 0.26 and the exit), transition 2 and Skills viewed.
+
+## Phase 58: natural idle (motion capture), the wave, a readable carousel
+
+### 1. The idle is motion capture (the retarget route)
+- **Route taken: retarget, baked.** `perf/tools/mocapbake.mjs` opens the real page (so the
+  rig, its bind pose and its slots are the site's own), parses the three FBX files with
+  three's FBXLoader, and for every mapped bone carries its rotation away from the T-pose
+  over in world space onto the matching bone of the astronaut. Both skeletons rest in a
+  T-pose facing +Z; their bone directions at rest agree within 0.4 to 4.9 degrees, and that
+  difference is taken out per bone. Rotations only, so root motion and hip travel are not
+  carried over.
+- **Bone map** (mixamorig to the GLB):
+  Hips to Hip81, Spine to Spine_16, Neck to neck41, Head to head42, LeftShoulder to
+  L_Clevicle9, LeftArm to L_Arm10, LeftForeArm to L_Elbow11, LeftHand to L_Wrist12,
+  RightShoulder to R_Clevicle43, RightArm to R_Arm44, RightForeArm to R_Elbow45, RightHand
+  to R_Wrist46, LeftUpLeg to L_Thigh82, LeftLeg to L_Knee83, LeftFoot to L_Ankle84,
+  RightUpLeg to R_Thigh88, RightLeg to R_Knee89, RightFoot to R_Ankle90. (Spine1, Spine2,
+  toes and fingers have no slot on this rig; the fingers keep their own curl.)
+- **The file**: `assets/astronaut-idle.bin`, **34,607 bytes** (40,186 before gzip). Three
+  clips at 20 frames a second as offsets from the bind pose in the POSES convention, int16:
+  breathing idle 9.93 s, happy idle 2.00 s, look around 6.33 s. The FBX files are not
+  shipped (`reference/` is not in the build). Read with `DecompressionStream`; if that or
+  the file is missing the authored poses remain the base.
+- **Standing rests** take the whole body from the breathing idle; "looking around" there is
+  now the Look Around clip, once through, in and out over 0.5 s.
+- **Floating rests** take the arms, shoulders, spine, neck and head from it at 0.8 speed.
+  The legs hang loose: hips 26 and 22 degrees, knees 32 and 27, swaying by 3 degrees over 15
+  to 18 s. The procedural drift floats the body as before.
+- **Happy idle**: at About Me for 6.5 s after the "this is me" beat (in and out over about
+  half a second), and as the base at Contact.
+- Layers on top are unchanged (drift, signature poses, behaviours, the face, the look-at).
+  A transition leaves the clip over its first 0.5 s and is back in it over its last 0.6 s.
+- **Offset on this suit.** As baked the sleeves sat 6 cm into the suit's sides and the upper
+  arms 13 to 22 degrees out (the suit is far bulkier than the mocap body). The upper arms
+  are brought 10 degrees further down, swung 13 degrees forward and turned in. Result at
+  every rest: elbows back and slightly out, forearms forward and down, hands in front of the
+  thighs.
+- `lifecheck.mjs` and `armcheck.mjs` now flag any frame at rest with a forearm more than 30
+  degrees out to the side.
+- The body-pose landmarks (skeleton lines, joint dots, angle labels) are gone: the function
+  that drew them (`poseOverlay`) and its call are deleted. The webcam card's inset and the
+  gait tunnel's frames, silhouettes and knee tags are untouched.
+
+### 2. The wave
+- Starts 1.0 s after the loader has gone, on every load (the once-per-tab skip is removed),
+  lasts 2.1 s, four waves side to side (2 a second, 44% of a body unit wide; it was under 3
+  waves, narrower). The launch waits 1.7 s for it. A click on the astronaut at Origin plays
+  the same wave. Not under reduced motion (as before).
+
+### 3. The carousel
+- **Four even slots, 90 degrees apart**, front right still the selected one. All four
+  planets are on screen and none is behind the astronaut at rest.
+- **Name tags** under every planet (page text, so they face the camera), 38% to 100% by how
+  near the front the planet is.
+- **Arrival**: once right round in 3 s (not under reduced motion), settling on project 1.
+- **Flick**: on release it keeps the speed of the last 120 ms of the drag, coasts 0.45 s
+  worth, slows on a cubic ease-out that starts at that speed, and stops on a project. A slow
+  release settles on the nearest. Keys, arrows, dots and planet clicks step one place.
+- **Hint**: the first time Projects is reached, "DRAG TO SPIN" and "1 / 4" under the front
+  planet once the arrival turn ends; gone after the first spin or 6 s.
+- The ta-da's near arm (its right, the camera's side) now only half-rises in this shot: at
+  full height its hand crossed the visor.
+
+### Not as written
+- **Which rests stand.** The brief lists Origin and Skills as standing and Observer as
+  floating. In the scene it is the other way for the first two: at Origin the astronaut
+  floats beside the name, and at About Me (Observer) it stands on the moon. So About Me and
+  Skills take the whole-body clip; Origin, Cluster, Experience, Projects and Contact are
+  the floating ones.
+- **The carousel no longer circles the astronaut.** With four even slots, one is always in
+  the back-left quarter, which in this close shot is behind the astronaut's body (there is
+  no room to its left or above it). So the orbit stands beside the astronaut, to its left
+  hand: the two back slots are right of its shoulder and helmet, and the front-left slot is
+  in front of its forearm. A planet passes in front of the astronaut's side during a turn;
+  none passes behind it. On a phone the orbit still goes round it.
+- **The arms rest against the suit.** Phase 49's clearance (forearm and hand clear of the
+  torso) was what the flared forearms were buying. With relaxed arms the sleeves touch the
+  suit's side: the proxy used by the checks reads 2 to 4.4 cm of overlap. The checks' limit
+  is now 4.5 cm of overlap; nothing shows through in the stills.
+- In the happy idle (About Me after the beat, Contact) the hands are up to 6 cm further out
+  than the elbows; in the breathing idle they are inside them.
+- "While the contact panel is open": the Contact panel is the act's own copy and is always
+  up there, so the happy idle is simply the base at Contact.
+- Under reduced motion the idle is one still frame of the clip (the brief does not say).
+- The hint also waits for the arrival turn to end before it shows.
+- Phases 57 and 58 are in one commit: their edits to `index.html` overlap.

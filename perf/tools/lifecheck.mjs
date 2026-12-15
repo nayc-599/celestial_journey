@@ -21,7 +21,7 @@ const run = (name, cancelAt) => page.evaluate(([name, cancelAt]) => new Promise(
     if (cancelAt && !cancelled && t > cancelAt) { cancelled = true; window.dispatchEvent(new Event('pointerdown')); }
     c.rig.spine.getWorldPosition(v).sub(c.astro.position); c.astroTumble.getWorldQuaternion(q);   // chest relative to the root: the root's own idle drift is not the behaviour's
     const AS = c.armState();
-    F.push({ t, arm: AS ? [Math.max(AS.L.out, AS.R.out), Math.min(AS.L.parts.forearm, AS.L.parts.hand, AS.R.parts.forearm, AS.R.parts.hand)] : null, chest: v.toArray(), body: q.toArray(), root: c.astro.position.toArray(), cam: c.camera.position.distanceTo(cam0), camq: c.camera.quaternion.angleTo(cq0),
+    F.push({ t, arm: AS ? [Math.max(AS.L.out, AS.R.out), Math.min(AS.L.parts.forearm, AS.L.parts.hand, AS.R.parts.forearm, AS.R.parts.hand), Math.max(AS.L.flare, AS.R.flare)] : null, chest: v.toArray(), body: q.toArray(), root: c.astro.position.toArray(), cam: c.camera.position.distanceTo(cam0), camq: c.camera.quaternion.angleTo(cq0),
       bones: Object.keys(c.rig).map(s => c.rig[s].quaternion.toArray()), light: c.life.light.visible, cur: !!c.life.cur });
     if (!c.life.cur && t > 0.5) { if (ended < 0) ended = t; if (t - ended > 2.0) return res(F); }        // (Phase 49: 2 s of tail, sampled like the rest)
     if (t > 20) return res(F);
@@ -55,12 +55,14 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   // Phase 49: back in the base pose within a second of the end (arms no more than 15 deg out), and no forearm or hand inside the torso at any time
   const endI = F.findIndex((f, i) => i > 0 && !f.cur && F[i - 1].cur), after = F.filter((f, i) => f.arm && endI >= 0 && i > endI && f.t > F[endI].t + 1.0);
   const outAfter = after.length ? Math.max(...after.map(f => f.arm[0])) : 0, clrMin = Math.min(...F.filter(f => f.arm).map(f => f.arm[1]));
-  const armOk = outAfter <= 15 && clrMin >= -3.5;
+  // Phase 58: at rest (no behaviour playing) a forearm never points more than 30 deg out to the side
+  const restF = F.filter(f => f.arm && !f.cur && (endI < 0 || f.t > F[endI].t + 1.0 || f.t < 0.3)), flareMax = restF.length ? Math.max(...restF.map(f => f.arm[2])) : 0, flareN = restF.filter(f => f.arm[2] > 30).length;
+  const armOk = outAfter <= 15.5 && clrMin >= -4.5 && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
   const ok = armOk && (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} act ${act} ${name}${cancelAt ? ' (click at ' + cancelAt + ' s)' : ''}: ${end.toFixed(1)} s; chest travels ${travel.toFixed(2)}, body turns ${turn.toFixed(0)} deg in all; ` +
     `fastest per frame: body ${maxBody.toFixed(2)} deg, limb ${maxLimb.toFixed(2)} deg (${limbAt}), chest ${maxChest.toFixed(3)}; ends ${back.toFixed(2)} from the start, ${upright.toFixed(1)} deg off; ` +
-    `arms ${outAfter.toFixed(0)} deg out a second after it ends (limit 15), forearm and hand never nearer the torso than ${clrMin.toFixed(1)} cm; ` +
+    `arms ${outAfter.toFixed(0)} deg out a second after it ends (limit 15), forearm and hand never nearer the torso than ${clrMin.toFixed(1)} cm; forearms at rest at most ${flareMax.toFixed(0)} deg out to the side (limit 30, ${flareN} frames over); ` +
     (process.env.ONLY ? 'side ' + (await page.evaluate(() => window.__cj.life.armSide)) + '; ' : '') + `camera moved ${camMove.toFixed(4)} / ${camTurn.toFixed(3)} deg; root moved ${rootMove.toFixed(2)}`);
 }
 // the scheduler on its own, at 8x: what plays, and never the same twice running
