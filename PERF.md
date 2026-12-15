@@ -2281,6 +2281,50 @@ still gives the nod or the bounce).
 - `lifecheck.mjs`: act 0 cancelled look, 6 runs, ends 6.1 to 10.8° off (limit 14); act 3
   current, 4 runs, fastest limb 5.4 to 5.9° a frame (limit 9).
 
+## Phase 52: verify (Part 7)
+
+Run on a copy of the tree as it stood at the Phase 51 commit (so Phase 53 could go on
+meanwhile), headless Chrome on the M4 Pro, 1280 x 720 unless said.
+
+- `transitions.mjs log 2 3 4 5 6`: no errors; worst frame 20.5, 19.3, 20.7, 21.6, 20.4 ms;
+  roll 0.00, 0.00, 0.12, 0.13, 0.00°; the camera's heading never steps back. Transition 2:
+  camera to helmet never decreases after the hold.
+- `slowcheck.mjs 2,3,4,5,6`: no body or limb jumps flagged. Transition 3 keeps its old
+  "light" flag on the last frame. Arms inside the torso: transition 2, 13 frames from
+  q 0.001 (-6.2 cm), transition 5, 115 frames (first person, as before); 0 in 3, 4 and 6.
+  The fastest limb step in transitions 2, 3 and 6 is in their first frames (5.0, 7.4 and
+  17.9° a frame at quarter speed): the check starts each transition while the arrival pose
+  of Phase 50 is still playing, and the pose is cut short. See Phase 56.
+- `input.mjs`: all pass. `isolation.mjs`: clean after every jump. `cursor.mjs`: no errors.
+- `sigcheck.mjs`: all pass at all seven acts. `SIG=1 beats.mjs slow`: 0 jumps for all seven
+  (worst limb step 0.66 to 4.24° a frame at quarter speed). `beats.mjs slow` (11 Phase 45
+  behaviours): 0 jumps.
+- `measure.mjs`: 60 fps at every rest and transition, worst frame 25.5 ms (Origin rest),
+  no frame over 33 ms. With 4x CPU throttle: 60 fps, worst 27.1 ms, none over 33 ms.
+- `face51.mjs` and `REDUCED=1 face51.mjs`: all pass.
+- `glowcheck.mjs 2,3,4,5,6`: transition 2 failed 3 frames (q 0.82 to 0.90, the astronaut dark
+  in front of the cluster's glow). Fixed after the run: a glow behind the astronaut now gives
+  way by 60% as much as one it is inside, and the star's own disc turns pale gold behind it.
+  `glowcheck.mjs 2,3` after the fix (on the Phase 53 tree): within the cap in every frame.
+- `lifecheck.mjs`: only the Cluster ran (the tool's default is one act; my batch gave it no
+  act list): 11 behaviours and cancels pass, arms within limits. All acts run in Phase 56.
+- Recorded: `reference/transitions/journey.mp4` (78.7 s) with the six transition cuts, and
+  `reference/poses/pose-<act>-<name>.mp4`, 10 s each (`record.mjs <dir> poses`, new). These
+  are of the Phase 51 tree: the astronaut is still small in them. Phase 56 records again.
+- Stills in `reference/stills/phase52/` (`stills52.mjs`, new; taken on the Phase 53 tree):
+  the seven rests under reduced motion, the idle face at each rest, the tunnel at q 0.25,
+  0.35, 0.45.
+
+### Not as written
+- **The tunnel heartbeat cannot be seen.** The face shows the heartbeat line through the
+  tunnel (helmet 22 to 36 px there), but the camera is behind the astronaut for the whole
+  tunnel, so the visor faces away. The stills show the backpack.
+- The film's own glow count (`GLOW=1 record.mjs`) reports frames over the cap at About Me,
+  in transition 2 and at the start of transition 3. It counts every bright pixel in the
+  figure's box, the moon and the stars behind it included, so it reads high; the pinned
+  check above is the one that subtracts the scene.
+- Nothing was watched in motion by a person. No real phone, Safari or Firefox.
+
 # Part 8
 
 ## Phase 53: a minimum size at every rest

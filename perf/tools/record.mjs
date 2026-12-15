@@ -2,6 +2,7 @@
 //   node record.mjs <outdir>
 //   GLOW=1 node record.mjs <outdir>          also checks the glow cap in every recorded frame (the frames of the film itself)
 //   node record.mjs <outdir> origin [seconds]  only Origin from the moment the launch sequence begins: the wave, the launch, the rest (origin-wave.mp4, 20 s)
+//   node record.mjs <outdir> poses            10 s at every rest with the act's signature pose in it (pose-<act>-<name>.mp4)
 //   node record.mjs <outdir> rests [seconds]   only the Cluster and Projects rests, 60 s each (rest-cluster.mp4, rest-projects.mp4)
 // Writes <outdir>/journey.mp4 (launch to Contact) and one file per transition cut from it.
 import { chromium } from 'playwright-core';
@@ -9,7 +10,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { serve, atRest, SEED_SCRIPT, figureBox, glowClip, glowIn, GLOW_CAP } from './common.mjs';
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
-const RESTS = process.argv[3] === 'rests', ORIGIN = process.argv[3] === 'origin', REST_S = +(process.argv[4] || (ORIGIN ? 20 : 60)), MAIN = RESTS ? 'rests-all.mp4' : (ORIGIN ? 'origin-wave.mp4' : 'journey.mp4');
+const POSES = process.argv[3] === 'poses', RESTS = process.argv[3] === 'rests' || POSES, ORIGIN = process.argv[3] === 'origin', REST_S = +(process.argv[4] || (ORIGIN ? 20 : 60)), MAIN = RESTS ? 'rests-all.mp4' : (ORIGIN ? 'origin-wave.mp4' : 'journey.mp4');
 let REC = !RESTS;
 const FF = process.env.FFMPEG || '/opt/homebrew/bin/ffmpeg', FPS = 30, STEP = 1000 / FPS;
 const { srv, url } = await serve();
@@ -36,12 +37,16 @@ const hold = async secs => { for (let i = 0; i < secs * FPS; i++) await frame(tr
 const until = async (fn, max = 60) => { for (let i = 0; i < max * FPS; i++) { await frame(true); if (await fn()) return; } throw new Error('timed out'); };
 await until(async () => { const s = await st(); return s && !s.intro && s.rest; }, 90);
 await hold(2);
+const ACTS = ['origin', 'about', 'cluster', 'experience', 'projects', 'skills', 'contact'];
+const pose = async act => { REC = true; const f0 = n; await hold(1.5); const on = await page.evaluate(() => { const L = window.__cj.life; return !!(L && L.cur && L.cur.name === 'sig'); }); if (!on && act === 0) await page.evaluate(() => { const c = window.__cj; c.life.sigEnd = -1e9; c.lifeBeat('sig', 60); }); await hold(8.5); REC = false; marks.push({ name: `pose-${act}-${ACTS[act]}`, from: f0, to: n }); console.log(marks[marks.length - 1].name, 'frames', f0, '..', n); };
+if (POSES) await pose(0);
 const NAMES = ['1-origin-observer', '2-observer-cluster', '3-cluster-experience', '4-experience-projects', '5-projects-skills', '6-skills-contact'];
 for (let k = 0; k < NAMES.length; k++) {
   const a = n;
   await page.evaluate(() => window.__cj.advance(1));
   await hold(0.3);
   await until(() => page.evaluate(atRest), 90);
+  if (POSES) { await pose(k + 1); continue; }
   if (RESTS) {
     if (k === 1 || k === 3) { REC = true; const f0 = n; await hold(REST_S); REC = false; marks.push({ name: k === 1 ? 'rest-cluster' : 'rest-projects', from: f0, to: n }); console.log(marks[marks.length - 1].name, 'frames', f0, '..', n); }
     else await hold(1);

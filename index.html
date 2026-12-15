@@ -4573,6 +4573,44 @@ class Component {
     this._sigDirty = true;
     return this.face = { c: c, R: R, mesh: mesh, cv: cv, ctx: cv.getContext('2d'), tex: tex, key: '', name: '', lvl: 0, t0: 0, v: new T.Vector3(), v2: new T.Vector3(), q: new T.Quaternion(), draws: 0 };
   }
+  // Phase 54: the close-up. While a signature pose plays the camera eases straight toward the
+  // astronaut (0.6 s) until it is CLOSE_UP times its rest size on screen, holds, and eases back
+  // (0.8 s). It moves along the line to the astronaut and does not turn, so the astronaut stays
+  // where it is in the picture and only grows. Skipped when the grown figure would sit on the
+  // act's copy, and under reduced motion. Phase 45's behaviours never get one.
+  CLOSE_UP = 1.5;
+  closeBox(grow) {
+    const R = this.rig, v = this._cuV || (this._cuV = new (window.THREE.Vector3)()), W = this._vw || window.innerWidth, H = this._vh || window.innerHeight;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const n of ['head', 'handL', 'handR', 'footL', 'footR', 'hips', 'spine']) { const b = R[n]; if (!b) continue; b.getWorldPosition(v).project(this.camera);
+      const x = (v.x * 0.5 + 0.5) * W, y = (0.5 - v.y * 0.5) * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    v.copy(this.astro.position).project(this.camera);
+    const cx = (v.x * 0.5 + 0.5) * W, cy = (0.5 - v.y * 0.5) * H, pad = 0.09 * (y1 - y0);          // the helmet and boots reach past the bones
+    return { x0: cx + (x0 - pad - cx) * grow, x1: cx + (x1 + pad - cx) * grow, y0: cy + (y0 - pad - cy) * grow, y1: cy + (y1 + pad - cy) * grow };
+  }
+  closeCheck() {
+    const C = this._cu; C.why = '';
+    if (this.reducedMotion) { C.why = 'reduced motion'; return false; }
+    if (this.panelOpen) { C.why = 'a panel is open'; return false; }
+    if (!this.rig || !this.overlays) return false;
+    const B = this.closeBox(this.CLOSE_UP), rg = document.createRange();
+    // the act's fixed copy (its labels in the scene move with the picture, as the astronaut does)
+    for (const o of this.overlays) {
+      if (o.act !== this.act || !o.fixed || !(o.op > 0.2)) continue;
+      rg.selectNodeContents(o.el);
+      for (const r of rg.getClientRects()) if (r.width > 2 && r.left < B.x1 && r.right > B.x0 && r.top < B.y1 && r.bottom > B.y0) { C.why = 'it would cover "' + (o.el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 24) + '"'; return false; }
+    }
+    return true;
+  }
+  closeUp(dt) {
+    const C = this._cu || (this._cu = { t: 0, ok: false, was: false, why: '', w: 0 }), L = this.life, on = !!(L && L.cur && L.cur.name === 'sig');
+    if (on && !C.was) C.ok = this.closeCheck();
+    C.was = on;
+    const want = on && C.ok && !this.reducedMotion && !this.panelOpen && !this.nav && !this.jumping;
+    C.t = Math.max(0, Math.min(1, C.t + (want ? dt / 0.6 : -dt / 0.8)));
+    C.w = C.t * C.t * (3 - 2 * C.t);
+    if (C.t > 0) this.camera.position.lerp(this.astro.position, C.w * (1 - 1 / this.CLOSE_UP));
+  }
   // what the face should show now: an expression, or 'idle' (two soft eyes), or '' in first person
   faceWant(time) {
     const tr = this.tr, L = this.life;
@@ -6023,8 +6061,8 @@ class Component {
     this.floatApply();
 
     // camera: a transition owns it outright; at rest the act's own framing does
-    if (!this.tr) this.legacyCam(p, time, dt, now, tv, false);
-    else { this.trCam(this.tr, time); this.lookAround(this.tr, dt, now); }
+    if (!this.tr) { this.legacyCam(p, time, dt, now, tv, false); this.closeUp(dt); }
+    else { this.trCam(this.tr, time); this.lookAround(this.tr, dt, now); if (this._cu) this._cu.t = 0; }
     this.chestUpdate(time);
 
     // window.__poseDebug(act, true) override — recomputed fresh every frame from the astro's
@@ -6165,12 +6203,13 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         const V = this._gcV || (this._gcV = [new T.Vector3(), new T.Vector3()]), cam = this.camera, vh = this._vh || window.innerHeight;
         const g = obj.getWorldPosition(V[0]), a = V[1].copy(this.astro.position); a.y += 0.5 * this.astro.scale.x;
         const dg = g.distanceTo(cam.position), da = a.distanceTo(cam.position);
-        if (dg > da + size) return 0;                                   // well behind the astronaut: it is the backdrop
         const ppu = vh / (2 * Math.tan(cam.fov * Math.PI / 360));
         const rpx = 0.5 * size * ppu / Math.max(0.5, dg);
         g.project(cam); a.project(cam);
         const dpx = Math.hypot((g.x - a.x) * 0.5 * (this._vw || window.innerWidth), (g.y - a.y) * 0.5 * vh);
-        return 1 - this.smooth(dpx / Math.max(1, rpx), 0.45, 1.05);
+        // (Phase 52: a glow behind the astronaut still gives way, by 60% as much, so it is not a dark
+        // figure in a white blur either)
+        return (1 - this.smooth(dpx / Math.max(1, rpx), 0.45, 1.05)) * (1 - 0.4 * this.smooth(dg - da, 0.5 * size, size));
       };
       { const o = cap(this.cluster, 16); this._capCl = o;
         this.clusterCore.material.opacity *= 1 - 0.8 * o; this.clusterFlare.material.opacity *= 1 - 0.9 * o;
@@ -6179,6 +6218,7 @@ this._w1 = (this._w1 || 0) + ((this.act === 1 ? 1 : 0) - (this._w1 || 0)) * (1 -
         const ig = Math.max(0, Math.min(1, (uCl - [0.22, 0.38, 0.55, 0.72][i]) / 0.09)), o = cap(s, 8.4);
         s.userData.glow.material.opacity = ig * cOn * (1 - 0.8 * o);
         s.userData.glow.scale.setScalar(8.4 * (0.85 + 0.3 * Math.sin(time * 2.4 + i)) * (0.6 + 0.4 * ig) * (1 - 0.45 * o));
+        s.children[0].material.color.setRGB(1, 0.949, 0.847).multiplyScalar(1 - 0.62 * o);          // the star's own disc: pale gold, not white, behind the figure
         s.visible = cOn > 0.004;
       });
       this.socGroups.forEach((g, k) => {
