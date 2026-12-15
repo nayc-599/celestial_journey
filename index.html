@@ -4602,10 +4602,11 @@ class Component {
     }
     return true;
   }
-  closeUp(dt) {
-    const C = this._cu || (this._cu = { t: 0, ok: false, was: false, why: '', w: 0 }), L = this.life, on = !!(L && L.cur && L.cur.name === 'sig');
+  closeUp(dt, inTr) {
+    const C = this._cu || (this._cu = { t: 0, ok: false, was: false, why: '', w: 0, base: new (window.THREE.Vector3)() }), L = this.life, on = !inTr && !!(L && L.cur && L.cur.name === 'sig');
     if (on && !C.was) C.ok = this.closeCheck();
     C.was = on;
+    C.base.copy(this.camera.position);                 // the shot without the close-up: what a transition starts from
     const want = on && C.ok && !this.reducedMotion && !this.panelOpen && !this.nav && !this.jumping;
     C.t = Math.max(0, Math.min(1, C.t + (want ? dt / 0.6 : -dt / 0.8)));
     C.w = C.t * C.t * (3 - 2 * C.t);
@@ -6062,7 +6063,7 @@ class Component {
 
     // camera: a transition owns it outright; at rest the act's own framing does
     if (!this.tr) { this.legacyCam(p, time, dt, now, tv, false); this.closeUp(dt); }
-    else { this.trCam(this.tr, time); this.lookAround(this.tr, dt, now); if (this._cu) this._cu.t = 0; }
+    else { this.trCam(this.tr, time); this.lookAround(this.tr, dt, now); this.closeUp(dt, true); }       // (a close-up still on when a transition starts eases off over its first 0.8 s)
     this.chestUpdate(time);
 
     // window.__poseDebug(act, true) override — recomputed fresh every frame from the astro's
@@ -9144,7 +9145,7 @@ LOGS = [
   // transition starts on exactly the frame that was on screen.
   restLive(act) {
     const A = this.astro, C = this.camera;
-    return { act: act, cam: C.position.clone(), quat: C.quaternion.clone(), look: this.camLook.clone(),
+    return { act: act, cam: (this._cu && this._cu.t > 0 ? this._cu.base : C.position).clone(), quat: C.quaternion.clone(), look: this.camLook.clone(),
       astro: A.position.clone(), scale: A.scale.x, aq: A.quaternion.clone(), live: true, boost: this.boostOf(act) };
   }
 

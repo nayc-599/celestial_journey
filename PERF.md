@@ -2386,3 +2386,39 @@ box that reads a little smaller.)
 - Stills of the first and last parts of all five transitions viewed.
 - Not run in this phase: lifecheck, slowcheck, cursor, input, isolation (they run in
   Phase 56).
+
+## Phase 54: close-up for signature poses
+
+### What changed
+- While a signature pose plays (on arrival or on a click) the camera moves along the straight
+  line to the astronaut over 0.6 s until the astronaut is 1.5 times its rest size on screen,
+  holds while the pose plays, and returns over 0.8 s once it ends (`closeUp`). Because the
+  camera moves along the line to the astronaut and does not turn, the astronaut stays at the
+  same place in the picture and only grows. No turn, roll or orbit; the astronaut's own
+  position is not touched.
+- Skipped when the grown figure's box would cross the act's fixed copy (tested line by line),
+  when a panel is open, and under reduced motion. The pose still plays.
+- Phase 45's behaviours never start it: it is tied to the `sig` pose only.
+- If the visitor scrolls on during a close-up, the transition starts from the rest shot
+  without the close-up, and the close-up eases off over the first 0.8 s of the transition, so
+  there is no step and the way back ends on the true rest.
+- (This phase's code went in with the Phase 52 commit, fd49800; this commit adds the
+  carry-over into a transition, the check and these notes.)
+
+### Not as written
+- **Origin and Contact never get the close-up.** At Origin the astronaut floats beside the
+  name and the grown box crosses it; at Contact it crosses the transmission panel's text.
+  Both are skipped by the rule as written.
+- With the Phase 53 sizes the helmet is 18 to 20 px at Cluster, Experience, Projects and
+  Skills, under the 24 px at which the face shows dots, so at rest those four show the visor
+  glow. In the close-up the helmet is 27 to 30 px and the dots show.
+- The scene's own labels move outward in the picture during the close-up (they are in the
+  scene, the camera is nearer). At Cluster the leftmost labels leave the frame while it holds.
+
+### Checks
+- `sigcheck.mjs`, all acts: acts 1 to 5 reach 1.50 x, hold 1.8 to 2.1 s, return to 1.000 x;
+  the camera turns 0.00 to 0.13° (the cursor parallax at Projects), sideways drift under
+  1 px. Acts 0 and 6: no close-up, with the reason. `REDUCED=1`: no close-up.
+- `midpose.mjs` (new): scrolling on 1.0 s into the pose at acts 1 to 5, with the close-up
+  fully in: fastest limb 3.95 to 7.41° a frame (the life checks' limit is 9), no camera step
+  beyond the transition's own speed, size on screen changes at most 3.2% in a frame.
