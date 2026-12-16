@@ -20,8 +20,10 @@ for (const k of ks) for (const dir of [1, -1]) {
   let endI = rows.findIndex((r, i) => i > 5 && r.q < 0); const tEnd = rows[endI].t;
   const sel = rows.filter((r, i) => (r.q >= 0 && end(r)) || (r.q < 0 && i >= endI && r.t - tEnd < 1000 && !r.busy));
   let mx = -99, mq = 0; for (const r of sel) for (const v of [r.L, r.R]) if (v > mx) { mx = v; mq = r.q; }
-  const ok = mx <= 15; if (!ok) bad++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} transition ${k} ${dir > 0 ? 'forwards  (arriving at act ' + k + ')' : 'backwards (arriving at act ' + (k - 1) + ')'}: arms out at most ${mx.toFixed(1)} deg (${mq < 0 ? 'at rest' : 'q ' + mq.toFixed(3)}) in the last ${dir > 0 ? '1.0' : '0.4'} s and the first second of rest`);
+  // Phase 61: a floating rest holds the neutral body posture (upper arms up to 58 deg out); a standing one keeps the 15
+  const dest = dir > 0 ? k : k - 1, lim = [0, 2, 3, 4, 6].includes(dest) ? 58 : 15;
+  const ok = mx <= lim; if (!ok) bad++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} transition ${k} ${dir > 0 ? 'forwards  (arriving at act ' + k + ')' : 'backwards (arriving at act ' + (k - 1) + ')'}: arms out at most ${mx.toFixed(1)} deg (${mq < 0 ? 'at rest' : 'q ' + mq.toFixed(3)}) in the last ${dir > 0 ? '1.0' : '0.4'} s and the first second of rest (limit ${lim})`);
   if (trace) { let s = ''; for (let i = 0; i < sel.length; i += 6) s += `${sel[i].q.toFixed(3)}:${sel[i].L.toFixed(0)}/${sel[i].R.toFixed(0)} `; console.log('   ' + s); }
 }
 console.log(errs.size ? 'page errors: ' + [...errs].join(' | ') : 'no errors'); console.log(bad ? bad + ' FAIL' : 'all pass');

@@ -62,12 +62,13 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   const restF = F.filter(f => f.arm && !f.cur && (endI < 0 || f.t > F[endI].t + 1.0 || f.t < 0.3)), flareMax = restF.length ? Math.max(...restF.map(f => f.arm[2])) : 0, flareN = restF.filter(f => f.arm[2] > 30).length;
   // Phase 59: in the Look Around clip a hand comes to rest on the hip; that contact is not a fault
   const hip = F.some(f => f.curN === 'mlook');
-  const armOk = outAfter <= 15.5 && (clrMin >= -4.5 || hip) && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
+  const outLim = [0, 2, 3, 4, 6].includes(act) ? 58 : 15.5;      // Phase 61: floating rests hold the neutral body posture
+  const armOk = outAfter <= outLim && (clrMin >= -4.5 || hip) && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
   const ok = armOk && (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} act ${act} ${name}${cancelAt ? ' (click at ' + cancelAt + ' s)' : ''}: ${end.toFixed(1)} s; chest travels ${travel.toFixed(2)}, body turns ${turn.toFixed(0)} deg in all; ` +
     `fastest per frame: body ${maxBody.toFixed(2)} deg, limb ${maxLimb.toFixed(2)} deg (${limbAt}), chest ${maxChest.toFixed(3)}; ends ${back.toFixed(2)} from the start, ${upright.toFixed(1)} deg off; ` +
-    `arms ${outAfter.toFixed(0)} deg out a second after it ends (limit 15), forearm and hand never nearer the torso than ${clrMin.toFixed(1)} cm; forearms at rest at most ${flareMax.toFixed(0)} deg out to the side (limit 30, ${flareN} frames over); ` +
+    `arms ${outAfter.toFixed(0)} deg out a second after it ends (limit ${outLim.toFixed(0)}), forearm and hand never nearer the torso than ${clrMin.toFixed(1)} cm; forearms at rest at most ${flareMax.toFixed(0)} deg out to the side (limit 30, ${flareN} frames over); ` +
     (process.env.ONLY ? 'side ' + (await page.evaluate(() => window.__cj.life.armSide)) + '; ' : '') + `camera moved ${camMove.toFixed(4)} / ${camTurn.toFixed(3)} deg; root moved ${rootMove.toFixed(2)}`);
 }
 // the scheduler on its own, at 8x: what plays, and never the same twice running

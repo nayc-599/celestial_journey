@@ -2890,3 +2890,63 @@ carries them. The ring turns, so these move by a point or so between runs.
 - Phases 59 and 60 are in one commit: the verification ran on both.
 - `assets/Nay-Chi-Moe-Htet-CV.pdf` is still missing, so `[ DOWNLOAD CV ↓ ]` has nothing to
   fetch yet.
+
+## Phase 61: neutral body posture at the floating rests
+
+The floating rests (Origin, Cluster, Experience, Projects, Contact) read as a standing person:
+upper arms against the torso, forearms flaring sideways. They now hold a relaxed zero-gravity
+posture; About Me and Skills (standing) are untouched.
+
+### What changed
+- `FLOAT_ADD`: an offset on top of the idle clip for a floating rest. Upper arm raised forward
+  and out (`x ±0.40`, `z 0.43 / 0.46`), no twist; elbow bent a further 0.64 rad so the forearm
+  comes back in front of the body. The idle clip still plays over it.
+- `FLOAT_LEG`: hips and knees bent (thigh 0.52 / 0.43, shin −0.74 / −0.64), feet a little apart.
+- Floating arms and shoulders always take the breathing clip, also at Contact, where the body
+  keeps Happy Idle. That clip's arms are asymmetric and one rested on the hip.
+- `FLOAT_PROJ`: at Projects the arm beside the orbit bends further and its forearm turns
+  inward (`foreArmL [0, −0.51, −0.6]`), so the hand rests before the chest. With the plain
+  posture that hand covered the selected planet (carcheck: 40% of rays clear).
+- Projects: with nothing under the pointer the reaching arm no longer holds a third of its
+  reach; it keeps the posture and reaches only on hover.
+- Arrivals need nothing extra: `trPose` already blends into `mocapPose(tr.b)`.
+
+### Numbers (ranges over the idle motion, both arms, 1280x720)
+| | before | after |
+|---|---|---|
+| upper arm out | 1 to 14 deg | 39 to 56 deg (frontal projection, see below) |
+| upper arm forward | 10 to 21 deg | 29 to 49 deg |
+| elbow bend | 24 to 35 deg (Contact 7 to 16) | 61 to 72 deg (Projects orbit arm 93 to 98) |
+| elbow from the torso proxy | −6 to +1.6 cm | 12.6 to 16 cm |
+| forearm | flaring sideways | 71 to 90 deg forward of the shoulder line, at most 7 deg outward |
+| hands | at or below hip height, beside the hips | 0.45 to 0.65 of the way from hips to neck, 44 to 60 cm forward |
+| forearm and hand clearance | −7 to −1 cm | +5 to +6 cm at rest; lowest in any behaviour +2.8 cm |
+
+### Checks
+- `armcheck.mjs`: a floating rest must hold arms 25 to 58 deg out, elbow gap of 12 cm or more,
+  forearm forward of the shoulder line, at most 20 deg outward, clearance −4.5 cm (unchanged).
+  It had not counted failures since Phase 58 (a comment had swallowed `bad++`); fixed. All
+  seven rests pass; gap at least 12.6 to 13.0 cm.
+- `arrivals.mjs`: all ten pass (floating 50 to 56.5 deg, standing 10 to 14).
+- `lifecheck.mjs`: acts 0, 2, 3, 5, 6 pass. Contact, which failed clearance at −5.7 cm in
+  Phase 60, is now never nearer than +2.8 cm; the limit was not changed. Fastest limb 4.3
+  deg a frame there.
+- `measure.mjs`, also at 4x CPU: no frame over 33 ms (worst about 21 ms).
+- carcheck (1280x720, 390x844), midpose, nearcheck, sigcheck (42), sizecheck (21), listcheck,
+  sizetrace, wavecheck, glowrest, glowcheck, dossier (180), buttons (73), phonecheck, input,
+  isolation, cursor, transitions: pass. slowcheck: only the star-light flags of Phase 59.
+- `poseshots.mjs <dir> <tag>`: front and side stills of each floating rest with the numbers.
+  Stills and `compare-*.png` sheets in `perf/shots/phase61/`.
+
+### Not as written
+- "Roughly 30 to 45 deg out": the check reads 39 to 56. It measures the angle in the frontal
+  plane, which grows when the arm is also raised forward. Lower values brought the elbow
+  under the 12 cm gap, and the gap was the firmer requirement.
+- Projects: the orbit-side elbow bends 93 to 98 deg, beyond the 60 to 90 asked, to keep the
+  hand off the planets.
+
+### Open
+- About Me, the reach behaviour: clearance reads either about −2.5 or about −6 cm from run to
+  run. The last commit does the same (−2.4, −6.1, −5.9 in three runs); standing arms were not
+  changed here.
+- Recordings in `reference/transitions/` predate this posture.

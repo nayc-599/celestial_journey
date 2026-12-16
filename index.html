@@ -3699,19 +3699,21 @@ class Component {
     const L = this.life, wl = st && L && M.look && S.wl > 0.001 ? S.wl : 0, wh = act === 1 && M.happy ? S.happy * this.HAPPY_W : 0;
     const list = st ? this.MOCAP_ALL : this.MOCAP_UPPER, o = S.o, o2 = S.o2;
     for (let i = 0; i < list.length; i++) {
-      const k = list[i], d = out[k]; if (!d || (noHand && (k === 'handL' || k === 'handR')) || !this.mocapAt(base, tB, k, o)) continue;
+      const k = list[i], d = out[k], arm = !st && (k.indexOf('Arm') > 0 || k.indexOf('hand') === 0 || k.indexOf('shoulder') === 0);      // floating, the arms and shoulders always come from the breathing clip (Contact's Happy Idle keeps the body's bounce)
+      if (!d || (noHand && (k === 'handL' || k === 'handR')) || !this.mocapAt(arm ? M.breathe : base, tB, k, o)) continue;
       if (wh > 0.001 && this.mocapAt(M.happy, now, k, o2)) { o.x += (o2.x - o.x) * wh; o.y += (o2.y - o.y) * wh; o.z += (o2.z - o.z) * wh; }
       if (wl > 0.001 && this.mocapAt(M.look, L.mlookT, k, o2)) { o.x += (o2.x - o.x) * wl; o.y += (o2.y - o.y) * wl; o.z += (o2.z - o.z) * wl; }
-      const A = this.MOCAP_ADD[k]; if (A) { o.x += A[0]; o.y += A[1]; o.z += A[2]; }
-      if (A && act === 6) o.z += this.HAPPY_OUT;                       // Contact's base is Happy Idle, which holds the arms closer in than the suit allows
+      const A = this.MOCAP_ADD[k], FA = st ? A : this.FLOAT_ADD[k]; if (FA) { o.x += FA[0]; o.y += FA[1]; o.z += FA[2]; }
+      const PA = act === 4 && this.FLOAT_PROJ[k]; if (PA) { o.x += PA[0]; o.y += PA[1]; o.z += PA[2]; }      // Projects: the arm beside the orbit folds in front of the chest, clear of the planets
+      if (A && act === 6) o.z += this.FLOAT_HAPPY;
       if (A && st) o.z += 0.02;                          // standing, the whole-body clips sway the torso into the sleeves: the upper arms sit a little further out
       if (wh > 0.001 && A) o.z += this.HAPPY_OUT * S.happy;        // Happy Idle holds the arms closer in than the suit allows
       d.x += (o.x - d.x) * w; d.y += (o.y - d.y) * w; d.z += (o.z - d.z) * w;
     }
     if (!st) {
       const a = rm ? 0 : 0.05 * Math.sin(now * 0.42), b = rm ? 0 : 0.05 * Math.sin(now * 0.35 + 1.3);
-      const leg = (k, z) => { const d = out[k]; if (d) { d.x += (0 - d.x) * w * 0.5; d.z += (z - d.z) * w; } };
-      leg('thighL', 0.46 + a); leg('thighR', 0.38 + b); leg('shinL', -0.56 - 0.5 * a); leg('shinR', -0.47 - 0.5 * b);
+      const G = this.FLOAT_LEG, leg = (k, z) => { const d = out[k], g = G[k]; if (d) { d.x += (g[1] - d.x) * w * (g[1] ? 1 : 0.5); if (g[2]) d.y += (g[2] - d.y) * w; d.z += (g[0] + z - d.z) * w; } };
+      leg('thighL', a); leg('thighR', b); leg('shinL', -0.5 * a); leg('shinR', -0.5 * b);
     }
   }
   // What is added to the clip on this suit, which is far bulkier than the mocap body: as baked the
@@ -3721,6 +3723,16 @@ class Component {
   // Phase 59: Happy Idle over the breathing at About Me. Whole and as baked, its bounce put a
   // sleeve 5.7 cm into the suit: it is laid on at 0.8 and the upper arms are let out a little with it.
   HAPPY_W = 0.8; HAPPY_OUT = 0.1;
+  // Phase 61: the floating rests hold a relaxed zero-gravity posture (NASA's neutral body posture)
+  // instead of a standing one. It is an offset laid over the breathing clip, so the clip still
+  // plays through it: the upper arms are raised forward and out (about 40 deg out, 35 forward,
+  // the elbows 12 cm or more clear of the suit), the elbows bent about 65 deg so the forearms
+  // come forward in front of the body and a little inward, hands between waist and chest. The
+  // hips are bent about 30 deg and the knees about 40. The right arm sits 2 deg further out:
+  // as baked, the clip holds it closer in than the left.
+  FLOAT_ADD = { upperArmL: [-0.40, 0, 0.43], upperArmR: [0.40, 0, 0.46], foreArmL: [0, -0.64, 0], foreArmR: [0, 0.64, 0] }; FLOAT_HAPPY = 0;
+  FLOAT_PROJ = { foreArmL: [0, -0.51, -0.6] };
+  FLOAT_LEG = { thighL: [0.52, 0, 0], thighR: [0.43, 0, 0], shinL: [-0.74, 0, 0], shinR: [-0.64, 0, 0] };
   MOCAP_ADD = { upperArmL: [-0.28, -0.2, -0.195], upperArmR: [0.28, 0.2, -0.195] };
 
   // (1) and (2): where the pose is heading this frame
@@ -3775,7 +3787,7 @@ class Component {
     } else { W.next = 0; W.hop = -1; }
     // Projects: one soft reach toward the planets, a little further for the one under the pointer
     if (this.act === 4 && !moving) {
-      S.prW = (S.prW || 0) + ((this.hoverProj >= 0 ? 0.62 : 0.34) - (S.prW || 0)) * 0.05;
+      S.prW = (S.prW || 0) + ((this.hoverProj >= 0 ? 0.62 : 0) - (S.prW || 0)) * 0.05;      // Phase 61: with nothing under the pointer the arm keeps its place in the floating posture (it used to hold a third of the reach)
       const R = this._reachP || (this._reachP = this.arms('reach', 'reach'));
       for (const k of ['upperArmR', 'foreArmR']) { const o = out[k], t = R[k]; o.x += (t.x - o.x) * S.prW; o.y += (t.y - o.y) * S.prW; o.z += (t.z - o.z) * S.prW; }
     } else S.prW = 0;
@@ -4256,6 +4268,9 @@ class Component {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const g = A.grid.get(A.key(q.x + i * A.CELL, q.y + j * A.CELL, q.z + k * A.CELL)); if (!g) continue; for (let n = 0; n < g.length; n++) { const d2 = g[n].distanceToSquared(q); if (d2 < best) best = d2; } }
       return Math.min(6, (Math.sqrt(best) - thick) / A.cm);
     };
+    // Phase 61: how far a point is from the torso's surface in centimetres, however far (clr stops at 6)
+    const hp = P(R.hips), nk = P(R.neck);
+    const far = (p, thick) => { const q = p.clone().sub(spP).applyQuaternion(spQ).multiplyScalar(1 / sc); let best = 1e9; A.grid.forEach(g => { for (let n = 0; n < g.length; n++) { const d2 = g[n].distanceToSquared(q); if (d2 < best) best = d2; } }); return (Math.sqrt(best) - thick) / A.cm; };
     const one = (s, sg) => {
       const sh = P(R['upperArm' + s]), el = P(R['foreArm' + s]), wr = P(R['hand' + s]), a = el.clone().sub(sh).normalize(), f = wr.clone().sub(el).normalize();
       let c = 99, at = ''; const parts = {};
@@ -4265,7 +4280,8 @@ class Component {
       tryP(el, 'upper arm', A.armR * 1.1);                 // the elbow is the upper arm's end
       for (const t of [0.3, 0.5, 0.75]) tryP(el.clone().lerp(wr, t), 'forearm', A.armR);
       tryP(wr, 'hand', A.armR * 0.8); tryP(wr.clone().addScaledVector(f, 9 * A.cm * sc), 'hand', A.armR * 0.8);
-      return { out: +(Math.atan2(a.dot(rt) * sg, -a.dot(up)) * D).toFixed(1), fwd: +(Math.atan2(a.dot(fw), -a.dot(up)) * D).toFixed(1), elbow: +(a.angleTo(f) * D).toFixed(1), flare: +(Math.asin(Math.max(-1, Math.min(1, f.dot(rt) * sg))) * D).toFixed(1), handOut: +((wr.clone().sub(spP).dot(rt) * sg - el.clone().sub(spP).dot(rt) * sg) / sc).toFixed(3), clear: +c.toFixed(1), at: at, parts: parts };
+      return { out: +(Math.atan2(a.dot(rt) * sg, -a.dot(up)) * D).toFixed(1), fwd: +(Math.atan2(a.dot(fw), -a.dot(up)) * D).toFixed(1), elbow: +(a.angleTo(f) * D).toFixed(1), flare: +(Math.asin(Math.max(-1, Math.min(1, f.dot(rt) * sg))) * D).toFixed(1), handOut: +((wr.clone().sub(spP).dot(rt) * sg - el.clone().sub(spP).dot(rt) * sg) / sc).toFixed(3), clear: +c.toFixed(1), at: at, parts: parts,
+        gap: +far(el, A.armR * 1.1).toFixed(1), fFwd: +(Math.asin(Math.max(-1, Math.min(1, f.dot(fw)))) * D).toFixed(1), handH: +(wr.clone().sub(hp).dot(up) / Math.max(1e-6, nk.distanceTo(hp))).toFixed(2), handFwd: +(wr.clone().sub(spP).dot(fw) / sc / A.cm).toFixed(0), handIn: +(wr.clone().sub(spP).dot(rt) * sg / sc / A.cm).toFixed(0) };
     };
     return { L: one('L', -1), R: one('R', 1) };
   }
