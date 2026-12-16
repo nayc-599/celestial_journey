@@ -15,8 +15,9 @@ export function serve(port = 0) {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
       const u = decodeURIComponent(req.url.split('?')[0]);
-      const f = path.join(ROOT, u === '/' ? 'index.html' : u);
-      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+      // CJ_INDEX=<file>: serve that file as the page (an earlier build, for before and after stills)
+      const alt = process.env.CJ_INDEX && (u === '/' || u === '/index.html'), f = alt ? process.env.CJ_INDEX : path.join(ROOT, u === '/' ? 'index.html' : u);
+      if ((!alt && !f.startsWith(ROOT)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
       fs.createReadStream(f).pipe(res);
     });

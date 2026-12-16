@@ -62,7 +62,7 @@ for (const [name, cancelAt] of process.env.ONLY ? Array(+(process.env.TIMES || 6
   const restF = F.filter(f => f.arm && !f.cur && (endI < 0 || f.t > F[endI].t + 1.0 || f.t < 0.3)), flareMax = restF.length ? Math.max(...restF.map(f => f.arm[2])) : 0, flareN = restF.filter(f => f.arm[2] > 30).length;
   // Phase 59: in the Look Around clip a hand comes to rest on the hip; that contact is not a fault
   const hip = F.some(f => f.curN === 'mlook');
-  const outLim = [0, 2, 3, 4, 6].includes(act) ? 58 : 15.5;      // Phase 61: floating rests hold the neutral body posture
+  const outLim = 58;      // Phase 61b: the standing rests too;      // Phase 61: floating rests hold the neutral body posture
   const armOk = outAfter <= outLim && (clrMin >= -4.5 || hip) && flareN === 0;     // Phase 58: hanging arms rest against this suit (PERF.md)
   const ok = armOk && (LOOK_ONLY || (camMove < 0.02 && camTurn < 0.3)) && maxBody < 6 && maxLimb < 9 && back < 0.45 && upright < 14;
   if (!ok) bad++;

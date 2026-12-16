@@ -457,6 +457,16 @@ class Component {
     leanB:  [-0.47, 0.41, -1.46, -0.45],   //  9  20  28
     reach:  [-1.03, 0.01, -1.50, -0.58]    // 12  55  35   (an action, not a rest)
   };
+  // Phase 61b: the arms of Phase 61 as a written pose, for everything that is not a rest on the
+  // idle clip (the base of every transition, the launch, the glide). It is the breathing clip's
+  // own average for each arm bone plus the same offsets the rests add (FLOAT_ADD floating,
+  // STAND_ADD with the feet down), so a rest and the travel on either side of it hold one shape.
+  NBP_MEAN = { upperArmL: [0.045, -0.452, -1.204], upperArmR: [0.025, 0.516, -1.235], foreArmL: [0.009, -0.482, 0.033], foreArmR: [-0.008, 0.446, 0.030], handL: [0.153, 0.215, -0.211], handR: [0.031, -0.267, 0.007] };
+  FLOAT_ADD = { upperArmL: [-0.40, 0, 0.43], upperArmR: [0.40, 0, 0.46], foreArmL: [0, -0.64, -0.26], foreArmR: [0, 0.64, -0.26] }; FLOAT_HAPPY = 0;      // Phase 61b: the forearms turned 15 deg inward, so a hand is never further out than its elbow as the clip breathes
+  // standing in gravity: the same shape with the upper arms a little less far forward and the
+  // forearms hanging a little lower
+  STAND_ADD = { upperArmL: [-0.30, 0, 0.48], upperArmR: [0.30, 0, 0.51], foreArmL: [0, -0.52, -0.55], foreArmR: [0, 0.52, -0.55] };
+  nbp = (stand) => { const o = {}, A = stand ? this.STAND_ADD : this.FLOAT_ADD; for (const k in this.NBP_MEAN) { const m = this.NBP_MEAN[k], a = A[k] || [0, 0, 0]; o[k] = { x: m[0] + a[0], y: m[1] + a[1], z: m[2] + a[2] }; } return o; };
   arms = (l, r) => {
     const L = this.ARM_SHAPES[l], R = this.ARM_SHAPES[r];
     return { upperArmL: { x: L[0], y: L[1], z: L[2] }, foreArmL: { x: 0, y: L[3], z: 0 }, handL: { x: 0.06, y: -0.06, z: -0.04 },
@@ -468,43 +478,43 @@ class Component {
   POSES = [
     {     // Act 0 - Origin, floating by the name
       hips: { x: -0.06, y: 0.08, z: 0.04 }, spine: { x: -0.04, y: 0.08, z: 0.04 },
-      neck: { x: 0.08, y: 0.04, z: 0 }, head: { x: 0.05, y: 0.08, z: 0.03 }, ...this.arms('leanB', 'floatA'),
+      neck: { x: 0.08, y: 0.04, z: 0 }, head: { x: 0.05, y: 0.08, z: 0.03 }, ...this.nbp(false),
       thighL: { x: -0.10, y: 0.04, z: 0.30 }, shinL: { x: 0, y: 0, z: -0.42 }, footL: { x: 0.20, y: 0, z: 0 },
       thighR: { x: 0.13, y: -0.05, z: 0.41 }, shinR: { x: -0.02, y: 0.03, z: -0.58 }, footR: { x: 0.15, y: 0, z: 0 }
     },
     {     // Act 1 - Observer, standing on the moon: weight on the left leg, right knee soft
       hips: { x: 0.02, y: 0.06, z: 0.05 }, spine: { x: 0.06, y: 0.08, z: -0.03 },
-      neck: { x: 0.04, y: 0.06, z: 0 }, head: { x: 0.02, y: 0.10, z: 0.03 }, ...this.arms('leanB', 'floatA'),
+      neck: { x: 0.04, y: 0.06, z: 0 }, head: { x: 0.02, y: 0.10, z: 0.03 }, ...this.nbp(true),
       thighL: { x: -0.08, y: 0.03, z: 0.07 }, shinL: { x: 0, y: 0, z: -0.19 }, footL: { x: 0.04, y: 0, z: 0 },
       thighR: { x: 0.12, y: -0.04, z: 0.16 }, shinR: { x: 0, y: 0.03, z: -0.26 }, footR: { x: 0.06, y: 0, z: 0 }
     },
     {     // Act 2 - Cluster, turned toward the stars
       hips: { x: -0.05, y: 0.08, z: 0.04 }, spine: { x: 0.03, y: 0.10, z: -0.05 },
-      neck: { x: -0.06, y: 0.08, z: 0 }, head: { x: -0.04, y: 0.10, z: 0 }, ...this.arms('floatA', 'floatB'),
+      neck: { x: -0.06, y: 0.08, z: 0 }, head: { x: -0.04, y: 0.10, z: 0 }, ...this.nbp(false),
       thighL: { x: -0.11, y: 0.05, z: 0.27 }, shinL: { x: 0, y: 0, z: -0.38 }, footL: { x: 0.22, y: 0, z: 0 },
       thighR: { x: 0.15, y: -0.06, z: 0.42 }, shinR: { x: -0.03, y: 0.04, z: -0.60 }, footR: { x: 0.18, y: 0, z: 0 }
     },
     {     // Act 3 - Experience, turned slightly back along the timeline
       spine: { x: -0.04, y: 0.05, z: 0.04 }, neck: { x: 0.04, y: 0.06, z: 0 }, head: { x: 0.03, y: 0.08, z: -0.02 },
-      hips: { x: -0.05, y: 0.04, z: 0.03 }, shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.06, y: 0, z: 0 }, ...this.arms('floatB', 'floatA'),
+      hips: { x: -0.05, y: 0.04, z: 0.03 }, shoulderL: { x: 0, y: 0, z: 0 }, shoulderR: { x: 0.06, y: 0, z: 0 }, ...this.nbp(false),
       thighL: { x: -0.13, y: 0.06, z: 0.36 }, shinL: { x: 0, y: 0, z: -0.54 }, footL: { x: 0.20, y: 0, z: 0 },
       thighR: { x: 0.10, y: -0.08, z: 0.28 }, shinR: { x: -0.03, y: 0.08, z: -0.40 }, footR: { x: 0.22, y: 0, z: 0 }
     },
     {     // Act 4 - Projects, facing the planets (the soft reach is layered on in poseTarget)
       hips: { x: 0, y: 0.10, z: 0.04 }, spine: { x: 0.02, y: 0.12, z: 0.06 },
-      neck: { x: 0.03, y: 0.10, z: -0.03 }, head: { x: 0.02, y: 0.10, z: 0.05 }, ...this.arms('floatA', 'floatB'),
+      neck: { x: 0.03, y: 0.10, z: -0.03 }, head: { x: 0.02, y: 0.10, z: 0.05 }, ...this.nbp(false),
       thighL: { x: -0.12, y: 0.05, z: 0.29 }, shinL: { x: 0, y: 0, z: -0.37 }, footL: { x: 0.24, y: 0, z: 0 },
       thighR: { x: 0.12, y: -0.06, z: 0.43 }, shinR: { x: -0.03, y: 0.04, z: -0.61 }, footR: { x: 0.26, y: 0, z: 0 }
     },
     {     // Act 5 - Skills, standing on the deck: weight on the right leg, helmet tipped up to the labels
       hips: { x: 0.01, y: 0.04, z: -0.04 }, spine: { x: 0.05, y: 0.05, z: 0.03 },
-      neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 }, ...this.arms('floatA', 'leanB'),
+      neck: { x: -0.14, y: 0.05, z: 0 }, head: { x: -0.10, y: 0.08, z: 0.02 }, ...this.nbp(true),
       thighL: { x: -0.13, y: 0.02, z: 0.15 }, shinL: { x: 0, y: 0, z: -0.25 }, footL: { x: 0, y: 0, z: 0 },
       thighR: { x: 0.07, y: -0.02, z: 0.06 }, shinR: { x: 0, y: 0, z: -0.18 }, footR: { x: 0, y: 0, z: 0 }
     },
     {     // Act 6 - Contact, leaning back as if against the ring's edge, legs loosely bent
       hips: { x: -0.10, y: 0.08, z: 0.03 }, spine: { x: -0.12, y: 0.10, z: 0.05 },
-      neck: { x: 0.12, y: 0.06, z: 0 }, head: { x: 0.08, y: 0.08, z: 0.03 }, ...this.arms('leanA', 'leanB'),
+      neck: { x: 0.12, y: 0.06, z: 0 }, head: { x: 0.08, y: 0.08, z: 0.03 }, ...this.nbp(false),
       thighL: { x: -0.12, y: 0.05, z: 0.36 }, shinL: { x: 0, y: 0, z: -0.50 }, footL: { x: 0.18, y: 0, z: 0 },
       thighR: { x: 0.16, y: -0.06, z: 0.44 }, shinR: { x: -0.03, y: 0.04, z: -0.61 }, footR: { x: 0.24, y: 0, z: 0 }
     }
@@ -517,21 +527,21 @@ class Component {
   LAUNCH_STAND = {   // arms relaxed at the sides, elbows slightly bent; legs near-neutral. The
                      // only launch keyframe where feet stay flat (x: 0) rather than curled.
     spine: { x: 0, y: 0, z: 0 }, neck: { x: 0, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 }, hips: { x: 0, y: 0, z: 0 },
-    ...this.arms('standB', 'standA'),
+    ...this.nbp(true),
     thighL: { x: -0.06, y: 0, z: 0.06 }, shinL: { x: 0, y: 0, z: -0.10 }, footL: { x: 0.04, y: 0, z: 0 },
     thighR: { x: 0.08, y: 0, z: 0.10 }, shinR: { x: 0, y: 0, z: -0.16 }, footR: { x: 0.02, y: 0, z: 0 }
   };
   LAUNCH_CROUCH = {   // knees bent deeply, hips lowered (handled at root level), torso leaning
                       // forward, arms drawn back and down behind the body
     hips: { x: 0.30, y: 0, z: 0 }, spine: { x: 0.22, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 },
-    ...this.arms('glide', 'glide'),
+    ...this.nbp(true),
     thighL: { x: -0.14, y: 0, z: 0.85 }, shinL: { x: 0, y: 0, z: -1.25 }, footL: { x: 0.10, y: 0, z: 0 },
     thighR: { x: 0.18, y: 0, z: 1.08 }, shinR: { x: 0, y: 0, z: -1.40 }, footR: { x: 0.06, y: 0, z: 0 }
   };
   LAUNCH_EXTEND = {   // push-off: legs extending then trailing loosely below/behind; arms
                       // drifting outward and upward from the shoulders, elbows softly bent
     hips: { x: -0.14, y: 0, z: 0 }, spine: { x: -0.08, y: 0, z: 0 }, neck: { x: 0.10, y: 0, z: 0 },
-    ...this.arms('floatA', 'floatB'),       // Phase 49: by the sides (they used to lift to a T)
+    ...this.nbp(false),
     thighL: { x: -0.16, y: 0, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.30 }, footL: { x: 0.24, y: 0, z: 0 },
     thighR: { x: 0.22, y: 0, z: 0.34 }, shinR: { x: 0, y: 0, z: -0.52 }, footR: { x: 0.20, y: 0, z: 0 }
   };
@@ -3699,15 +3709,15 @@ class Component {
     const L = this.life, wl = st && L && M.look && S.wl > 0.001 ? S.wl : 0, wh = act === 1 && M.happy ? S.happy * this.HAPPY_W : 0;
     const list = st ? this.MOCAP_ALL : this.MOCAP_UPPER, o = S.o, o2 = S.o2;
     for (let i = 0; i < list.length; i++) {
-      const k = list[i], d = out[k], arm = !st && (k.indexOf('Arm') > 0 || k.indexOf('hand') === 0 || k.indexOf('shoulder') === 0);      // floating, the arms and shoulders always come from the breathing clip (Contact's Happy Idle keeps the body's bounce)
+      const k = list[i], d = out[k], arm = k.indexOf('Arm') > 0 || k.indexOf('hand') === 0 || k.indexOf('shoulder') === 0;      // floating, the arms and shoulders always come from the breathing clip (Contact's Happy Idle keeps the body's bounce)
       if (!d || (noHand && (k === 'handL' || k === 'handR')) || !this.mocapAt(arm ? M.breathe : base, tB, k, o)) continue;
-      if (wh > 0.001 && this.mocapAt(M.happy, now, k, o2)) { o.x += (o2.x - o.x) * wh; o.y += (o2.y - o.y) * wh; o.z += (o2.z - o.z) * wh; }
-      if (wl > 0.001 && this.mocapAt(M.look, L.mlookT, k, o2)) { o.x += (o2.x - o.x) * wl; o.y += (o2.y - o.y) * wl; o.z += (o2.z - o.z) * wl; }
-      const A = this.MOCAP_ADD[k], FA = st ? A : this.FLOAT_ADD[k]; if (FA) { o.x += FA[0]; o.y += FA[1]; o.z += FA[2]; }
+      if (!arm && wh > 0.001 && this.mocapAt(M.happy, now, k, o2)) { o.x += (o2.x - o.x) * wh; o.y += (o2.y - o.y) * wh; o.z += (o2.z - o.z) * wh; }
+      if (!arm && wl > 0.001 && this.mocapAt(M.look, L.mlookT, k, o2)) { o.x += (o2.x - o.x) * wl; o.y += (o2.y - o.y) * wl; o.z += (o2.z - o.z) * wl; }
+      const A = this.MOCAP_ADD[k], FA = st ? this.STAND_ADD[k] : this.FLOAT_ADD[k]; if (FA) { o.x += FA[0]; o.y += FA[1]; o.z += FA[2]; }
       const PA = act === 4 && this.FLOAT_PROJ[k]; if (PA) { o.x += PA[0]; o.y += PA[1]; o.z += PA[2]; }      // Projects: the arm beside the orbit folds in front of the chest, clear of the planets
       if (A && act === 6) o.z += this.FLOAT_HAPPY;
-      if (A && st) o.z += 0.02;                          // standing, the whole-body clips sway the torso into the sleeves: the upper arms sit a little further out
-      if (wh > 0.001 && A) o.z += this.HAPPY_OUT * S.happy;        // Happy Idle holds the arms closer in than the suit allows
+      if (A && st && false) o.z += 0.02;                          // standing, the whole-body clips sway the torso into the sleeves: the upper arms sit a little further out
+      if (false && wh > 0.001 && A) o.z += this.HAPPY_OUT * S.happy;        // Happy Idle holds the arms closer in than the suit allows
       d.x += (o.x - d.x) * w; d.y += (o.y - d.y) * w; d.z += (o.z - d.z) * w;
     }
     if (!st) {
@@ -3730,8 +3740,7 @@ class Component {
   // come forward in front of the body and a little inward, hands between waist and chest. The
   // hips are bent about 30 deg and the knees about 40. The right arm sits 2 deg further out:
   // as baked, the clip holds it closer in than the left.
-  FLOAT_ADD = { upperArmL: [-0.40, 0, 0.43], upperArmR: [0.40, 0, 0.46], foreArmL: [0, -0.64, 0], foreArmR: [0, 0.64, 0] }; FLOAT_HAPPY = 0;
-  FLOAT_PROJ = { foreArmL: [0, -0.51, -0.6] };
+  FLOAT_PROJ = { foreArmL: [0, -0.51, -0.6], upperArmL: [0, 0, 0.03], upperArmR: [0, 0, 0.03] };
   FLOAT_LEG = { thighL: [0.52, 0, 0], thighR: [0.43, 0, 0], shinL: [-0.74, 0, 0], shinR: [-0.64, 0, 0] };
   MOCAP_ADD = { upperArmL: [-0.28, -0.2, -0.195], upperArmR: [0.28, 0.2, -0.195] };
 
@@ -4152,15 +4161,15 @@ class Component {
   LIFE_ACTS = { 1: 1, 2: 1, 3: 1, 4: 1, 6: 1 };
   LIFE_POSE = {
     // Phase 45: the stretch (both arms up and out, back arched, legs long)
-    stretch: { upperArmL: { x: 0, y: -0.10, z: 0.95 }, foreArmL: { x: 0, y: -0.12, z: 0 }, upperArmR: { x: 0, y: 0.10, z: 0.95 }, foreArmR: { x: 0, y: 0.12, z: 0 },
+    stretch: { upperArmL: { x: 0, y: -1.0, z: 0.95 }, foreArmL: { x: -0.3, y: -1.05, z: 0.3 }, upperArmR: { x: 0, y: 1.0, z: 0.95 }, foreArmR: { x: 0.3, y: 1.05, z: 0.3 },      // Phase 61b: elbows bent, the hands come in over the helmet (the arms were straight, in a V)
       spine: { x: -0.16, y: 0, z: 0 }, neck: { x: -0.10, y: 0, z: 0 }, head: { x: -0.14, y: 0, z: 0 }, thighL: { x: 0, y: 0, z: -0.10 }, shinL: { x: 0, y: 0, z: -0.04 }, thighR: { x: 0, y: 0, z: -0.06 }, shinR: { x: 0, y: 0, z: -0.06 } },
     // Phase 50, Projects: both arms opened toward the planets, palms up
     tada: { upperArmL: { x: -0.95, y: -0.30, z: -1.02 }, foreArmL: { x: 0, y: -0.95, z: 0 }, handL: { x: -0.5, y: -0.1, z: 0.15 },
       upperArmR: { x: 0.95, y: 0.30, z: -1.02 }, foreArmR: { x: 0, y: 0.95, z: 0 }, handR: { x: 0.5, y: 0.1, z: 0.15 },
       spine: { x: -0.08, y: 0, z: 0 }, head: { x: -0.06, y: 0, z: 0 } },
-    tumble: { spine: { x: 0.14, y: 0, z: 0 }, thighL: { x: -0.06, y: 0, z: 0.55 }, shinL: { x: 0, y: 0, z: -0.75 }, thighR: { x: 0.08, y: 0, z: 0.36 }, shinR: { x: 0, y: 0, z: -0.52 },
-      upperArmL: { x: -0.1, y: -0.35, z: -0.62 }, foreArmL: { x: 0, y: -0.55, z: 0 }, upperArmR: { x: 0.1, y: 0.28, z: -0.74 }, foreArmR: { x: 0, y: 0.7, z: 0 } },
-    shrug: { upperArmL: { x: 0.3, y: -0.2, z: -0.98 }, foreArmL: { x: 0, y: -1.3, z: 0 }, handL: { x: 0, y: 0, z: 0.3 }, upperArmR: { x: -0.3, y: 0.2, z: -0.98 }, foreArmR: { x: 0, y: 1.3, z: 0 }, handR: { x: 0, y: 0, z: 0.3 },
+    tumble: { spine: { x: 0.14, y: 0, z: 0 }, thighL: { x: -0.06, y: 0, z: 0.55 }, shinL: { x: 0, y: 0, z: -0.75 }, thighR: { x: 0.08, y: 0, z: 0.36 }, shinR: { x: 0, y: 0, z: -0.52 }, },      // Phase 61b: the tumble keeps the arms where they are
+    // Phase 61b: the shrug is the shoulders and the hands, from where the arms already are (it used to throw the forearms 60 deg out to the sides)
+    shrug: { handL: { x: 0, y: 0, z: 0.3 }, handR: { x: 0, y: 0, z: 0.3 },
       shoulderL: { x: 0, y: 0, z: 0.22 }, shoulderR: { x: 0, y: 0, z: 0.22 }, head: { x: 0.04, y: 0, z: 0.16 }, spine: { x: -0.05, y: 0, z: 0 } }
   };
   lifeInit() {
@@ -4596,11 +4605,15 @@ class Component {
         mix(A, L.poseW); mix(B, L.poseW * 0.3);
       } else mix(this.LIFE_POSE[L.poseN], L.poseW);
     }
+    if (L.armW > 0.001 && L.cur && (L.cur.name === 'reach' || L.cur.name === 'current')) {      // Phase 61b (see poseOverlays): the arm opens forward
+      const sd = L.armSide, sg = sd === 'R' ? 1 : -1, f = out['foreArm' + sd], u = out['upperArm' + sd];
+      f.y += (sg * 0.5 - f.y) * L.armW; u.x += sg * 0.24 * L.armW; u.y += sg * 0.78 * L.armW; f.z -= 0.14 * Math.sin(Math.PI * Math.min(1, L.armW));
+    }
     if (L.nod) { out.neck.x += 0.16 * L.nod; out.head.x += 0.24 * L.nod; }
     if (L.knee) { out.thighL.z += 0.16 * L.knee; out.thighR.z += 0.14 * L.knee; out.shinL.z -= 0.26 * L.knee; out.shinR.z -= 0.22 * L.knee; }
     if (L.swing > 0.002) {
       const a = L.swing * Math.sin(6.6 * L.swingT), b = L.swing * Math.sin(6.6 * L.swingT - 1.3);
-      out.upperArmL.z += 0.2 * a; out.upperArmR.z += 0.2 * b; out.upperArmL.y -= 0.16 * b; out.upperArmR.y += 0.16 * a;
+      out.upperArmL.z += 0.1 * a; out.upperArmR.z += 0.1 * b; out.upperArmL.y -= 0.07 * b; out.upperArmR.y += 0.07 * a;      // Phase 61b: half the swing (0.2, 0.16): from the arms' new place it threw a hand 19 cm outside its elbow
       out.thighL.z += 0.24 * a; out.thighR.z += 0.2 * b; out.shinL.z -= 0.28 * Math.max(0, b); out.shinR.z -= 0.28 * Math.max(0, a);
       out.spine.x += 0.05 * a;
     }
@@ -4993,7 +5006,7 @@ class Component {
         this.astro.updateMatrixWorld(true);
       }
       if (w > 0.001) {
-        this.reachArm2('R', G.t, G.pole.set(this.T2_POLE[0], this.T2_POLE[1], this.T2_POLE[2]).applyQuaternion(G.q), w, true);
+        this.reachArm2('R', G.t, G.pole.set(this.T2_POLE[0], this.T2_POLE[1], this.T2_POLE[2]).applyQuaternion(G.q), w, true); if (w > (this._armActR || 0)) this._armActR = w;
         tr.gripMiss = R.handR.getWorldPosition(G.pole).distanceTo(G.t);
         tr.gripReach = R.upperArmR.getWorldPosition(G.pole).distanceTo(G.t) / tr.armL; tr.armK = kArm;
       }
@@ -5034,13 +5047,16 @@ class Component {
           else { const u = (p - 0.65) / 0.35, e = u * u * (3 - 2 * u); along = dF - span + span * e; out = Math.sin(Math.PI * u); }
           // where the palm goes: on the cable to grip, swung out to its own side to pass the other hand
           H.t.copy(H.n).addScaledVector(H.d, along * sc).addScaledVector(H.r, sg * 0.11 * out * sc).addScaledVector(H.u, 0.05 * out * sc);
+          // Phase 61b: at the chest end of its pull (below the helmet's view) the hand comes off the line to its own
+          // side and stops a little short, so the forearm does not lie across the chest inside the suit
+          { const nr = Math.max(0, Math.min(1, (dF - along) / span)), n2 = Math.max(nr * nr, 1.3 * (1 - hw)); H.t.addScaledVector(H.r, sg * 0.17 * n2 * sc).addScaledVector(H.d, 0.12 * n2 * sc); }
           // the hand comes at the cable from its own side and a little below, as a fist round a
           // rope does: the wrist is put one palm's length out along that line and the hand is
           // then turned to point back in at the cable
           D.copy(H.r).multiplyScalar(-sg * 0.80).addScaledVector(H.u, 0.42).addScaledVector(H.d, 0.42).normalize();
           W.copy(H.t).addScaledVector(D, -this._palmLen * sc);
           // elbows hang down and out, so the forearms rise from the bottom corners of the view
-          this.reachArm(side, W, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, sg * 0.75));
+          this.reachArm(side, W, hw, P.copy(H.u).multiplyScalar(-1).addScaledVector(H.r, sg * 1.3));      // Phase 61b: the elbows further out (0.75), the upper arm was 6 cm into the suit on each reach
           const hb = R['hand' + side], kb = this.palmBone && this.palmBone[side];
           if (kb) {
             hb.getWorldPosition(P); kb.getWorldPosition(W).sub(P).normalize();
@@ -5055,8 +5071,14 @@ class Component {
       // Phase 32: the reach and the push. The hand's goal is eased from where the pose has it.
       const L = this.life, T = window.THREE, side = L.armSide, K = this._la || (this._la = { t: new T.Vector3(), h: new T.Vector3(), p: new T.Vector3(), q: new T.Quaternion() });
       this.astro.updateMatrixWorld(true); this.astroTumble.getWorldQuaternion(K.q);
-      K.t.copy(L.armT).lerp(this.rig['hand' + side].getWorldPosition(K.h), 1 - L.armW);
-      this.reachArm2(side, K.t, L.armPole ? K.p.copy(L.armPole) : K.p.set(0, -0.6, -0.5 * (this._astroFrontSign || 1)).applyQuaternion(K.q), L.armW);
+      // Phase 61b: the reach for the light and the push against the current are no longer aimed at the thing
+      // itself (out to the side: the hand ended up to 40 cm outside its elbow, and aimed across the body the
+      // upper arm sank 6 cm into the suit). The body turns toward it and the arm opens forward from where it
+      // rests (lifePose), so the elbow keeps its gap and the hand stays inside it.
+      if (!(L.cur && (L.cur.name === 'reach' || L.cur.name === 'current'))) {
+        K.t.copy(L.armT).lerp(this.rig['hand' + side].getWorldPosition(K.h), 1 - L.armW);
+        this.reachArm2(side, K.t, L.armPole ? K.p.copy(L.armPole) : K.p.set(0, -0.6, -0.5 * (this._astroFrontSign || 1)).applyQuaternion(K.q), L.armW);
+      }
       if (side === 'L') cl = Math.max(cl, L.curl); else cr = Math.max(cr, L.curl);
     }
     if (tr && tr.fly && (tr.k === 3 || tr.k === 4 || tr.k === 6)) {
@@ -5097,7 +5119,7 @@ class Component {
       // Phase 49: the glide. The hands used to finish at the hips and inward, with the forearms
       // sunk in the torso. They now end beside the body and a little behind it, elbows slightly
       // bent, so both arms show from behind.
-      { const gl = sm(Math.max(0, Math.min(1, (ph0 - 0.30) / 0.22)));
+      { const gl = 0;      // Phase 61b: not to the hips any more (see the release below)
         if (gl > 0.001) K.t.lerp(K.b.copy(K.up).multiplyScalar(-1).addScaledVector(K.fr, -0.22).addScaledVector(K.out, side === 'L' ? 0.31 : 0.27).normalize().multiplyScalar(L * 0.99).add(sh), gl); }
       // (Phase 49: the tuck no longer brings the hands to the chest. Seen from behind in the tunnel
       // that hid both arms; they keep the glide and only the legs tuck.)
@@ -5105,8 +5127,12 @@ class Component {
       // blended by where the hand goes, not by turning the bones part of the way: the written pose
       // has the arm down and the stroke starts with it overhead, and half way between those two
       // rotations is not a pose
-      if (wa < 0.999) K.t.lerp(R['hand' + side].getWorldPosition(K.b), 1 - wa);
-      this.reachArm2(side, K.t, K.p.copy(K.fr).multiplyScalar(-0.8).addScaledVector(K.out, 0.35).addScaledVector(K.up, -0.15), wa);
+      // Phase 61b: once the push-off sweep is done the hands are let go, over 0.7 s, into the
+      // travelling arms the pose holds (they used to be kept beside the hips for the whole glide)
+      const rl = sm(Math.max(0, Math.min(1, (ph0 - 0.24) / (0.7 / Math.max(0.2, f.burst || 1))))), we = wa * (1 - rl * (1 - bw));
+      if (we < 0.999) K.t.lerp(R['hand' + side].getWorldPosition(K.b), 1 - we);
+      if (we > 0.001) this.reachArm2(side, K.t, K.p.copy(K.fr).multiplyScalar(-0.8).addScaledVector(K.out, 0.35).addScaledVector(K.up, -0.15), we);
+      if (we > (this['_armAct' + side] || 0)) this['_armAct' + side] = we;
     }
     return wa;
   }
@@ -5342,10 +5368,12 @@ class Component {
       else if (k === 'hips') { y -= lead; }
       else if (k === 'neck') { x += -breath * 0.5 + L.pitch * 0.4; y += L.yaw * 0.4 + lead * 0.4; }
       else if (k === 'head') { x += L.pitch * 0.6 - IN.z * 0.25; y += L.yaw * 0.6 + lead * 0.6; }
-      else if (k === 'upperArmL') { y += aZ - 0.45 * Math.max(0, -sweep); z -= aY; }
-      else if (k === 'upperArmR') { y -= aZ - 0.45 * Math.max(0, sweep); z -= aY; }
-      else if (k === 'foreArmL') { y -= Math.abs(aZ) * 0.5 + 0.35 * Math.max(0, -sweep); }
-      else if (k === 'foreArmR') { y += Math.abs(aZ) * 0.5 + 0.35 * Math.max(0, sweep); }
+      // Phase 61b: with the arms held out in front, the drag of a fast glide pressed them back against the
+      // suit (the elbow 9 cm from it); the part of the push that closes the arm on the body is capped
+      else if (k === 'upperArmL') { y += Math.max(-0.08, Math.min(0.10, aZ)) - 0.12 * Math.max(0, -sweep); z -= Math.min(0.05, aY); }
+      else if (k === 'upperArmR') { y -= Math.max(-0.08, Math.min(0.10, aZ)) - 0.12 * Math.max(0, sweep); z -= Math.min(0.05, aY); }
+      else if (k === 'foreArmL') { y -= Math.abs(aZ) * 0.5 + 0.10 * Math.max(0, -sweep); }
+      else if (k === 'foreArmR') { y += Math.abs(aZ) * 0.5 + 0.10 * Math.max(0, sweep); }
       else if (k === 'thighL' || k === 'thighR') { z -= lZ * 0.9 - 0.3 * (k === 'thighL' ? st1 : st2); }
       else if (k === 'shinL' || k === 'shinR') { z -= Math.max(0, lZ) * 0.7 + 0.45 * (k === 'shinL' ? st1 : st2); }
       const R = this.RANGE[k];
@@ -10155,10 +10183,11 @@ LOGS = [
     };
     const R = leg(phi), L = leg(phi + 0.5), c = Math.cos(2 * Math.PI * phi), sw = 18 * D;
     const fL = c, fR = -c;                                   // left arm forward with the right leg
+    const N = this._nbpF || (this._nbpF = this.nbp(false));     // Phase 61b: the walk swings the travelling arms (they used to hang at the sides)
     return {
       hips: { x: 0, y: 0.04 * c, z: 0 }, spine: { x: 0.04, y: -0.07 * c, z: 0 }, neck: { x: 0, y: 0.03 * c, z: 0 }, head: { x: 0, y: 0, z: 0 },
-      upperArmL: { x: 0, y: -0.10 + sg.aL * sw * fL, z: -1.20 }, foreArmL: { x: 0, y: -(0.26 + 0.24 * Math.max(0, fL)), z: 0 }, handL: { x: 0, y: 0, z: 0 },
-      upperArmR: { x: 0, y: 0.08 + sg.aR * sw * fR, z: -1.02 }, foreArmR: { x: 0, y: 0.22 + 0.24 * Math.max(0, fR), z: 0 }, handR: { x: 0, y: 0, z: 0 },
+      upperArmL: { x: N.upperArmL.x + 0.5 * sg.aL * sw * fL, y: N.upperArmL.y, z: N.upperArmL.z }, foreArmL: { x: N.foreArmL.x, y: N.foreArmL.y - 0.10 * Math.max(0, fL), z: N.foreArmL.z }, handL: N.handL,
+      upperArmR: { x: N.upperArmR.x + 0.5 * sg.aR * sw * fR, y: N.upperArmR.y, z: N.upperArmR.z }, foreArmR: { x: N.foreArmR.x, y: N.foreArmR.y + 0.10 * Math.max(0, fR), z: N.foreArmR.z }, handR: N.handR,
       thighL: { x: -0.06, y: 0, z: sg.h * L.hip }, shinL: { x: 0, y: 0, z: -Math.max(0.06, L.knee) }, footL: { x: L.foot, y: 0, z: 0 },
       thighR: { x: 0.08, y: 0, z: sg.h * R.hip }, shinR: { x: 0, y: 0, z: -Math.max(0.06, R.knee) }, footR: { x: R.foot, y: 0, z: 0 }
     };
@@ -10803,8 +10832,8 @@ LOGS = [
     });
     // Phase 58: it leaves from the idle clip at the start and is back in it over 0.6 s, done 0.3 s before the end
     { const dur = this.TRS[tr.k].dur; this.mocapTick(); this.mocapPose(tr.a, out, 1 - s(q, 0, 0.5 / dur)); this.mocapPose(tr.b, out, s(q, 1 - 0.9 / dur, 1 - 0.3 / dur)); }
-    const mix = (P, w) => { if (w <= 0.0005) return; for (const k in P) { const o = out[k], t = P[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
-    const B = this.BEATS;
+    const mix = (P, w) => { if (w <= 0.0005) return; if (P.upperArmR && w > this._armActR) this._armActR = w; if (P.upperArmL && w > this._armActL) this._armActL = w; for (const k in P) { const o = out[k], t = P[k]; if (!o) continue; o.x += (t.x - o.x) * w; o.y += (t.y - o.y) * w; o.z += (t.z - o.z) * w; } };
+    const B = this.BEATS; this._armActL = 0; this._armActR = 0;      // Phase 61b: how much an action (a reach, the push, the haul, the walk's swing) has the arms this frame; the checks read it
     if (tr.k === 2) {
       // Phase 40: the right arm holds and pushes (placed by poseOverlays); the left stays low and
       // loose; the body leans into the push and the legs trail
@@ -10879,8 +10908,6 @@ LOGS = [
   }
   FLY = {
     hips: { x: -0.08, y: 0, z: 0 }, spine: { x: -0.16, y: 0, z: 0 }, neck: { x: -0.30, y: 0, z: 0 }, head: { x: -0.36, y: 0, z: 0 },
-    upperArmL: { x: -0.10, y: 0.28, z: -1.18 }, foreArmL: { x: 0.05, y: -0.30, z: 0.03 }, handL: { x: 0, y: 0, z: 0 },
-    upperArmR: { x: 0.10, y: -0.24, z: -1.10 }, foreArmR: { x: 0.04, y: 0.34, z: -0.05 }, handR: { x: 0, y: 0, z: 0 },
     thighL: { x: -0.08, y: 0.04, z: -0.16 }, shinL: { x: 0, y: 0, z: -0.16 }, footL: { x: 0.42, y: 0, z: 0 },
     thighR: { x: 0.10, y: -0.04, z: -0.04 }, shinR: { x: 0, y: 0, z: -0.30 }, footR: { x: 0.36, y: 0, z: 0 }
   };
@@ -10898,7 +10925,6 @@ LOGS = [
   // legs trailing, head up along the direction of travel.
   TRANSIT = {
     hips: { x: -0.06, y: 0.06, z: 0.04 }, spine: { x: 0.12, y: 0.08, z: -0.05 }, neck: { x: -0.10, y: 0.05, z: 0 }, head: { x: -0.08, y: 0.06, z: 0 },
-    ...this.arms('glide', 'glide'),
     thighL: { x: -0.12, y: 0.05, z: 0.14 }, shinL: { x: 0, y: 0, z: -0.36 }, footL: { x: 0.26, y: 0, z: 0 },
     thighR: { x: 0.16, y: -0.06, z: 0.30 }, shinR: { x: -0.03, y: 0.04, z: -0.58 }, footR: { x: 0.20, y: 0, z: 0 }
   };
@@ -10910,7 +10936,7 @@ LOGS = [
     // Phase 40, the side push: right arm out to the lens (its place comes from poseOverlays), left
     // arm low and loose; knees bent and trailing during the swing
     SIDE: { upperArmR: { x: 0, y: 1.25, z: -0.30 }, foreArmR: { x: 0, y: 0.75, z: 0 }, handR: { x: 0, y: 0, z: 0 },
-      upperArmL: { x: 0, y: -0.22, z: -1.00 }, foreArmL: { x: 0, y: -0.40, z: 0 }, spine: { x: 0.08, y: -0.08, z: 0 }, neck: { x: 0.02, y: 0, z: 0 } },
+      spine: { x: 0.08, y: -0.08, z: 0 }, neck: { x: 0.02, y: 0, z: 0 } },
     SIDELEGS: { thighL: { x: 0, y: 0, z: -0.36 }, thighR: { x: 0, y: 0, z: -0.24 }, shinL: { x: 0, y: 0, z: -0.52 }, shinR: { x: 0, y: 0, z: -0.68 } },
     // one-hand grab, written for the left hand: reach (free arm loose), swing (free arm out for
     // balance, knees bent and trailing), push (the gripping arm straightens)
@@ -10923,14 +10949,12 @@ LOGS = [
       upperArmR: { x: 0, y: 0.10, z: -0.55 }, foreArmR: { x: 0, y: 0.35, z: 0 }, spine: { x: -0.12, y: 0, z: 0 }, hips: { x: -0.06, y: 0, z: 0 } },
     PUSH: { upperArmL: { x: 0, y: -1.36, z: -0.04 }, upperArmR: { x: 0, y: 1.36, z: -0.04 }, foreArmL: { x: 0, y: -0.16, z: 0 }, foreArmR: { x: 0, y: 0.16, z: 0 },
       handL: { x: 0, y: 0, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: -0.12, y: 0, z: 0 }, hips: { x: -0.06, y: 0, z: 0 } },
-    OPEN: { ...this.arms('glide', 'glide'),       // Phase 49: the glide, arms along the sides (this was a T)
+    OPEN: {       // Phase 61b: the glide keeps the travelling arms
       spine: { x: -0.08, y: 0, z: 0 }, thighL: { x: -0.12, y: 0, z: 0.30 }, thighR: { x: 0.12, y: 0, z: 0.38 }, shinL: { x: 0, y: 0, z: -0.40 }, shinR: { x: 0, y: 0, z: -0.52 } },
     LIGHT: { upperArmR: { x: 0, y: 1.25, z: -0.06 }, foreArmR: { x: 0, y: 0.22, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.08, y: -0.10, z: 0 } },
-    CAST: { upperArmR: { x: 0, y: 1.38, z: 0.06 }, foreArmR: { x: 0, y: 0.14, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.12, y: -0.08, z: 0 },
-      upperArmL: { x: 0, y: -0.30, z: -0.95 }, foreArmL: { x: 0, y: -0.50, z: 0 } },
+    CAST: { upperArmR: { x: 0, y: 1.38, z: 0.06 }, foreArmR: { x: 0, y: 0.14, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: 0.12, y: -0.08, z: 0 } },
     LAND: { thighL: { x: -0.10, y: 0, z: 0.95 }, thighR: { x: 0.10, y: 0, z: 0.88 }, shinL: { x: 0, y: 0, z: -0.62 }, shinR: { x: 0, y: 0, z: -0.55 },
-      footL: { x: -0.12, y: 0, z: 0 }, footR: { x: -0.12, y: 0, z: 0 }, spine: { x: 0.10, y: 0, z: 0 },
-      ...this.arms('floatA', 'floatA') },
+      footL: { x: -0.12, y: 0, z: 0 }, footR: { x: -0.12, y: 0, z: 0 }, spine: { x: 0.10, y: 0, z: 0 } },
     ABSORB: { thighL: { x: -0.10, y: 0, z: 0.62 }, thighR: { x: 0.10, y: 0, z: 0.58 }, shinL: { x: 0, y: 0, z: -1.05 }, shinR: { x: 0, y: 0, z: -0.98 },
       hips: { x: 0.10, y: 0, z: 0 }, spine: { x: 0.14, y: 0, z: 0 } },
     SEND: { upperArmR: { x: 0, y: 1.30, z: 0.20 }, foreArmR: { x: 0, y: 0.16, z: 0 }, handR: { x: 0, y: 0, z: 0 }, spine: { x: -0.04, y: -0.08, z: 0 } }

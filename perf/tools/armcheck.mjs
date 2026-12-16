@@ -19,7 +19,7 @@ for (const a of acts) {
   // Phase 61: floating rests hold the neutral body posture: upper arms 25 to 58 deg out, the elbow 12 cm
   // or more from the torso, the forearm forward of the shoulder line and no more than 20 deg outward.
   // Standing rests keep the Phase 49 limit (15 deg out, with 0.5 of tolerance). Clearance is -4.5 cm for both.
-  const FLOATS = [0, 2, 3, 4, 6].includes(a);
+  const FLOATS = true;      // Phase 61b: the standing rests hold the same arms
   const ok = FLOATS ? (r.outMin >= 25 && r.out <= 58 && r.gap >= 12 && r.fFwd > 0 && r.flare <= 20 && r.clear >= -4.5) : (r.out <= 15.5 && r.clear >= -4.5 && !(r.flareN > 0));
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} act ${a}: ${r.n} frames at rest (${r.busy} in a behaviour, not counted); arms out ${r.outMin.toFixed(0)} to ${r.out.toFixed(0)} deg (${FLOATS ? '25 to 58' : 'limit 15'}); elbow gap at least ${r.gap.toFixed(1)} cm${FLOATS ? ' (12 or more)' : ''}; forearm at least ${r.fFwd.toFixed(0)} deg forward of the shoulder line; forearms at most ${r.flare.toFixed(0)} deg out to the side (limit 30, ${r.flareN || 0} frames over); hands at least ${(r.hin * 100).toFixed(0)} cm nearer the midline than the elbows (negative: further out); elbows ${r.elbow[0].toFixed(0)} to ${r.elbow[1].toFixed(0)} deg; forearm and hand never nearer the torso than ${r.clear.toFixed(1)} cm (${r.at}; inside is below 0; hand ${r.hand.toFixed(1)}, upper arm ${r.up.toFixed(1)}); left and right never closer than ${r.sym.toFixed(0)} deg in all`);

@@ -2950,3 +2950,75 @@ posture; About Me and Skills (standing) are untouched.
   run. The last commit does the same (−2.4, −6.1, −5.9 in three runs); standing arms were not
   changed here.
 - Recordings in `reference/transitions/` predate this posture.
+
+## Phase 61b: the Phase 61 arms everywhere
+
+Phase 61 changed the five floating rests only. The old arms (upper arms against the suit) were
+still what every transition, the launch, the glide and the two standing rests were built on.
+
+### Where the old arms were, and what replaced them
+- **The written base poses.** `POSES[act]`, `LAUNCH_STAND`, `LAUNCH_CROUCH`, `LAUNCH_EXTEND`
+  took their arms from `ARM_SHAPES` (`floatA`, `standA`, `glide`, ...). They now take
+  `nbp(false)` (floating) or `nbp(true)` (feet down): the breathing clip's own average for each
+  arm bone (`NBP_MEAN`) plus the offsets the rests add (`FLOAT_ADD`, `STAND_ADD`). So a rest,
+  the launch and the travel between rests hold one shape. `ARM_SHAPES` is left for `reach`.
+- **Standing (the moon before the launch, About Me, Skills).** `STAND_ADD` replaces
+  `MOCAP_ADD`: the same shape, the upper arms 6 deg less far forward and the elbows 7 deg less
+  bent. Standing arms and shoulders now come from the breathing clip only; Happy Idle and Look
+  Around still move the body and the head (their arms rested a hand on the hip).
+- **Travel.** Arm keys removed from `FLY`, `TRANSIT`, `OPEN`, `LAND`, and from the free arm of
+  `SIDE` and `CAST`, so the base shows wherever no action has the arm. The walk
+  (`gaitPose`) swings the new arms, at half the old swing.
+- **The glide.** `flyArms` used to sweep the hands to the hips and hold them there for the
+  whole glide. The sweep is still the push-off; from 0.24 of the first burst the hands are let
+  go over 0.7 s into the base arms. The brake is unchanged.
+- **Drag and turns.** With the arms out in front, the inertia terms pressed them back onto the
+  suit (elbow 9 cm from it in a fast glide, 10 cm in the turn into Contact). The part of the
+  push that closes an upper arm on the body is capped, and the turn sweep is 0.12 (was 0.45).
+- **The haul (transition 5).** Elbows further out (pole 1.3, was 0.75); at the chest end of a
+  pull, and as the haul lets go, the hand comes 17 cm off the line to its own side and stops
+  12 cm short. That end of the pull is below the helmet's view. Clearance was -6.4 cm.
+- Blends between travel and rest: 0.5 s out of a rest, 0.6 s into one (unchanged, Phase 58).
+- A per-arm flag (`_armActL`, `_armActR`) says how much an action has each arm this frame; the
+  checks read it.
+
+### Idle, 60 s at every rest with the behaviours as fast as the scheduler allows
+Flagged at the start (forearm more than 25 deg outward, or a hand further from the midline
+than its elbow), and what was done:
+| where | what | fix |
+|---|---|---|
+| every rest, plain idle | a hand up to 4 cm outside its elbow as the clip breathes | forearms turned inward (`FLOAT_ADD` forearm z -0.26, `STAND_ADD` -0.55) |
+| About Me, Happy Idle and Look Around | forearm 34 deg out, hand 27 cm out, elbow 6.7 cm from the suit | arms from the breathing clip only |
+| reach (the passing light) | forearm 75 deg out, hand 42 cm out; aimed across the body the upper arm was 6.7 cm into the suit | the body turns to the light; the arm opens forward from where it rests (`lifePose`), no longer aimed at the light |
+| current (the push) | forearm 26 deg out, hand 19 cm out | the same; the arm swing with the slide halved |
+| the shrug after a miss | forearms 61 deg out | shoulders and hands only |
+| stretch | forearms 54 deg out, hands 35 cm out | elbows bent, hands in over the helmet |
+| tumble | hand 14 cm out | keeps the arms where they are |
+Not touched: the gestures that are a click's or an arrival's answer (the wave, "this is me",
+the signature poses, ta-da, salute). They are not part of idle and are outward by design.
+
+### Checks
+- `travelcheck.mjs` (new): every frame of each transition, both ways, and the moon shot.
+  Elbow gap 12 cm, forearm forward and at most 20 deg outward where no action has the arm;
+  clearance -4.5 cm on every frame. See the results table in the commit's report.
+- `idle60.mjs` (new): the minute above. `SHEET=<dir>` saves 12 stills.
+- `travelshots.mjs` (new): front and side stills of the moon shot (launch clock held) and of
+  drift frames. `CJ_INDEX=<file>` (in `common.mjs`) serves an earlier build for "before".
+- `armcheck.mjs`, `arrivals.mjs`, `lifecheck.mjs`: the standing rests are held to the same
+  arm rule as the floating ones (they were limited to 15 deg out).
+- Sheets: `reference/phase61b/` (added to git by name; the folder is otherwise ignored).
+
+### Not as written
+- "Keep the Phase 61 arm pose exactly as it is at the five floating rests": the forearms are
+  turned 15 deg further inward there, because the idle check asked for no hand outside its
+  elbow and the Phase 61 pose broke that for part of every breath. Upper arms unchanged.
+- The gap and forearm rules are not applied to an arm while an action has it (a reach, the
+  push, the haul, the push-off sweep, the brake, the wave); clearance is.
+- About Me and Skills were named in Phase 61 as rests to keep standing. Their legs are as
+  they were; their arms changed, since transitions 2, 5 and 6 start or end on them.
+
+### Left open
+- About Me, on the arm's way back from the reach or the push: about 10 of 7200 arm-frames in
+  the minute still read a hand 0.2 to 0.3 cm outside its elbow. Every other rest reads none.
+- The stills in `reference/phase61b/` were taken before the last inward nudges of the
+  standing forearms (under 1 cm at the hand).
